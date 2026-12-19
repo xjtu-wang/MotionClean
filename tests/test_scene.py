@@ -152,6 +152,7 @@ def test_unsolved_ground_does_not_hide_hand_contact(still, monkeypatch):
     monkeypatch.setattr("motionclean.geometry.prop_geometry", shape)
     sites = np.zeros((n, 2, 3))
     sites[:, 0] = [1, 1, 0]
+    sites[:, 1, 0] = 0.2  # palm on the surface, not in the centre of the box
     scores, dist, _, _ = prop_signals(
         m, slice(None), sites, np.array(["foot", "palm"]), np.full(n, np.nan)
     )
