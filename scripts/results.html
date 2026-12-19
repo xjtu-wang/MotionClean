@@ -108,6 +108,24 @@ footer a{margin-left:12px}
 [hidden]{display:none!important}
 #verification code{word-break:break-all;font-size:12px;line-height:1.4}
 #verification .big{font-size:23px}
+.over{color:var(--amber)}
+#fitNormal{margin:8px 0}
+#limits .scroll th:first-child{max-width:220px;white-space:normal}
+@media(max-width:450px){
+.tabbar nav button{white-space:nowrap}
+.tabbar nav .long{display:none}
+#quality .tools{grid-template-columns:1fr}
+#quality .tools label{display:grid;gap:9px;align-items:center;grid-template-columns:auto minmax(0,1fr)}
+#quality .tools select{margin:0;padding-left:7px}
+#caps td:first-of-type{grid-column:1/-1}
+#caps td{white-space:normal}
+#caps td:before{white-space:normal}
+#fits td:before{white-space:normal}
+}
+@media(max-width:355px){
+.tabbar nav button{font-size:13px}
+header .eyebrow{display:none}
+}
 @media(max-width:920px){
 main,header>div,footer{padding-left:24px;padding-right:24px}
 .hero,.split{display:block}.scope{margin-top:17px;gap:24px}
@@ -193,8 +211,8 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <section class="hero"><div><h1>清洗规则的收益与代价</h1><p>同一批原始动作，比较检出、窗口损失与动作覆盖。独立盲审尚未完成。</p></div><div class="scope" id="scope"></div></section>
 <div class="row tabbar">
 <nav aria-label="对照内容">
-<button data-page="quality" aria-pressed="true">记录质量 A</button><button data-page="scene" aria-pressed="false">场景支撑 B</button>
-<button data-page="coverage" aria-pressed="false">动作覆盖</button><button data-page="verification" aria-pressed="false">交付核验</button>
+<button data-page="quality" aria-pressed="true"><span class="long">记录</span>质量 A</button><button data-page="scene" aria-pressed="false"><span class="long">场景</span>支撑 B</button>
+<button data-page="coverage" aria-pressed="false"><span class="long">动作</span>覆盖</button><button data-page="limits" aria-pressed="false">预算<span class="long">复核</span></button><button data-page="verification" aria-pressed="false"><span class="long">交付</span>核验</button>
 </nav>
 <div id="cohort" class="pills" role="group" aria-label="原始录制分组"><button data-split="development" aria-pressed="true">开发组</button><button data-split="calibration" aria-pressed="false">校准组</button></div>
 </div>
@@ -233,6 +251,17 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <div><h3>完整段采样</h3><p id="budgetScope">仅开发组。每档 20 次随机取中位，两个搜索目标各 6 次取预算内最佳。</p>
 <div class="pills titlegap" style="width:max-content" aria-label="抽样时长" role="group"><button data-budget="120" aria-pressed="false">120 秒</button><button data-budget="300" aria-pressed="true">300 秒</button></div>
 <div class="scroll" id="sample" tabindex="0"></div><p class="note" style="margin-top:15px">空间覆盖按参考格数统计，质量覆盖按共有格内的参考概率加总。重叠取各格两种概率的较小值之和。缺测和越界分母见原表。</p></div></div>
+</section>
+<section id="limits" hidden>
+<div class="toolbar"><div><h2>开发组选出的配置，校准组还合用吗？</h2><p>各系列按开发组的代理成本筛选。保留选出的配置，直接核对校准组。</p></div>
+<div class="tools"><label>中心损失率上限<select id="lossCap"></select></label><label>复核时间上限<select id="reviewCap"></select></label></div></div>
+<figure><div id="caps" class="plot scroll" tabindex="0"></div><figcaption>损失率的分母是原片可采样中心秒，复核占比的分母是原始时长。命中率为受控注入的新增时间命中。正常构造按案例计数。需要校准的配置按缺组规则回退。</figcaption></figure>
+<div id="outcome" class="hint" aria-live="polite"></div>
+<div class="toolbar"><div><h2>把分组和阈值的作用分开</h2><p id="fitInfo"></p></div>
+<label>原始帧率<select id="fitRate"><option value="all">两档合计</option><option value="60">约 60 Hz</option><option value="120">约 120 Hz</option></select></label></div>
+<div id="fits" class="plot scroll" tabindex="0"></div>
+<div class="hint" id="fitEffect" aria-live="polite"></div>
+<details><summary>为什么还要看正常动作？</summary><p id="fitNormal"></p><p>固定位置指将阈值由 0.064 m 改为 0.025 m。固定角度指由 1.10 rad 改为 0.45 rad。“沿用缺组回退”只对有校准组的样本使用这两个下限。“锁定分组”使用注入前的短窗，仅用于诊断。没有做盲测选型。</p></details>
 </section>
 <section id="verification" hidden>
 <div class="toolbar"><div><h2>交付核验</h2><p>精审包保留在 62 的 MotionClean 工程。本页只读汇总结果，不含原片和盲审密钥。</p></div></div>
@@ -275,7 +304,7 @@ const methods=get('quality').map(r=>r.method).filter(v=>!primary.includes(v))
 choices('fault',Object.entries(faults),'hidden')
 choices('extra',[['','只看三项对照'],...methods.map(m=>[m,m])],'')
 el('scope').innerHTML=`<span><strong>${meta.recordings}</strong>原始录制</span><span><strong>${number(meta.seconds/3600,3)}</strong>小时</span><span><strong>${count(meta.frames)}</strong>源帧</span>`
-el('stamp').textContent=`${counts[0]} 份校验表 · ${count(counts[1])} 行　/　冻结标识 ${meta.freeze_sha256.slice(0,12)}`
+el('stamp').textContent=`${counts[0]} 份主表 · ${count(counts[1])} 行　/　冻结标识 ${meta.freeze_sha256.slice(0,12)}`
 function quality(){
  const fault=el('fault').value
  const arms=[...primary,el('extra').value].filter(Boolean)
@@ -361,6 +390,42 @@ function coverage(){
  })
  el('sample').innerHTML=table(['选法','腕部','踝部','足相转换','长尾族'],samples)
 }
+for(const [id,key,v] of [['lossCap','center_loss_cap',0.001],['reviewCap','review_cap',0.01]]){
+ const options=[...new Set(data.choices.map(s=>s[key]))].sort((x,y)=>x-y)
+ choices(id,options.map(n=>[n,number(n*100,n===.0001?2:n===.001||n===.005||n===.025?1:0)+'%']),v)
+}
+function limits(){
+ const selected=data.choices.filter(r=>r.center_loss_cap===+el('lossCap').value&&r.review_cap===+el('reviewCap').value)
+ const eligible=selected.filter(s=>s.method)
+ const within=eligible.filter(s=>s.calibration_status==='within')
+ const title={v3:'v3',raw:'Rawclean',fusion:'融合系列'}
+ const status={within:'满足两项',over_loss:'损失超限',over_review:'复核超限',over_loss_and_review:'两项超限',no_candidate:'无候选'}
+ el('caps').innerHTML=table(['系列与开发选择','新增命中率（开发 → 校准）','校准损失率','校准复核占比','正常构造受影响','校准复核结果'],selected.map(s=>{
+    const name=title[s.family]+'<br><small>'+(s.method?esc(s.method):'开发组无候选')+'</small>'
+    const vals=s.method?[percent(s.development_new_hit/s.development_total,2)+' → '+percent(s.calibration_new_hit/s.calibration_total,2),
+      percent(s.calibration_center_loss,4),percent(s.calibration_review,4),s.controls_affected+' / '+s.controls_n]:['—','—','—','—']
+    const state=status[s.calibration_status]
+    return row(name,[...vals,'<b class="'+(s.calibration_status.startsWith('over')?'over':'')+'">'+state+'</b>'],s.calibration_status==='within')
+ }))
+ const grid=data.choices
+ el('outcome').className='hint'+(eligible.length>within.length?' warn':'')
+ el('outcome').innerHTML='<b>当前限制下</b>　'+eligible.length+' 个系列在开发组有候选，'+within.length+' 个在校准组仍满足两项限制。全部 '+grid.length+' 种组合里，'+grid.filter(r=>!r.method).length+' 种无候选，'+grid.filter(r=>r.calibration_status.startsWith('over')).length+' 种超限。组合会重复使用相同录制。预算仅作敏感性分析。'
+ const rate=el('fitRate').value
+ const fits=data.thresholds.filter(r=>r.group===rate)
+ const find=(split,method)=>fits.find(r=>r.split===split&&r.method===method)
+ const a=find('development','position_only'),b=find('calibration','position_only')
+ el('fitInfo').textContent='开发组 '+a.takes+' 条，校准组 '+b.takes+' 条。每条复算 28 种故障，沿用每项注入的原始位置。'
+ const arms={A1:'A1 原始阈值',position_only:'只调位置',angle_only:'只调角度',both:'两项同时调',fixed_where_fitted:'两项下限，沿用缺组回退',A2_locked:'A2 锁定分组',A2:'A2 按观测分组'}
+ el('fits').innerHTML=table(['阈值对照','开发新增 / '+count(a.injections),'校准新增 / '+count(b.injections),'开发危险中心秒','校准危险中心秒'],Object.entries(arms).map(([method,name])=>{
+   const x=find('development',method),y=find('calibration',method)
+   return row(name,[count(x.new_hit),count(y.new_hit),number(x.unsafe_s),number(y.unsafe_s)],method==='A2')
+ }))
+ const effect=s=>signed(s.new_hit_vs_A2_delta*100)+' ['+number(100*s.new_hit_vs_A2_lo)+', '+number(100*s.new_hit_vs_A2_hi)+']'
+ const same=fits.filter(r=>r.method==='fixed_where_fitted').reduce((s,v)=>s+v.same_as_A2,0)
+ el('fitEffect').innerHTML='<b>只调位置与 A2 的命中率差</b>　开发组 '+effect(a)+'，校准组 '+effect(b)+'，单位为百分点。括号内是按录制配对的 95% 区间。固定两项下限并沿用缺组回退时，有 '+count(same)+' / '+count(a.injections+b.injections)+' 份事件列表与 A2 一致。'
+ const affected=m=>data.fixed_controls.filter(r=>r.method===m&&r.affected).length
+ el('fitNormal').textContent='同一组 '+data.fixed_controls.filter(r=>r.method==='A1').length+' 个正常构造里，A1 影响 '+affected('A1')+' 例，只调位置影响 '+affected('position_only')+' 例。新增的干扰出现在起跳和悬停。合成动作的比例不能外推到原片。'
+}
 function verification(){
  const p=meta.packages
  const views={minimum:'最低格式要求',quality_pool:'质量母集',b_only:'仅 B',flat_candidate:'平地候选',hoi_candidate:'交互候选',terrain_candidate:'地形候选',review:'复核'}
@@ -376,11 +441,11 @@ function verification(){
 }
 function render(){
  for(const pane of document.querySelectorAll('main>section[id]'))pane.hidden=pane.id!==active
- el('cohort').hidden=active==='verification'
+ el('cohort').hidden=active==='verification'||active==='limits'
  toggles('page',active)
  toggles('split',split)
  toggles('budget',budget)
- const handlers={quality,scene,coverage,verification}
+ const handlers={quality,scene,coverage,limits,verification}
  handlers[active]()
  el(active).querySelectorAll('.plot table').forEach(t=>{
   const titles=[...t.tHead.rows[0].cells].map(c=>c.textContent)
@@ -390,7 +455,7 @@ function render(){
 for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{active=b.dataset.page;render()}
 for(const b of document.querySelectorAll('[data-split]'))b.onclick=()=>{split=b.dataset.split;render()}
 for(const b of document.querySelectorAll('[data-budget]'))b.onclick=()=>{budget=Number(b.dataset.budget);render()}
-for(const id of ['fault','extra','metric','bCount'])el(id).onchange=render
+for(const id of ['fault','extra','metric','bCount','lossCap','reviewCap','fitRate'])el(id).onchange=render
 el('predicted').oninput=sweep
 el('align').onclick=()=>{el('predicted').value=150;sweep()}
 sweep()

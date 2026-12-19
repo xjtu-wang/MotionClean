@@ -1,0 +1,73 @@
+{
+  "authority": "diagnostic",
+  "calibrated": {
+    "hold/120Hz/active": {
+      "angle": 0.45,
+      "residual": 0.025,
+      "takes": 23
+    },
+    "hold/120Hz/fast": {
+      "angle": 0.45,
+      "residual": 0.025,
+      "takes": 15
+    },
+    "hold/120Hz/slow": {
+      "angle": 0.45,
+      "residual": 0.025,
+      "takes": 13
+    },
+    "hold/60Hz/slow": {
+      "angle": 0.45,
+      "residual": 0.025,
+      "takes": 3
+    }
+  },
+  "calibration_sha256": "fadd09aa4f3121aee30b08ef2731eb7aa84ac08b2d05663d70979aa69a674c26",
+  "caveats": "Controls are synthetic. A2_locked uses the unmodified window for attribution only. Calibration results are in-sample.",
+  "controls": 94,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "8c7f995a8feab693375c58543882627700990610",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "fixed_bounds": {
+    "angle": 0.45,
+    "residual": 0.025
+  },
+  "freeze_sha256": "038bfd29a046b11ca238212e1f2ac1547ea740c0b771a7f95402301d525d3ccb",
+  "independent_labels": 0,
+  "input_sha256": "cede5b3496a36580abaeb724b2985a8eb6de61b069b890e92e91b91ac3e81d19",
+  "interventions": 6216,
+  "methods": [
+    "A1",
+    "position_only",
+    "angle_only",
+    "both",
+    "fixed_where_fitted",
+    "A2_locked",
+    "A2"
+  ],
+  "output_sha256": {
+    "normal_controls.csv": "07e5c725fb2e132314a2b49a3620c1c295eaa49fef5d6bed6d8e1da9f624dffb",
+    "thresholds.csv": "72bfefc123a864a38b7ac5b065c4a21cb4abed4a3ce44a356ceb9eb1d03d9baa"
+  },
+  "replayed_event_lists": 13320,
+  "seed": 20261219,
+  "splits": {
+    "calibration": 54,
+    "development": 168
+  },
+  "test_inputs_opened": false,
+  "time_s": 34.716444149962626,
+  "workers": 6
+}

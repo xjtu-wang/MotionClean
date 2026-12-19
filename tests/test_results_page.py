@@ -28,6 +28,9 @@ def test_standalone_comparison_matches_the_published_tables():
     combos = {(r[keys.index("split")], r[keys.index("method")], r[keys.index("fault")]) for r in rows}
     assert len(combos) == len(rows) == 2 * 47 * 37
     assert len(data["tables"]["scene"]) == 2 * 18 + 1
+    assert len(data["tables"]["choices"]) == 3 * 10 * 5 + 1
+    assert len(data["tables"]["thresholds"]) == 7 * 2 * 3 + 1
+    assert len(data["tables"]["fixed_controls"]) == 94 * 4 + 1
 
 
 @pytest.mark.parametrize("changed", ["cell", "cohort", "difference", "labels", "training", "authority"])

@@ -59,10 +59,43 @@ await checkOffline(page,work, async({send,ev,until,delay,errors})=>{
   await click('[data-budget="120"]')
   assert(await ev("el('sample').innerText.includes('25.00%')"))
   await shot('coverage-mobile',390,900)
+  await click('[data-page=limits]')
+  assert.equal(await ev("el('caps').innerText.includes('83.57% → 83.66%')"),true)
+  assert.equal(await ev("el('fitEffect').innerText.includes('6,216 / 6,216')"),true)
+  await shot('limits')
+  const budgets=await ev(`(()=>{
+    let n=0
+    for (const a of el('lossCap').options)for(const b of el('reviewCap').options){
+      el('lossCap').value=a.value
+      el('reviewCap').value=b.value
+      limits()
+      const lines=[...el('caps').querySelectorAll('tbody tr')]
+      if(lines.length!==3)throw Error('Family missing')
+      for (const [i,x] of lines.entries()) {
+        const ref=data.choices.find(q=>q.center_loss_cap===+a.value&&q.review_cap===+b.value&&q.family===['v3','raw','fusion'][i])
+        if(!ref||!x.textContent.includes(ref.method||'无候选'))throw Error('Different development method')
+        const ok=ref.method&&ref.calibration_center_loss<=+a.value&&ref.calibration_review<=+b.value
+        if(Boolean(ok)!==x.classList.contains('selected'))throw Error('Wrong calibration verdict')
+        if(/NaN|undefined|Infinity/.test(x.innerText))throw Error('Unmeasured value')
+        n++
+      }
+    }
+    return n
+  })()`)
+  assert.equal(budgets,150)
+  await select('lossCap','0')
+  await select('reviewCap','0')
+  await select('fitRate','60')
+  assert.equal(await ev("el('fitEffect').innerText.includes('+5.84')"),true)
+  assert.equal(await ev("el('caps').innerText.includes('两项超限')"),true)
+  assert.equal(await ev("el('caps').innerText.includes('开发组无候选')"),true)
+  await shot('limits-mobile',320,900)
+  await select('fitRate','120')
+  assert.equal(await ev("el('fitEffect').innerText.includes('5,824 / 5,824')"),true)
   await click('[data-page=verification]')
   await shot('receipt')
   assert(await ev("el('checks').innerText.includes('1,354,409')"))
   await shot('receipt-mobile',390,900)
   assert.deepEqual(errors,[])
-  console.log(JSON.stringify({checks,errors,work}))
+  console.log(JSON.stringify({checks,budgets,errors,work}))
 })

@@ -12,6 +12,7 @@ A 判断记录质量。B 单独判断交互、地形和给定假设下的平地�
 
 - 62 已完成 276 条 HOLD 原始人体录制的校验与重放，合计 2,026,927 帧、4.805 小时。融合版保留 17,298.469 秒质量母集和 11,589.226 秒可采样平地中心。真实支撑依赖和质量准确率缺独立标签。
 - 在原 v3 的 [修改前快照](https://github.com/xjtu-wang/MotionClean/tree/v3-pre-legacy)上吸收旧文档规则。Rawclean 和 HOI v4 是按说明实现的可用子集。开发与校准共 222 条，比较 47 种 A 和 18 种 B 配置。隐性丢帧的改善、漂移漏检、滑脚与高速动作的代价均见报告。
+- [A 规则开关](evidence/validation/quality_effects.csv)、[B 规则开关](evidence/validation/scene_effects.csv)和[固定开发配置后的预算表现](evidence/validation/budget_transfer.csv)直接给出收益与代价。另做[阈值复核](evidence/validation/thresholds/)，本批 A2 的分组阈值均落在相同下限。
 - 建议用 `fusion` 做证据复核，保留 `pairedA1` 作同版本轻量参照。没有启用新的训练数据。Kuopio 测力包不可用，机器人与策略只有适配和预检。
 - **人审入口**位于 62 的 `/data1/wang_hu/MotionClean/runs/hold-v3/desk/index.html`，同目录 `cases.csv` 为 130 条索引。独立初审只取相邻 `release/MotionClean-blind.zip` 内的 24 例。开发包为 `release/MotionClean-development.zip`。两个包不可混发。
 
@@ -37,6 +38,7 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 export PATH="$PWD/.venv/bin:$PATH"
 (cd Motion-Curation-v3 && python verify_offline.py)
 python -m pytest -q
+python scripts/audit_choices.py --check
 python scripts/build_results.py --check
 python -m motionclean.study synthetic Motion-Curation-v3 runs/my-demo --workers 2
 ```

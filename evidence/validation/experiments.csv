@@ -7,6 +7,11 @@ quality_matrix,passed,controlled_injection,222 recordings x 28 interventions x 4
 quality_proxy,passed,unlabelled_proxy,222 recordings,tables/quality.csv,unique source time and center losses
 quality_pairing,passed,controlled_injection,222 recordings,tables/quality_subgroups.csv,paired uncertainty by source and intensity and family
 quality_controls,passed,synthetic,94 trajectories x 47 variants,tables/record_controls.csv,continuous clocks and constructed hard negatives
+threshold_replay,passed,controlled_injection,6216 copies x 7 settings,thresholds/thresholds.csv,static and fitted cutoffs on the exact same A1 and A2 inputs
+threshold_negatives,passed,synthetic,94 controls x 4 settings,thresholds/normal_controls.csv,no HOLD group assigned to a synthetic case
+quality_effects,passed,paired_contrasts,46 contrasts x 2 partitions,quality_effects.csv,unmodified originals and injected copies use distinct denominators
+scene_effects,passed,paired_contrasts,24 contrasts x 2 partitions,scene_effects.csv,before and after with the same A1 inputs
+budget_transfer,passed,unlabelled_proxy,150 operating points,budget_transfer.csv,calibration evaluates development choices without reranking
 event_matching,passed,controlled_injection,55944 primary rows x 3 rules x 2 review policies,tables/matching.csv,replay from saved predictions
 rate_and_noise,passed,controlled_injection,222 recordings,tables/tempo.csv,common sites within a take
 interpolation,passed,controlled_injection,222 recordings x 3 lengths per encoding and noise level,tables/interpolation.csv,signature detection only

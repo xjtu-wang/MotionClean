@@ -6,10 +6,14 @@ import argparse
 import csv
 import hashlib
 import json
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-EVIDENCE = ROOT / "evidence" / "validation"
+if __package__:
+    from .audit_choices import outputs
+    from .evidence_tables import EVIDENCE, ROOT, verified_tables
+else:
+    from audit_choices import outputs
+    from evidence_tables import EVIDENCE, ROOT, verified_tables
+
 TEMPLATE = ROOT / "scripts" / "results.html"
 OUTPUT = EVIDENCE / "index.html"
 FIELDS = {
@@ -25,7 +29,9 @@ FIELDS = {
     "family": "split family known tail reference_parents selected_parents reference_s selected_s",
     "sampling": "budget_s method metric part spatial_coverage mass_coverage overlap",
 }
-TEXT = set("split method fault reference variant view metric part family arm observation".split())
+TEXT = set(
+    "split method fault reference variant view metric part family arm observation calibration_status group".split()
+)
 
 
 def include(table, row):
@@ -57,7 +63,7 @@ def include(table, row):
 
 
 def value(k, v):
-    if v == "":
+    if v in ("", None):
         return None
     if k in TEXT:
         return v
@@ -65,22 +71,51 @@ def value(k, v):
     return int(x) if x.is_integer() else x
 
 
-def verified_tables(names):
-    tables = EVIDENCE / "tables"
-    files = json.loads((tables / "checksums.json").read_text())
-    for filename, expected in files.items():
-        if (
-            Path(filename).name != filename
-            or hashlib.sha256((tables / filename).read_bytes()).hexdigest() != expected
-        ):
-            raise ValueError("changed table: " + filename)
-    if not {"provenance.json", *(k + ".csv" for k in names)} <= set(files):
-        raise ValueError("unsigned input")
-    return tables
+def decisions(p):
+    # Join the independent threshold run to the exact archived A experiment.
+    root = EVIDENCE / "thresholds"
+    info = json.loads((root / "summary.json").read_text())
+    if (
+        info["freeze_sha256"] != p["freeze_sha256"]
+        or info["input_sha256"] != p["studies"]["a-v3"]["sha256"]
+        or info["test_inputs_opened"]
+        or info["authority"] != "diagnostic"
+        or info["independent_labels"]
+        or info["splits"] != {k: p["partitions"][k] for k in ("development", "calibration")}
+    ):
+        raise ValueError("incompatible calibration experiment")
+    for name in ("thresholds.csv", "normal_controls.csv"):
+        if hashlib.sha256((root / name).read_bytes()).hexdigest() != info["output_sha256"][name]:
+            raise ValueError("changed threshold output")
+    for path, generated, _ in outputs():
+        if (EVIDENCE / path.name).read_bytes() != generated.encode("utf8"):
+            raise ValueError("stale comparison: " + path.name)
+    data = {}
+    for table, path, fields in (
+        (
+            "choices",
+            EVIDENCE / "budget_transfer.csv",
+            "center_loss_cap review_cap family method eligible calibration_status development_new_hit development_total calibration_new_hit calibration_total calibration_center_loss calibration_review controls_affected controls_n",
+        ),
+        (
+            "thresholds",
+            root / "thresholds.csv",
+            "split group takes method injections new_hit strict unsafe_s excess_s same_as_A2 new_hit_vs_A2_delta new_hit_vs_A2_lo new_hit_vs_A2_hi",
+        ),
+        ("fixed_controls", root / "normal_controls.csv", "method affected"),
+    ):
+        names = fields.split()
+        with path.open(encoding="utf-8") as stream:
+            data[table] = [names] + [
+                [value(k, r[k]) for k in names]
+                for r in csv.DictReader(stream)
+                if r.get("stratum", "all") in ("all", "rate")
+            ]
+    return data
 
 
 def page():
-    tables = verified_tables(FIELDS)
+    tables = verified_tables(FIELDS, EVIDENCE)
     data = {}
     for name, fields in FIELDS.items():
         columns = fields.split()
@@ -106,6 +141,7 @@ def page():
         or p["authority"] != "review"
     ):
         raise ValueError("review evidence no longer matches")
+    data.update(decisions(p))
     content = {
         "tables": data,
         "meta": {

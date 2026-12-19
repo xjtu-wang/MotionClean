@@ -4,9 +4,9 @@
 
 ## 查阅离线结果
 
-在本地用浏览器打开[离线交互对照](../evidence/validation/index.html)。页面内嵌开发和校准组的汇总结果，浏览器不请求外部文件。切换故障和规则可比较时间命中、危险窗口与额外损失。利用第 150 帧示例拖动预测位置，可核对窗口保护的左右边界。页面的核验栏另列全量源帧回放及精审包指纹。独立初审只使用盲审包，不向初审者分发结果页。
+在本地用浏览器打开[离线交互对照](../evidence/validation/index.html)。页面内嵌开发和校准组的汇总结果，浏览器不请求外部文件。切换故障和规则可比较时间命中、危险窗口与额外损失。预算复核页保留开发组选择，显示同样配置在校准组的代价，可按约 60 / 120 Hz 复查阈值作用。利用第 150 帧示例拖动预测位置，可核对窗口保护的左右边界。页面的核验栏另列全量源帧回放及精审包指纹。独立初审只使用盲审包，不向初审者分发结果页。
 
-本地工程根执行 `.venv/bin/python scripts/build_results.py --check` 校验汇总表 SHA-256、回放来源和页面内容。去掉 `--check` 重新生成页面。可选的 `node scripts/check_results.mjs` 使用已安装的 Chrome，禁止外网请求，遍历方法与故障组合并检查小屏布局。可通过 `CHROME` 指定本机可执行文件。测试截图和临时目录存入 `.work/result-browser/`。
+本地工程根执行 `.venv/bin/python scripts/audit_choices.py --check` 重算预算转移和 A、B 差值表，执行 `.venv/bin/python scripts/build_results.py --check` 校验汇总表 SHA-256、回放来源和页面内容。去掉 `--check` 重新生成页面。可选的 `node scripts/check_results.mjs` 使用已安装的 Chrome，禁止外网请求，遍历 3,240 个方法与故障选择、150 个预算组合并检查小屏布局。可通过 `CHROME` 指定本机可执行文件。测试截图和临时目录存入 `.work/result-browser/`。
 
 ## 已完成的运行
 
@@ -38,6 +38,7 @@ done
 | `$C/a-v3/`、`a-v3-report/` | 原片、每条独立副本的干预记录、47 臂逐事件预测、时间与中心计分、配对区间和预算曲线 |
 | `$C/b-v1/`、`b-v1-report/` | 固定 A1 的共同 B 输入、历史导出、18 臂、反事实、逐臂索引、同意与分歧抽样、配对区间 |
 | `$C/source-replay/` | 从原始 BVH 重新推断两套决策，逐个核验完整中心依赖窗 |
+| `$C/thresholds-v1/` | A2 分组回退、固定下限、单项阈值与干预前分组消融。发布 [7 臂结果和合成对照](../evidence/validation/thresholds/)，逐条记录仅留服务器 |
 | `$C/export-v3/` | 38 张汇总表及哈希，与 [Git 中的发布表](../evidence/validation/tables/)对应，不含单条录制身份 |
 | `$R/desk/index.html`、`cases.csv` | 可直接打开的开发精审与风险队列。只在首轮观察锁定后查看量化证据 |
 | `$R/release/` | 两个已验签的独立包与 `receipt.json`，只向独立审阅者提供盲审包 |
@@ -49,14 +50,14 @@ done
 ```bash
 python -m motionclean.replay_check "$R" "$H" "$C/source-replay-next" --workers 6
 python -m motionclean.public_results "$R" "$C" "$C/export-next"
-python -m pytest -q tests/test_published_evidence.py
+python -m pytest -q tests/test_published_evidence.py tests/test_choices.py tests/test_results_page.py
 ```
 
 校验不通过时先查 `source-replay-next/records.jsonl` 和对应逻辑的原始帧号。保留所有旧版本，将读取指针从 `scans/fusion/views.jsonl` 切回已核验的 `scans/pairedA1/views.jsonl`。如需历史行为，`scans/v3` 是旧代码 `6320a01` 的冻结输出。不同清单的中心和保护窗不可拼接。权重、姿态、坐标及训练器默认值均未改动。
 
 ## 新建一次完整的比较
 
-使用已有环境和校验过的 HOLD 目录。下列两条命令分别打印 31 个步骤和执行同一序列。两个参数是同一工程下的不同新输出位置。已有目录不会被覆盖。命令不申请账户、不拉取数据、不安装依赖、不使用 GPU、不执行训练，也不接触盲审标签。
+使用已有环境和校验过的 HOLD 目录。下列两条命令分别打印 32 个步骤和执行同一序列。两个参数是同一工程下的不同新输出位置。已有目录不会被覆盖。命令不申请账户、不拉取数据、不安装依赖、不使用 GPU、不执行训练，也不接触盲审标签。
 
 ```bash
 R=runs/repeat-hold
@@ -73,6 +74,7 @@ python -m motionclean.matrix "$R" "$C" --root "$H" --workers 6
 | pairedA1、fusion、fusion035 | `scan`，`014ca07` | 新版 A1 与 G+D+V，融合版，摩擦 0.35 敏感性。检查无漂移后才重用几何 |
 | fusion_cold | `scan`，`3896555` | 不给 previous，重算六份清单。A 读原片，B 重新求解 |
 | plans、diagnostics、report | `policy`、`ablate`、`report`，成本校正 `0a8cba5` | 三个配对种子，门控与两档摩擦、容差、平滑尺度 |
+| thresholds | `calibration_audit`，`8c7f995` | 先比对封存的 A1、A2，再验证共同阈值是否能复现分组收益 |
 | quality、quality-score、matching | `benchmark_a` 与 `score_a`，`3053984`，`matching_audit`，`321ac9c` | 28 种注入、47 配置、窗口成本与三档事件容差 |
 | quality-controls、tempo、interpolation | `ac98f74`、`bd1923a`、`3896555` | 正常负例、同位置降采样与噪声、编码和边界反证 |
 | scene、scene-score、counterfactual | `benchmark_b`、`score_b`、`counterfactual`，`2a54aef` | 同一 A 输入下的 B 检测与导出，J1 开发反事实。旧对照 `before.json` 由 `ea84a37` 生成 |
@@ -97,6 +99,7 @@ python -m motionclean scan "$R" --root "$H" --tag mu-check --mode fusion --varia
 python -m motionclean.score_a "$C/a-v3" "$C/a-rescore"
 python -m motionclean.score_b "$C/b-v1" "$C/b-rescore"
 python -m motionclean.matching_audit "$C/a-v3" "$C/match-rescore"
+python -m motionclean.calibration_audit "$R" "$H" "$C/a-v3" "$C/thresholds-repeat" --workers 6
 ```
 
 文件名/运动学的 `HOI_sem`、`HOI_kin`、`HOI_v4` 仅在 `benchmark_b` 中使用。它们给出文档筛选器的否决标记，不能直接生成反事实支撑真值。`--mode fusion` 仅选择 A，`--variant fusion` 仅选择 B。A 也可分别选 `A0` 至 `A4`、`A4sim`、`rawclean` 和 `raw_adaptive`。默认命令仍保留 A1 与 G+D+V。
