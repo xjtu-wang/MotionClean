@@ -1,6 +1,6 @@
 # 哪些清洗规则值得保留
 
-2026-12-19 · [原始任务](../Motion-Curation-v3/Motion-Curation-v3.md) · [复现与撤回](reproduction.md) · [汇总表](../evidence/validation/tables/) · [执行状态](../evidence/validation/experiments.csv)
+2026-12-19 · [离线交互对照](../evidence/validation/index.html) · [原始任务](../Motion-Curation-v3/Motion-Curation-v3.md) · [复现与撤回](reproduction.md) · [汇总表](../evidence/validation/tables/) · [执行状态](../evidence/validation/experiments.csv)
 
 **保留原始母集，使用 `fusion` 生成复核队列，保留 `pairedA1` 作轻量对照。** 跨关节同步跳采证据在受控丢帧中收益最大。滑脚、持久变速、重复、插值签名、依赖推断接触的力学冲突都存在正常动作反例。高台和坐姿线索有助于定位复核时间，仍缺独立载荷依据。本轮没有设上线预算，任何清单都没有自动训练权限。
 

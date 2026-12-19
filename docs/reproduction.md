@@ -2,6 +2,12 @@
 
 [实验结果与取舍](experiments.md) · [命令入口](../motionclean/matrix.py) · [原始规范](../Motion-Curation-v3/Motion-Curation-v3.md) · [证据目录](../evidence/validation/)
 
+## 查阅离线结果
+
+在本地用浏览器打开[离线交互对照](../evidence/validation/index.html)。页面内嵌开发和校准组的汇总结果，浏览器不请求外部文件。切换故障和规则可比较时间命中、危险窗口与额外损失。利用第 150 帧示例拖动预测位置，可核对窗口保护的左右边界。页面的核验栏另列全量源帧回放及精审包指纹。独立初审只使用盲审包，不向初审者分发结果页。
+
+本地工程根执行 `.venv/bin/python scripts/build_results.py --check` 校验汇总表 SHA-256、回放来源和页面内容。去掉 `--check` 重新生成页面。可选的 `node scripts/check_results.mjs` 使用已安装的 Chrome，禁止外网请求，遍历方法与故障组合并检查小屏布局。可通过 `CHROME` 指定本机可执行文件。测试截图和临时目录存入 `.work/result-browser/`。
+
 ## 已完成的运行
 
 真实原件和大文件仅位于 62。下文在服务器上从 `/data1/wang_hu/MotionClean` 执行。无需重新下载。原片、身份表、私有映射、完整动作索引和视频压缩包不在 Git 中。仓库仅保留代码、文档、离线示范、去身份的开发自审记录和汇总证据。代码在本地 `/home/wang/Dataclean` 用 Git 管理。云端同步和服务器发布分别由本地 `git push origin main` 与 `.venv/bin/python scripts/deploy.py` 完成，二者均取已提交版本。

@@ -17,8 +17,8 @@
     "version": "1.0.0",
     "doi": "10.5281/zenodo.10559504",
     "status": "missing_data",
-    "server_attempts": "The server Mihomo route timed out on both official metadata URLs. In the final seven-route server-only check, five routes returned HTTP 403 (772 bytes) and two failed TLS negotiation. No error body was accepted as a measurement file.",
-    "last_check_utc": "2026-12-19T09:22Z",
+    "server_attempts": "The server Mihomo route timed out on both official metadata URLs. In the final seven-route server-only check, five routes returned HTTP 403 (772 bytes) and two failed TLS negotiation. A subsequent check of the two official metadata URLs on 62 via the server loopback proxy returned zero payload bytes (TLS timeout after 10 seconds and request timeout after 22 seconds). No error body was accepted as a measurement file.",
+    "last_check_utc": "2026-12-19T10:51:33Z",
     "server_scope": "172.16.77.62, loopback Mihomo only for acquisition. Temporary processes stopped. No shared routing changes retained.",
     "verified_archive": false,
     "human_sensor_metrics": null

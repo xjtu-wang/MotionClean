@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MotionClean　动作清洗实验对照</title>
+<style>
+:root{--paper:#f7f6f1;--ink:#122e30;--muted:#526364;--line:#cfd5ce;--teal:#00695b;--amber:#a64724;--blue:#396782;--faint:#e5e8e1;--warn:#fae9d7}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.65 "Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div,footer{max-width:1260px;margin:auto;padding:0 44px}
+header{background:var(--ink);color:white}
+header>div,.brand,.row,nav,.toolbar,.pills,.key,.legend,.thinline{display:flex;align-items:center;gap:12px}
+header>div,.row,.toolbar,.thinline{justify-content:space-between;flex-wrap:wrap}
+header>div{min-height:62px;padding-top:10px;padding-bottom:10px}
+.brand{font:650 21px/1.2 system-ui;letter-spacing:-.6px}
+.brand small{font:normal 13px/1.4 sans-serif;color:#caddd6;letter-spacing:.08em;border-left:1px solid #5a7470;padding-left:15px;margin-left:4px}
+.eyebrow{font:600 12px/1.4 system-ui,sans-serif;letter-spacing:.08em}
+header .eyebrow{color:#c1ebd9}
+header svg{width:36px;height:30px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,3.5vw,42px);letter-spacing:-.045em;line-height:1.3;font-weight:750}
+h2{font-size:22px;line-height:1.4;letter-spacing:-.03em}
+h3{font-size:17px}
+p{color:var(--muted)}
+small,.note{font-size:13px;color:var(--muted)}
+a{color:var(--teal);text-underline-offset:4px}
+button,select,input{font:inherit;accent-color:var(--teal)}
+button,select{color:var(--ink);cursor:pointer}
+button{border:none;background:none;padding:0}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #397da9;outline-offset:4px}
+.hero{display:flex;justify-content:space-between;gap:20px;align-items:end;padding:36px 0 28px}
+.hero p{margin-top:10px}
+.scope{display:flex;gap:29px;flex-shrink:0}
+.scope strong{display:block;font:600 27px/1.3 system-ui;letter-spacing:-.04em;color:var(--ink)}
+.scope span{font-size:12px;color:var(--muted)}
+.tabbar{border-bottom:1px solid #9dafa7;align-items:end;gap:0}
+nav{gap:32px}
+nav button{font-size:16px;font-weight:600;border-bottom:3px solid transparent;padding:12px 0 11px;color:var(--muted)}
+nav button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+.pills{gap:0;background:#e6e9e2;border-radius:6px;padding:3px}
+.pills button{color:#415656;border-radius:4px;font-size:13px;padding:4px 13px}
+.pills button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #14292918;color:var(--ink);font-weight:bold}
+#cohort{margin-bottom:8px}
+.toolbar{align-items:end;margin:28px 0 21px}
+.toolbar p{margin-top:5px}
+.tools{display:flex;align-items:end;gap:15px;flex-wrap:wrap}
+select{display:block;min-height:40px;margin-top:4px;padding:4px 28px 4px 10px;background:white;border:1px solid #a4b1a9;border-radius:5px;font-size:14px;max-width:100%}
+label{font-size:13px;font-weight:600}
+figcaption{padding:12px 0 0;font-size:13px;color:var(--muted)}
+figure{margin:0}
+table{border-collapse:collapse;text-align:right;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-size:13px;font-weight:500}
+th:first-child,td:first-child{text-align:left}
+tbody th{color:var(--ink);font-size:14px;font-weight:650}
+thead th{background:#f0f1eb}
+tbody tr:hover{background:#eff2ed}
+tr.selected{background:#e7f1eb}
+.scroll{overflow:auto;scrollbar-width:thin}
+.scroll:focus-visible{outline-offset:0;outline:2px solid var(--teal)}
+.plot{background:white;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.plot tr:last-child td,.plot tr:last-child th{border-bottom:0}
+.plot thead th{background:#f0f3ee}
+.spark{min-width:130px;width:26%}
+.spark b,.big,b.num{font:600 17px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.spark .num{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.track{height:7px;width:100%;background:#e9ece7;margin-top:6px;display:flex;overflow:hidden;border-radius:1.5px}
+.track i,.lane i{display:block;height:100%;background:var(--teal)}
+.track .loss,.loss{background:var(--amber)}
+.track .cost,.cost{background:var(--blue)}
+.track .review,.review{background:#cd9850}
+.track .unknown,.unknown{background:#788382}
+.hint{padding:13px 18px;background:#e4efe9;color:#194e46;border-left:3px solid var(--teal);margin-top:16px;font-size:14px}
+.hint strong{font-weight:700}
+.warn{background:var(--warn);color:#73361e;border-color:var(--amber)}
+.split{display:grid;grid-template-columns:1.12fr 1fr;gap:36px;margin-top:32px;border-top:1px solid var(--line);padding:24px 0}
+.split>div{min-width:0}
+.split h3{margin-bottom:9px}
+.split p{font-size:14px}
+.titlegap{margin:28px 0 12px}
+.key,.legend{font-size:12px;flex-wrap:wrap;color:var(--muted)}
+.key{gap:6px}
+.key i{display:inline-block;width:10px;height:10px}
+.ruler{display:flex;justify-content:space-between;font:12px/1.5 monospace;color:var(--muted);margin:8px 0}
+.lane{display:flex;height:18px;position:relative;background:#e2e6de}
+.lane i{position:absolute;background:#96cbbb}
+.lane .lost{background:var(--blue)}
+.lane .unsafe{background:var(--amber)}
+.lane .required{background:#b6c0bb}
+#sweep{margin-top:15px}
+#sweep input{display:block;width:100%;margin:9px 0;cursor:pointer;min-height:24px}
+#sweep output{font-family:monospace;color:var(--teal);font-size:17px}
+#sweep button,.textbtn{font-size:13px;color:var(--teal);text-decoration:underline;text-underline-offset:4px}
+#costs{font-size:14px;margin:10px 0 6px;color:var(--ink)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:10px 24px;margin:12px 0 0;font-size:14px}
+dd{margin:0;color:var(--muted)}
+dt{font-weight:650}
+.legend{padding:5px 0 12px;gap:22px}
+.widebar{width:35%;min-width:205px}
+.widebar .track{height:12px;margin:0}
+details{margin:14px 0}
+summary{font-weight:600;color:var(--teal);cursor:pointer}
+footer{font-size:12px;color:var(--muted)}
+footer>div{border-top:1px solid var(--line);margin:12px 0;padding:18px 0 30px}
+footer a{margin-left:12px}
+[hidden]{display:none!important}
+#verification code{word-break:break-all;font-size:12px;line-height:1.4}
+#verification .big{font-size:23px}
+@media(max-width:920px){
+main,header>div,footer{padding-left:24px;padding-right:24px}
+.hero,.split{display:block}.scope{margin-top:17px;gap:24px}
+.scope strong{display:inline;font-size:19px;padding-right:6px}
+.split>div+div{margin-top:24px}
+nav{gap:21px}
+}
+@media(max-width:680px){
+body{font-size:14px}
+main,header>div,footer{padding-left:16px;padding-right:16px}
+header>div{min-height:52px}
+header .eyebrow{font-size:10px;letter-spacing:.02em}
+.brand{font-size:18px;gap:8px}.brand small{display:none}
+header svg{width:27px}
+.hero{padding:23px 0 16px}
+.hero p{margin-top:6px;font-size:13px}
+h1{font-size:28px}h2{font-size:19px}
+.scope{gap:15px;margin-top:10px}
+.scope strong{font-size:16px}
+.scope span{font-size:11px}
+nav{justify-content:space-between;gap:0;width:100%}
+nav button{font-size:14px;padding:9px 0}
+#cohort{margin:12px 0 4px}
+.tabbar{border-bottom:0}
+.tabbar nav{border-bottom:1px solid var(--line)}
+.toolbar{margin:20px 0 15px}
+.tools{gap:8px;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.tools label{min-width:0}
+.tools select{width:100%;padding:4px 1px;font-size:13px}
+.scroll th,.scroll td{padding:10px 9px}
+.scroll th:first-child{position:sticky;left:0;background:var(--paper);z-index:1}
+.hint{padding:11px;font-size:13px}
+.split{padding-top:17px;margin-top:21px}
+#faultPlot table,#faultPlot tbody,#faultPlot tr{display:block}
+#faultPlot thead{display:none}
+#faultPlot tr{padding:12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#faultPlot tr:last-child{border-bottom:0}
+#faultPlot td,#faultPlot th{border:0;padding:0;background:transparent;position:static}
+#faultPlot th{grid-column:1/-1;font-size:16px}
+#faultPlot .spark{width:100%;min-width:0}
+#faultPlot td:before{content:attr(data-label);display:block;text-align:left;color:var(--muted);font-size:12px}
+#faultPlot td:last-child{text-align:left}
+#faultPlot td:first-of-type{grid-column:1/-1}
+#faultPlot .spark:last-child .num{justify-content:flex-end}
+#faultPlot b{font-size:15px}
+#faultPlot .num{flex-wrap:wrap;gap:4px}
+dl{gap:7px 14px}
+#scene .legend{gap:6px 14px}
+.plot:not(#faultPlot) table,.plot:not(#faultPlot) tbody{display:block}
+.plot:not(#faultPlot) thead{display:none}
+.plot:not(#faultPlot) tr{display:grid;grid-template-columns:1fr 1fr;gap:7px 16px;padding:12px;border-bottom:1px solid var(--line)}
+.plot:not(#faultPlot) tr:last-child{border:0}
+.plot:not(#faultPlot) th,.plot:not(#faultPlot) td{border:0;padding:0;min-width:0;text-align:left;position:static;background:transparent}
+.plot:not(#faultPlot) th,.plot .widebar,.plot .spark{grid-column:1/-1;width:100%}
+.plot:not(#faultPlot) td:not(.widebar):before{display:block;content:attr(data-label);color:var(--muted);font-size:12px}
+#cPlot td:not(.widebar):before{display:inline-block;padding-right:8px}
+#cPlot tbody b{float:right;font-size:15px}
+#bPlot .widebar{min-width:0}
+#bPlot th{font-size:16px}
+#verification .big{font-size:16px}
+#verification dd{min-width:0}
+#verification code{overflow-wrap:anywhere}
+#original table,#families table,#sample table{font-size:13px}
+#original td,#families td,#sample td,#original th,#families th,#sample th{padding:7px 5px}
+footer a{margin:0 10px 0 0}
+}
+@media print{
+header{background:white;color:#000}
+header .eyebrow,.brand small,.tools,#cohort,footer a{display:none}
+main,header>div,footer{max-width:100%;padding:0}
+.hero{padding:10px 0}
+.split{display:block}.split>div{break-inside:avoid;margin-top:16px}
+body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg viewBox="0 0 40 30" aria-hidden="true"><path d="M2 16h6l5-12 6 22 6-18 5 8h8" fill="none" stroke="#94e0c1" stroke-width="3.2" stroke-linejoin="round"/><circle cx="38" cy="16" r="2" fill="#f3d68a"/></svg>MotionClean <small>实验复核</small></div>
+<span class="eyebrow">HOLD　/　V3　·　仅供复核</span>
+</div></header>
+<main>
+<section class="hero"><div><h1>清洗规则的收益与代价</h1><p>同一批原始动作，比较检出、窗口损失与动作覆盖。独立盲审尚未完成。</p></div><div class="scope" id="scope"></div></section>
+<div class="row tabbar">
+<nav aria-label="对照内容">
+<button data-page="quality" aria-pressed="true">记录质量 A</button><button data-page="scene" aria-pressed="false">场景支撑 B</button>
+<button data-page="coverage" aria-pressed="false">动作覆盖</button><button data-page="verification" aria-pressed="false">交付核验</button>
+</nav>
+<div id="cohort" class="pills" role="group" aria-label="原始录制分组"><button data-split="development" aria-pressed="true">开发组</button><button data-split="calibration" aria-pressed="false">校准组</button></div>
+</div>
+<section id="quality">
+<div class="toolbar"><div><h2>故障注入对照</h2><p id="faultDesc"></p></div>
+<div class="tools"><label>故障类型<select id="fault"></select></label><label>添加一项消融<select id="extra"></select></label></div>
+</div>
+<figure><div id="faultPlot" class="plot scroll"></div><figcaption id="faultNote"></figcaption></figure>
+<div id="delta" class="hint" aria-live="polite"></div>
+<details><summary>怎样读这些指标？</summary><dl><dt>危险中心秒</dt><dd>候选清单允许采样，但模型读取的前后帧里仍有注入故障。按每个中心的原始帧间隔累加。</dd><dt>额外损失</dt><dd>本可安全使用的完整窗口，因其他报警被挡住。对每个注入副本分别去重。</dd><dt>严格命中</dt><dd>时间命中后，另核对部位、原因及处理动作。只发出复核与正确切断采样边的得分可能不同。</dd><dt>复现范围</dt><dd>Rawclean 和 HOI v4 均按旧文档实现可用子集。试验只在 HOLD 与合成对照上展开。</dd></dl></details>
+<div class="split">
+<div><h3>未注入原片的代价</h3><p>少掉的可采样中心按源帧去重。原片可能含真实故障，损失只作误删代理。</p>
+<div id="original" class="scroll titlegap"></div><small id="negative"></small></div>
+<div><h3>命中附近的帧，能挡住危险窗口吗？</h3><p>试移动预测坏帧。120 Hz 合成示例共 360 帧，真坏帧在 150。每个中心读取前 45 帧到后 75 帧。</p>
+<div id="sweep"><div class="row"><label for="predicted">预测坏帧　<output for="predicted" id="frame"></output></label><button id="align">对齐第 150 帧</button></div>
+<input type="range" min="0" max="359" value="110" id="predicted">
+<div class="lane" id="lane" role="img" aria-label="可用与受阻窗口"></div><div class="ruler"><span>0</span><span>90</span><span>180</span><span>270</span><span>359</span></div>
+<div class="legend"><span class="key"><i style="background:#96cbbb"></i>可用</span><span class="key"><i class="unsafe loss"></i>漏放</span><span class="key"><i class="cost"></i>多损失</span><span class="key"><i style="background:#b6c0bb"></i>必要保护</span></div>
+<p id="costs" aria-live="polite"></p></div></div>
+</div>
+</section>
+<section id="scene" hidden>
+<div class="toolbar"><div><h2>同一 A1 输入下的场景分流</h2><p id="sceneDesc"></p></div><label>显示配置<select id="bCount"><option value="main">10 个主配置</option><option value="all">全部 18 个配置</option></select></label></div>
+<div class="legend"><span class="key"><i style="background:var(--teal)"></i>平地候选</span><span class="key"><i class="review"></i>复核</span><span class="key"><i class="loss"></i>拟排除</span><span class="key"><i class="unknown"></i>未评估</span></div>
+<div class="plot scroll" id="bPlot" tabindex="0"></div>
+<p class="note" style="margin-top:10px">U 为复核与未评估的总时长占比。HOI 各臂只执行文档筛选与共同导出门槛。没有承重真值，R、F 和污染率留空。</p>
+<div class="hint" id="bDelta"></div>
+<div class="split"><div id="speed"></div><div id="asset"></div></div>
+</section>
+<section id="coverage" hidden>
+<div class="toolbar"><div><h2>覆盖了哪些动作？</h2><p>同组原始可用中心为参照，按秒加权。位置网格由开发组拟合。</p></div>
+<label>统计项<select id="metric"><option value="wrists">双腕位置 · 64³</option><option value="ankles">双踝位置 · 64³</option><option value="phase">足部接触相</option><option value="transition">接触相转换</option><option value="family">动作族</option><option value="tail_family">长尾动作族</option></select></label></div>
+<div id="cPlot" class="scroll plot" tabindex="0"></div>
+<div class="hint" id="cDelta"></div>
+<div class="split"><div><h3>联合候选按动作族保留量</h3><p>弱标签用于分组，不能作逐帧真值。</p><div class="scroll titlegap" id="families" tabindex="0"></div></div>
+<div><h3>完整段采样</h3><p id="budgetScope">仅开发组。每档 20 次随机取中位，两个搜索目标各 6 次取预算内最佳。</p>
+<div class="pills titlegap" style="width:max-content" aria-label="抽样时长" role="group"><button data-budget="120" aria-pressed="false">120 秒</button><button data-budget="300" aria-pressed="true">300 秒</button></div>
+<div class="scroll" id="sample" tabindex="0"></div><p class="note" style="margin-top:15px">空间覆盖按参考格数统计，质量覆盖按共有格内的参考概率加总。重叠取各格两种概率的较小值之和。缺测和越界分母见原表。</p></div></div>
+</section>
+<section id="verification" hidden>
+<div class="toolbar"><div><h2>交付核验</h2><p>精审包保留在 62 的 MotionClean 工程。本页只读汇总结果，不含原片和盲审密钥。</p></div></div>
+<div id="checks"></div>
+</section>
+<noscript>开启 JavaScript 后可以离线切换对照。也可直接查看同目录 tables 中的 CSV 表。</noscript>
+</main>
+<footer><div class="row"><span id="stamp"></span><span><a href="../../docs/experiments.md">完整报告</a><a href="tables/provenance.json">版本与分母</a><a href="tables/checksums.json">数据表校验</a></span></div></footer>
+<script id="payload" type="application/json"><!--EVIDENCE--></script>
+<script>
+"use strict"
+const el=id=>document.getElementById(id)
+const {tables,meta,centers,counts}=JSON.parse(el('payload').textContent)
+const data=Object.fromEntries(Object.entries(tables).map(([name,[keys,...items]])=>
+  [name,items.map(record=>Object.fromEntries(keys.map((k,i)=>[k,record[i]])))]))
+let split='development',active='quality',budget=300
+const get=(name,where={})=>data[name].filter(r=>(!r.split||r.split===split)&&Object.keys(where).every(k=>r[k]===where[k]))
+const one=(...args)=>get(...args)[0]
+const number=(x,n=2)=>x==null?'—':x.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n})
+const count=x=>number(x,0)
+const signed=(x,n=2)=>(x>0?'+':'')+number(x,n)
+const percent=(x,n=1)=>x==null?'—':number(x*100,n)+'%'
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const label=m=>esc(({rawclean:'Rawclean',raw_adaptive:'Rawclean + 自适应',fusion:'融合版',HOI_v4:'HOI v4',HOI_sem:'HOI 语义',HOI_kin:'HOI 运动学'})[m]||m)
+const track=(ratio,name='')=>`<div class="track" aria-hidden="true"><i class="${name}" style="width:${100*Math.max(0,Math.min(1,ratio||0))}%"></i></div>`
+const table=(titles,body)=>`<table><thead><tr>${titles.map(t=>`<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`
+const row=(name,cells,selected=false)=>`<tr class="${selected?'selected':''}"><th scope="row">${name}</th>${cells.map(c=>`<td>${c}</td>`).join('')}</tr>`
+const choices=(id,items,selected)=>{el(id).replaceChildren(...items.map(([value,name])=>new Option(name,value,false,value===selected)))}
+const toggles=(key,val)=>document.querySelectorAll('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===String(val))))
+const faults={
+ hidden:'隐性缺帧 · 1/3/6 帧',all_injected:'全部 28 项注入',explicit:'显式缺帧 · 1/3/6 帧',small:'小幅位移 · 15/30/60 mm',
+ artifacts:'抖动与抵消扭转',filled:'SLERP 补帧',rounded:'五位小数回写',noisy:'回写并加噪声',
+ pulse:'单帧往返脉冲',step:'永久位置台阶',freeze100:'冻结 100 ms',freeze300:'冻结 300 ms',local_freeze:'局部冻结',
+ drift:'慢漂移',wrist:'手腕错转',knee:'膝部错转',jitter:'高频反向抖动',twist:'手臂链抵消扭转'}
+for (let n of [15,30,60])faults['pulse'+n]='单帧横移 '+n+' mm'
+for (const [code,desc] of Object.entries({drop:'显式缺',hidden:'隐式缺',fill:'精确补',rounded:'回写补',noisy:'含噪补'}))
+  for (let n of [1,3,6])faults[code+n]=desc+' '+n+' 帧'
+const primary=['A1','rawclean','fusion']
+const methods=get('quality').map(r=>r.method).filter(v=>!primary.includes(v))
+choices('fault',Object.entries(faults),'hidden')
+choices('extra',[['','只看三项对照'],...methods.map(m=>[m,m])],'')
+el('scope').innerHTML=`<span><strong>${meta.recordings}</strong>原始录制</span><span><strong>${number(meta.seconds/3600,3)}</strong>小时</span><span><strong>${count(meta.frames)}</strong>源帧</span>`
+el('stamp').textContent=`${counts[0]} 份校验表 · ${count(counts[1])} 行　/　冻结标识 ${meta.freeze_sha256.slice(0,12)}`
+function quality(){
+ const fault=el('fault').value
+ const arms=[...primary,el('extra').value].filter(Boolean)
+ const scores=arms.map(method=>one('faults',{fault,method}))
+ const totals=arms.map(method=>one('quality',{method}))
+ const high=Math.max(.01,...scores.map(s=>s.excess_lost_centers_s))
+ const n=meta.partitions[split]
+ const q=scores[0]
+ el('faultDesc').textContent=`${n} 条原始录制，${count(q.event_count)} 个注入副本。每次只注入一种故障。`
+ const col=(name,value,hint,ratio,color)=>`<td class="spark" data-label="${name}"><div class="num"><b>${value}</b><small>${hint}</small></div>${track(ratio,color)}</td>`
+ el('faultPlot').innerHTML=table(['方法','新增时间命中 ↑','危险中心秒 ↓','额外损失中心秒 ↓','严格命中'],scores.map(s=>
+  `<tr class="${s.method==='fusion'?'selected':''}"><th scope="row">${label(s.method)}</th>
+  ${col('新增时间命中',count(s.new_hit)+' / '+count(s.event_count),percent(s.new_hit/s.event_count),s.new_hit/s.event_count,'')}
+  ${col('危险中心秒',number(s.unsafe_centers_s),'',s.unsafe_centers_s/s.required_blocked_s,'loss')}
+  ${col('额外损失中心秒',number(s.excess_lost_centers_s),'',s.excess_lost_centers_s/high,'cost')}
+  <td data-label="严格命中"><b class="num">${count(s.strict)}</b></td></tr>`))
+ el('faultNote').textContent=`计入复核。新增命中扣除同位置既有报警。严格命中单独检查部位、原因与处置是否同时一致，未扣既有报警。危险中心秒以应阻断的 ${number(q.required_blocked_s)} 秒为满格，额外损失按本列最大值缩放。`
+ const ci=one('quality_paired',{fault,method:'fusion',reference:'rawclean'})
+ const diff=scores[2].unsafe_centers_s-scores[1].unsafe_centers_s
+ const hit=(scores[2].new_hit-scores[1].new_hit)/q.event_count
+ el('delta').className='hint'+(diff>0.001?' warn':'')
+ el('delta').innerHTML=`<strong>融合版对 Rawclean</strong>　时间命中差 ${signed(100*hit)} 个百分点${ci?'，按原始录制配对的 95% 区间 ['+number(100*ci.new_hit_lo)+', '+number(100*ci.new_hit_hi)+']':''}。危险中心时长变化 ${signed(diff)} 秒。${fault==='hidden'?'原始帧号与名义时钟均连续重编。合法变速也可能产生同样的观测。':fault==='drift'?'融合版默认只保留高度线索，慢漂移是已知缺口。':'该结果只描述本次注入。'}`
+ el('original').innerHTML=table(['方法','复核秒','短片损失秒','少掉的中心秒'],totals.map(s=>
+  row(label(s.method),[number(s.review_s),number(s.short_s),number(s.lost_center_s)],s.method==='fusion')))
+ const controls=arms.map(method=>one('record_controls',{method}))
+ el('negative').innerHTML=`另有 ${controls[0].cases} 个正常合成对照。损失中心的例数为 ${controls.map(s=>label(s.method)+' '+s.affected).join('、')}。真实误删率未知。`
+}
+function sweep(){
+ const j=+el('predicted').value
+ let unsafe=0,extra=0,kept=0
+ const warning=i=>i>=45&&i<285
+ const reads=(i,f)=>i-45<=f&&f<=i+75
+ const items=[]
+ let prev,first
+ for(let i=0;i<=360;i++){
+   const truth=reads(i,150), pred=reads(i,j)
+   const cls=!warning(i)?'edge':truth?pred?'required':'unsafe':pred?'lost':'ok'
+   if(cls==='unsafe')unsafe++
+   if(cls==='lost')extra++
+   if(cls==='ok')kept++
+   if(cls!==prev||i===360){
+     if(prev&&prev!=='edge')items.push(`<i class="${prev}" style="left:${first/3.6}%;width:${(i-first)/3.6}%"></i>`)
+     first=i;prev=cls
+   }
+ }
+ el('lane').innerHTML=items.join('')
+ el('frame').value=j
+ const text=`漏放 ${unsafe} 个中心，另损失 ${extra} 个正常中心，安全保留 ${kept} 个。`
+ el('costs').textContent=text
+ el('lane').setAttribute('aria-label',text)
+}
+function scene(){
+ const scores=get('scene').filter(s=>el('bCount').value==='all'||!s.variant.startsWith('fusion-'))
+ const f=one('scene',{variant:'fusion'}),pair=one('scene_paired')
+ el('sceneDesc').textContent=`按同一策略导出，原始时长 ${number(f.source_s)} 秒。每个条形代表同一批录制。`
+ el('bPlot').innerHTML=table(['方法','原始时长分配','平地候选秒','可采样中心秒','复核秒','U'],scores.map(s=>
+   `<tr class="${s.variant==='fusion'?'selected':''}"><th scope="row">${label(s.variant)}</th>
+   <td class="widebar"><div class="track" aria-hidden="true">${[['kept_s',''],['review_s','review'],['reject_s','loss'],['unassessed_s','unknown']].map(([k,c])=>`<i style="width:${100*s[k]/s.source_s}%" class="${c}"></i>`).join('')}</div></td>
+   <td>${number(s.kept_s)}</td><td><b>${number(s.center_s)}</b></td><td>${number(s.review_s)}</td><td>${percent((s.review_s+s.unassessed_s)/s.source_s)}</td></tr>`))
+ el('bDelta').innerHTML=`<strong>融合版对 G+D+V</strong>　平均每条中心秒数变化 ${signed(pair.center_s,3)}，95% 配对区间 [${number(pair.center_s_lo,3)}, ${number(pair.center_s_hi,3)}]。候选中有 ${number(f.unknown_in_flat_s)} 秒缺少明确交互观测。`
+ const g=one('fast',{arm:'G'}),d=one('fast',{arm:'G+D'}),a=one('assets')
+ el('speed').innerHTML=`<h3>快速动作有多少完整窗口？</h3><p>水平质心速度估计超过 3 m/s 的 ${g.events} 个事件，共 ${number(g.fast_s)} 秒。G 保留 ${number(g.fast_center_s)} 个高速中心秒，加入 D 后为 ${number(d.fast_center_s)} 秒。优先核查换脚、冲击及相邻窗口。</p>`
+ el('asset').innerHTML=`<h3>看不见道具时，窗口读到了什么？</h3><p>在 ${a.takes} 条带轨迹记录上隐藏道具，人体不变。新增 ${count(a.gained_n)} 个平地中心，其中 ${count(a.gained_center_in_original_core)} 个中心和 ${count(a.gained_window_touches_original_core)} 个完整窗口触及原可见交互核。可见核仅作观测参照。</p>`
+}
+const armNames={
+ quality_centers:'质量母集',raw_centers:'Rawclean',legacy_centers:'旧门槛导出',HOI_v4_centers:'HOI v4',G_centers:'G',
+ 'G+D+V_centers':'G+D+V',joint_centers:'联合融合版'}
+function coverage(){
+ const metric=el('metric').value
+ const group=metric==='wrists'||metric==='ankles'?{metric:'position',part:metric}:{metric}
+ const list=Object.entries(armNames).map(([view,name])=>[name,one('coverage',{view,...group})]).filter(([,r])=>r)
+ const fields=['spatial_coverage','mass_coverage','overlap']
+ el('cPlot').innerHTML=table(['中心视图','格或类别覆盖','概率质量覆盖','概率重叠'],list.map(([name,s])=>
+   `<tr class="${s.view==='joint_centers'?'selected':''}"><th scope="row">${name}</th>${fields.map((k,i)=>`<td class="spark"><b>${percent(s[k],2)}</b>${track(s[k],i===1?'cost':'')}</td>`).join('')}</tr>`))
+ const ref=one('coverage',{view:'legacy_centers',...group}), test=one('coverage',{view:'joint_centers',...group})
+ el('cDelta').textContent=`联合融合版相对旧门槛导出，格或类别覆盖变化 ${signed(100*(test.spatial_coverage-ref.spatial_coverage))} 个百分点。两组的几何、接触与导出条件均有差别，不能将差额归于单个模块。`
+ const rows=get('family').filter(r=>r.reference_s>0).sort((a,b)=>a.selected_s/a.reference_s-b.selected_s/b.reference_s)
+ el('families').innerHTML=table(['动作族','录制数','保留中心秒','保留率'],rows.map(f=>row(
+   esc(f.family)+(f.tail?' · 长尾':''),[f.selected_parents+' / '+f.reference_parents,number(f.selected_s),percent(f.selected_s/f.reference_s)])))
+ const samples=[['random_median','随机中位数'],['document','文档启发'],['extended','扩展目标']].map(([method,title])=>{
+   const find=(metric,part)=>percent(one('sampling',{budget_s:budget,method,metric,...(part?{part}:{})}).spatial_coverage,2)
+   return row(title,[find('position','wrists'),find('position','ankles'),find('transition'),find('tail_family')])
+ })
+ el('sample').innerHTML=table(['选法','腕部','踝部','足相转换','长尾族'],samples)
+}
+function verification(){
+ const p=meta.packages
+ const views={minimum:'最低格式要求',quality_pool:'质量母集',b_only:'仅 B',flat_candidate:'平地候选',hoi_candidate:'交互候选',terrain_candidate:'地形候选',review:'复核'}
+ el('checks').innerHTML=`<div class="plot scroll" tabindex="0">${table(['全库视图','原始录制','区间','唯一秒','可采样中心秒'],Object.entries(views).map(([key,title])=>{
+    const v=meta.views[key]
+    return row(title,[v.takes,count(v.intervals),number(v.seconds,3),v.sample_center_seconds?number(v.sample_center_seconds,3):'—'],key==='flat_candidate')
+ }))}</div>
+ <div class="hint"><b>从原片回放一致</b>　两套配置均重算了全部 ${meta.recordings} 条录制，融合版有 ${count(centers)} 个平地候选中心。各视图可重叠。没有变更默认训练集。</div>
+ <div class="split"><div><h3>开发精审与密封盲审</h3>
+ <p>开发包预计审阅 ${Math.round(meta.review.estimated_review_min)} 分钟。盲审包需独立分发。两包均可在解压后打开 index.html。</p>
+ <dl>${['development','blind'].map(k=>`<dt>${k==='blind'?'盲审':'开发'}</dt><dd>${p[k].cases} 例 · ${p[k].videos} 个视频 · ${p[k].key_images} 张关键帧<br><code>MotionClean-${k}.zip</code><br><code>SHA-256　${esc(p[k].sha256)}</code></dd>`).join('')}</dl></div>
+ <div><h3>尚未独立验证</h3><dl><dt>真实标签</dt><dd>独立裁决与反事实承重标签缺失。漏放率、误删率、平地污染率均未评估。</dd><dt>传感器</dt><dd>Kuopio 首包未完成校验。仅有合成 C3D 接口验证。</dd><dt>下游</dt><dd>缺少机器人与策略入口，36 个配对计划未启动训练。无真实 SR 或 MPKPE。</dd><dt>旧版基线</dt><dd>按旧文档重建可用规则。未取得完整旧实现及历史八库清单。</dd></dl></div></div>`
+}
+function render(){
+ for(const pane of document.querySelectorAll('main>section[id]'))pane.hidden=pane.id!==active
+ el('cohort').hidden=active==='verification'
+ toggles('page',active)
+ toggles('split',split)
+ toggles('budget',budget)
+ const handlers={quality,scene,coverage,verification}
+ handlers[active]()
+ el(active).querySelectorAll('.plot table').forEach(t=>{
+  const titles=[...t.tHead.rows[0].cells].map(c=>c.textContent)
+  for(const r of t.tBodies[0].rows)for(const c of r.cells)if(!c.dataset.label)c.dataset.label=titles[c.cellIndex]
+ })
+}
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{active=b.dataset.page;render()}
+for(const b of document.querySelectorAll('[data-split]'))b.onclick=()=>{split=b.dataset.split;render()}
+for(const b of document.querySelectorAll('[data-budget]'))b.onclick=()=>{budget=Number(b.dataset.budget);render()}
+for(const id of ['fault','extra','metric','bCount'])el(id).onchange=render
+el('predicted').oninput=sweep
+el('align').onclick=()=>{el('predicted').value=150;sweep()}
+sweep()
+render()
+</script>
+</body>
+</html>

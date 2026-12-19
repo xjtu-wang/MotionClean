@@ -6,7 +6,9 @@ A 判断记录质量。B 单独判断交互、地形和给定假设下的平地�
 
 ## 本轮结果
 
-[实验报告](docs/experiments.md) · [复现与撤回](docs/reproduction.md) · [执行状态](evidence/validation/experiments.csv) · [38 张汇总表及指纹](evidence/validation/tables/) · [从原片重算的回执](evidence/validation/source_replay.json)
+[离线交互对照](evidence/validation/index.html) · [实验报告](docs/experiments.md) · [复现与撤回](docs/reproduction.md) · [执行状态](evidence/validation/experiments.csv) · [38 张汇总表及指纹](evidence/validation/tables/) · [从原片重算的回执](evidence/validation/source_replay.json)
+
+在本地用浏览器打开 `evidence/validation/index.html`，可对照故障强度、切换分组和方法、拖动报警帧核算窗口代价。页面只含汇总值，无需服务器或原始数据。
 
 - 62 已完成 276 条 HOLD 原始人体录制的校验与重放，合计 2,026,927 帧、4.805 小时。融合版保留 17,298.469 秒质量母集和 11,589.226 秒可采样平地中心。真实支撑依赖和质量准确率缺独立标签。
 - 在原 v3 的 [修改前快照](https://github.com/xjtu-wang/MotionClean/tree/v3-pre-legacy)上吸收旧文档规则。Rawclean 和 HOI v4 是按说明实现的可用子集。开发与校准共 222 条，比较 47 种 A 和 18 种 B 配置。隐性丢帧的改善、漂移漏检、滑脚与高速动作的代价均见报告。
@@ -35,10 +37,11 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 export PATH="$PWD/.venv/bin:$PATH"
 (cd Motion-Curation-v3 && python verify_offline.py)
 python -m pytest -q
+python scripts/build_results.py --check
 python -m motionclean.study synthetic Motion-Curation-v3 runs/my-demo --workers 2
 ```
 
-双击 `runs/my-demo/desk/index.html` 可离线审阅随包夹具。第 145 帧是已知的 27 cm 位移。原速 30 fps 抽帧会错过此帧，慢放保留每个源帧。独立 PNG 可查看 143–147 帧。此例有已知答案，不能用于真实盲测。可选浏览器测试需要本机已有的 Node 和 Chrome，执行 `node scripts/check_desk.mjs runs/my-demo/desk`。测试只使用合成裁决。
+双击 `runs/my-demo/desk/index.html` 可离线审阅随包夹具。第 145 帧是已知的 27 cm 位移。原速 30 fps 抽帧会错过此帧，慢放保留每个源帧。独立 PNG 可查看 143–147 帧。此例有已知答案，不能用于真实盲测。可选浏览器测试需要本机已有的 Node 和 Chrome，执行 `node scripts/check_results.mjs` 检查交互对照页，执行 `node scripts/check_desk.mjs runs/my-demo/desk` 检查复核页。测试只使用合成裁决。
 
 ## 真实数据
 
