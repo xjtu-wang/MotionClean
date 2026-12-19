@@ -7,7 +7,18 @@ import numpy as np
 from .scene_controls import _motion, control_motion
 
 
-def heel_rock(fps, duration=0.12, angle=8.0, gap=0.012, *, tilted=False, hold_s=0.0, pelvis_y=-0.09):
+def heel_rock(
+    fps,
+    duration=0.12,
+    angle=8.0,
+    gap=0.012,
+    *,
+    tilted=False,
+    hold_s=0.0,
+    pelvis_y=-0.09,
+    tilt_start=0.78,
+    tilt_width=0.55,
+):
     """Two rigid feet rotate about fixed heel axes, or lift by a known positive gap.
 
     The unsupported version is a prescribed trajectory, not free fall. A hypothetical
@@ -16,7 +27,9 @@ def heel_rock(fps, duration=0.12, angle=8.0, gap=0.012, *, tilted=False, hold_s=
     hold_s inserts a static dwell at peak pitch between the two half pulses.
     """
     if (
-        not np.isfinite([gap, duration, angle, hold_s, pelvis_y]).all()
+        not np.isfinite([gap, duration, angle, hold_s, pelvis_y, tilt_start, tilt_width]).all()
+        or tilt_start < 0
+        or tilt_width <= 0
         or gap < 0
         or not 0 < duration < 1
         or not 0 < angle <= 30
@@ -29,7 +42,7 @@ def heel_rock(fps, duration=0.12, angle=8.0, gap=0.012, *, tilted=False, hold_s=
     if hold_s:
         offset = np.sign(offset) * np.maximum(0.0, abs(offset) - hold_s / 2)
     u = np.where(abs(offset) < duration * 0.5, np.cos(np.pi * offset / duration) ** 2, 0.0)
-    v = np.clip((abs(t - 3) - 0.78) / 0.55, 0.0, 1.0) if tilted else np.zeros_like(t)
+    v = np.clip((abs(t - 3) - tilt_start) / tilt_width, 0.0, 1.0) if tilted else np.zeros_like(t)
     v = v * v * (3 - 2 * v)
     beta = -np.deg2rad(3) * v
     alpha = np.deg2rad(angle) * u + beta

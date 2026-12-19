@@ -1,0 +1,5 @@
+group,frames,no_contact,flight,gap,hover_hint,missing_angular,dense_blocked,extra_moment,no_moment_and_cop,first_keep,second_keep,agree_keep,first_second_diff,strict_first,strict_second,strict_either
+strict_all,340886,5297,1663,1040,0,739,234,38232,253411,340812,340807,340737,145,340744,340730,340881
+strict_over_toe,1530,1492,19,939,0,0,5,808,1515,1461,1457,1392,134,1393,1380,1525
+bridge_over_strict,763,763,0,688,0,0,0,540,759,739,743,719,44,34,77,111
+nominal_only,1238,1192,34,270,0,2,21,423,1199,60,81,1,139,56,70,126
