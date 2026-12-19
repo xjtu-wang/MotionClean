@@ -166,3 +166,13 @@ def test_weaker_and_tilted_contact_cannot_make_force_balance_worse():
             contacts = foot() + [Contact([0.05, 0.0, 0.0], normal=n, mu=mu)]
             out = solve_frame(c, a, None, contacts, 1.7)
             assert out["residual"] <= r["residual"] + 1e-7
+
+
+def test_interior_support_point_does_not_change_margin():
+    from motionclean.geometry import support_margin
+
+    p = np.array([[[-0.1, -0.1, 0.0], [0.1, -0.1, 0.0], [0.0, 0.1, 0.0], [0.001, 0.0, 0.0]]])
+    for n in (3, 4):
+        assert support_margin(np.zeros((1, 3)), p[:, :n], np.ones((1, n), bool))[0] == pytest.approx(
+            -0.1 / np.sqrt(5)
+        )

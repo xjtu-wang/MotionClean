@@ -168,7 +168,8 @@ def support_margin(com, points, valid):
     """
     p = points[:, :, :2] - com[:, None, :2]
     ok = valid & np.isfinite(p).all(-1)
-    distance = np.where(ok, np.linalg.norm(p, axis=-1), np.inf).min(1)
+    nearest = np.where(ok, np.linalg.norm(p, axis=-1), np.inf).min(1)
+    distance = np.full(len(p), np.inf)
     outside = np.zeros(len(com), bool)
     dimension2 = np.zeros(len(com), bool)
     for i, j in zip(*np.triu_indices(p.shape[1], k=1)):
@@ -190,6 +191,7 @@ def support_margin(com, points, valid):
         along = np.clip(-np.sum(x * d, axis=-1) / np.maximum(length2, 1e-16), 0, 1)
         dist = np.linalg.norm(x + along[:, None] * d, axis=1)
         distance = np.minimum(distance, np.where(boundary, dist, np.inf))
+    distance = np.where(np.isfinite(distance), distance, nearest)
     distance[~ok.any(1)] = np.nan
     return np.where(dimension2 & ~outside, -distance, distance)
 
