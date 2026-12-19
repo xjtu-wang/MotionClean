@@ -44,6 +44,13 @@ def _candidates(meta, scan, rare, seed):
     af = load_arrays(scan.parents[1] / "cache" / (uid + ".a.npz"))
     frames = sf["frame"]
     dt = meta["dt"]
+    flat = (
+        (sf["quality"] == 0)
+        & (sf["support"] == 2)
+        & (sf["terrain"] == 1)
+        & (sf["interaction_bits"] == 0)
+        & np.isfinite(sf["plane"])
+    )
     # Disjoint cells are the primary sampling units. Context may extend into the neighboring cell.
     cells = []
     for r, s in ranges(sf["valid"], frames, sf["time"], dt):
@@ -99,17 +106,40 @@ def _candidates(meta, scan, rare, seed):
                 group = "rare"
                 peak = ix[np.argmax(np.nan_to_num(af["body_step"][ix]))]
             else:
-                group = "random_pass"
+                group = "reserve"
                 peak = ix[stable_seed((uid, int(a)), seed) % len(ix)]
             w = min(s - r, round((8.0 if group in ("severe", "rare", "disagreement") else 5.0) / dt))
             lo = max(r, min(int(peak) - w // 2, s - w))
             cell = _case(meta, frames, lo, lo + w, peak, group, None, seed)
             cell["sampling_interval"] = interval(frames, a, b)
             cell["quality_alert"] = bool(q.any())
-            cell["flat_excluded_at_peak"] = bool(
-                sf["support"][peak] != 2 or sf["interaction_bits"][peak] != 0 or sf["quality"][peak] != 0
-            )
+            cell["flat_excluded_at_peak"] = not bool(flat[peak])
             cell["rare"] = rare
+            # Before ranking any alarms, choose one unweighted reference time per disjoint cell.
+            # Controls are selected first. Their entire cells are removed from the challenge pools.
+            center = ix[stable_seed(("reference", uid, int(a)), seed) % len(ix)]
+            w = min(s - r, round(5.0 / dt))
+            lo = max(r, min(int(center) - w // 2, s - w))
+            quiet = not sf["quality"][min(a, lo) : max(b, lo + w)].any()
+            group = "random_pass" if quiet else "risk_only"
+            control = _case(
+                meta,
+                frames,
+                lo,
+                lo + w,
+                center,
+                group if flat[center] else "random_excluded",
+                None,
+                seed,
+            )
+            control.update(
+                sampling_interval=cell["sampling_interval"],
+                rare=rare,
+                quality_alert=bool(sf["quality"][center]),
+                flat_excluded_at_peak=not bool(flat[center]),
+                center_probability=1 / len(ix),
+            )
+            cell["reference"] = control
             cells.append(cell)
     return cells
 
@@ -137,6 +167,62 @@ def stratify(cells, quota, seed):
     if len({r["case_id"] for r in chosen}) != len(chosen):
         raise ValueError("duplicate sample")
     return chosen, dict(available=counts, requested=quota, drawn=draws, redistributed=shortage)
+
+
+def draw_queue(cells, limit, seed, extra_excluded=5):
+    """Stage-conditional probabilities. Never pool challenge examples as population estimates."""
+    if limit <= 0 or extra_excluded < 0:
+        raise ValueError("invalid review size")
+    quota = {k: int(v * limit / 100) for k, v in QUOTA.items()}
+    quota["random_pass"] += limit - sum(quota.values())
+    desired = {
+        "random_pass": quota.pop("random_pass"),
+        "random_excluded": min(extra_excluded, max(0, len(cells) - limit)),
+    }
+    rng = np.random.default_rng(seed + 2)
+    reserved, controls = set(), []
+    available, drawn = {}, {}
+    for group, n in desired.items():
+        pool = [i for i, c in enumerate(cells) if c["reference"]["sampling_group"] == group]
+        available[group] = len(pool)
+        drawn[group] = min(len(pool), n)
+        for i in rng.choice(pool, size=drawn[group], replace=False):
+            reserved.add(int(i))
+            controls.append(
+                dict(
+                    cells[i]["reference"],
+                    inclusion_probability=drawn[group] / len(pool),
+                    selection_stage="reference",
+                )
+            )
+    pool = [
+        {k: v for k, v in c.items() if k != "reference"}
+        for i, c in enumerate(cells)
+        if i not in reserved
+    ]
+    # Shuffle redistributions across the remaining eligible cells, with no repeated cell.
+    quota["reserve"] = 0
+    missing = sum(desired.values()) - sum(drawn.values())
+    original = quota.copy()
+    if missing:
+        quota["reserve"] = missing
+    ranked, report = stratify(pool, quota, seed)
+    report["redistributed"] = sum(max(0, report["drawn"][k] - original[k]) for k in original)
+    report["requested"] = dict(original, **desired)
+    report["available"].update(available)
+    report["drawn"].update(drawn)
+    report["unfilled"] = sum(report["requested"].values()) - sum(report["drawn"].values())
+    report.update(
+        total_cells=len(cells),
+        extra_excluded=desired["random_excluded"],
+        probability_basis="conditional on the seeded reference time and the phase pool, cells without replacement",
+    )
+    selected = controls + [dict(row, selection_stage="risk") for row in ranked]
+    if len({(r["id"], tuple(r["sampling_interval"])) for r in selected}) != len(selected):
+        raise ValueError("a source cell occurred twice")
+    if len({r["case_id"] for r in selected}) != len(selected):
+        raise ValueError("anonymous ID collision")
+    return selected, report
 
 
 def uniform_time(metas, n, seed):
@@ -199,7 +285,7 @@ def batch_render(selected, metas, root, out, workers):
     return [results[c["case_id"]] for c in selected]
 
 
-def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100):
+def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100, extra_excluded=5):
     scan = run / "scans" / tag
     verify_snapshot(scan)
     metas = frozen(run)
@@ -216,11 +302,7 @@ def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100):
     ]
     denom = Counter(m["family"] for m in allowed)
     candidates = [c for m in allowed for c in _candidates(m, scan, denom[m["family"]] <= 5, seed)]
-    quota = QUOTA.copy()
-    if limit != 100:
-        quota = {k: int(v * limit / 100) for k, v in QUOTA.items()}
-        quota["random_pass"] += limit - sum(quota.values())
-    selected, summary = stratify(candidates, quota, seed)
+    selected, summary = draw_queue(candidates, limit, seed, extra_excluded)
     if not selected:
         raise ValueError("no eligible original footage")
     blind = uniform_time(
@@ -272,5 +354,6 @@ if __name__ == "__main__":
     p.add_argument("--workers", type=int, choices=range(1, 9), default=1)
     p.add_argument("--blind-n", type=int, default=24)
     p.add_argument("--limit", type=int, default=100)
+    p.add_argument("--extra-excluded", type=int, default=5)
     a = p.parse_args()
-    prepare(a.run, a.tag, a.root, a.out, a.workers, a.blind_n, a.limit)
+    prepare(a.run, a.tag, a.root, a.out, a.workers, a.blind_n, a.limit, a.extra_excluded)

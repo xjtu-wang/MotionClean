@@ -1,0 +1,2 @@
+case_id,quality,interaction,flat_support,observation,alternative,check,after,regression
+CE9F61BDBC,corrupt,unknown,unassessed,第 145 帧根点与两脚同时向 Y 正向移位，146 帧回到原位。X/Z 投影没有显示同样的偏移。,可能是真实侧滑，也可能是相机跟随。,比对相邻五帧的 Y/Z 与斜视图和固定标尺。检查根相对骨架与足端位移。,合成注入键确认了 27 厘米的整体位移。该帧禁止用于力学估算。,pulse_145

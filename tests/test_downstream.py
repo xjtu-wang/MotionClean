@@ -127,3 +127,22 @@ def test_downstream_does_not_invent_results(tmp_path, fixture_path):
     assert all(r["status"] == "missing_data" and r["metrics"]["SR"] is None for r in jobs)
     assert not read(run / "plans/preflight.json")["training_launched"]
     assert len(commands({}, run, 1, tmp_path)) == 3
+
+
+def test_triplet_render_uses_only_aligned_supplied_tracks(tmp_path):
+    from motionclean.render import probe, triplet
+
+    _, source, target, robot = reference()
+    for i, track in enumerate((source, target, robot)):
+        track.update(names=["a", "b"], parents=[-1, 0], root=0)
+        track["xyz"][:, 1, 2] = 0.5 + i / 10
+    out = tmp_path / "synthetic-triplet.mp4"
+    triplet(source, target, robot, out)
+    assert probe(out) == 20
+    maps = read(out.with_suffix(".json"))
+    assert maps["source_frames"] == list(range(25, 45))
+    assert maps["robot_indices"] == maps["target_indices"] == list(range(20))
+    with pytest.raises(ValueError):
+        triplet(source, target, dict(robot, time=robot["time"] + 0.003), tmp_path / "invalid.mp4")
+    with pytest.raises(ValueError):
+        triplet(source, target, dict(robot, kind="human_fk"), tmp_path / "unsupported.mp4")

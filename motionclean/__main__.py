@@ -30,6 +30,12 @@ def main():
             cmd.add_argument("--mu", type=float, default=0.6)
             cmd.add_argument("--smooth", type=float, default=0.075)
             cmd.add_argument("--contact-tol", type=float, default=0.045)
+            cmd.add_argument(
+                "--min-sole-up",
+                type=float,
+                default=SceneConfig.min_sole_up,
+                help="minimum sole/up cosine for level voting, -1 replays the original rule",
+            )
             cmd.add_argument("--semantic", type=float, default=0.40)
             cmd.add_argument("--jump", type=float, default=0.10)
     a = p.parse_args()
@@ -37,7 +43,13 @@ def main():
         result = inventory(a.source, a.root, a.run, a.seed, a.workers, a.subset)
         return int(any(m["status"] != "ready" for m in result))
     if a.command == "scan":
-        cfg = SceneConfig(friction=a.mu, smooth_s=a.smooth, tolerance=a.contact_tol, semantic=a.semantic)
+        cfg = SceneConfig(
+            friction=a.mu,
+            smooth_s=a.smooth,
+            tolerance=a.contact_tol,
+            semantic=a.semantic,
+            min_sole_up=a.min_sole_up,
+        )
         summary = scan(
             a.root, a.run, a.tag, a.workers, a.mode, cfg, Thresholds(jump_m=a.jump), a.previous
         )

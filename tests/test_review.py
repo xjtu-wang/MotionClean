@@ -41,3 +41,84 @@ def test_shortage_redistribution_and_time_weights():
     )
     assert all(d["draw_probability"] == 0.0025 for d in draws)
     assert 0.7 < sum(d["id"] == "b" for d in draws) / len(draws) < 0.8
+
+
+def test_control_cannot_hide_fixture_pulse(tmp_path, fixture_path):
+    from motionclean.inventory import inventory
+    from motionclean.pipeline import scan
+    from motionclean.sample_review import _candidates, draw_queue
+
+    run = tmp_path / "single"
+    (m,) = inventory("synthetic", fixture_path.parent, run)
+    scan(fixture_path.parent, run, "v3")
+    cells = _candidates(m, run / "scans/v3", True, 20261219)
+    chosen, report = draw_queue(cells, 100, 20261219)
+    assert len(chosen) == 1 and report["unfilled"] == 99
+    assert chosen[0]["peak"] == 145 and chosen[0]["sampling_group"] == "severe"
+    assert chosen[0]["case_id"] == "CE9F61BDBC" and chosen[0]["inclusion_probability"] == 1
+
+
+def test_risk_and_control_disjoint():
+    from motionclean.sample_review import draw_queue
+
+    cells = []
+    for i in range(240):
+        item = dict(case_id=f"C{i:09x}", id=str(i // 4), sampling_interval=[i, i + 1])
+        ctrl = dict(item, sampling_group="random_pass" if i % 3 else "random_excluded")
+        cells.append(
+            dict(item, reference=ctrl, sampling_group=["severe", "near", "disagreement", "rare"][i % 4])
+        )
+    chosen, report = draw_queue(cells, 100, 21)
+    assert len({x["case_id"] for x in chosen}) == 105 and report["redistributed"] == 0
+    assert report["drawn"] == report["requested"] and chosen == draw_queue(cells, 100, 21)[0]
+    for x in chosen:
+        group = x["sampling_group"]
+        assert report["drawn"][group] / report["available"][group] == x["inclusion_probability"]
+
+
+def test_ballots_are_a_new_version_and_keep_unresolved(tmp_path):
+    from motionclean.core import digest, lines, write
+    from motionclean.review import adjudicate, decisions, write_app
+
+    folder = tmp_path / "blind"
+    sample = [dict(case_id="C000DE1120", render_status="render_error")]
+    lines(folder / "index.jsonl", sample)
+    with pytest.raises(ValueError):
+        write_app(
+            folder, [dict(sample[0], evidence={})], blind=True, prefix="", source="synthetic", info=[]
+        )
+    write_app(folder, sample, blind=True, prefix="", source="synthetic", info=[])
+    batch = read(folder / "batch.json")
+    before = digest(folder / "index.jsonl")
+    vote = dict(
+        case_id=sample[0]["case_id"],
+        recorded=True,
+        quality="uncertain",
+        interaction=["touch", "carry"],
+        flat_support="unassessed",
+    )
+    ballot = dict(schema=1, package_id=batch["package_id"], decisions=[vote])
+    write(tmp_path / "v1.json", ballot)
+    write(
+        tmp_path / "v2.json",
+        dict(ballot, decisions=[dict(vote, interaction=["carry", "touch"], quality="pass")]),
+    )
+    for invalid in (
+        [vote, vote],
+        [dict(vote, recorded=False)],
+        [dict(vote, interaction=["none", "carry"])],
+        [dict(vote, flat_support="")],
+        [dict(vote, case_id="C0000BAD")],
+    ):
+        with pytest.raises(ValueError):
+            decisions(folder, dict(ballot, decisions=invalid))
+    with pytest.raises(ValueError):
+        decisions(folder, dict(ballot, package_id="bad"))
+    out = tmp_path / "results"
+    adjudicate(folder, tmp_path / "v1.json", out, tmp_path / "v2.json")
+    report = read(out / "adjudication.json")
+    assert not report["approved"] and report["overlap"] == 1
+    assert report["agreement"] == dict(quality=0, interaction=1, flat_support=1)
+    with pytest.raises(FileExistsError):
+        adjudicate(folder, tmp_path / "v1.json", out)
+    assert digest(folder / "index.jsonl") == before

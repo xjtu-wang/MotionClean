@@ -70,7 +70,11 @@ def probe(path):
         ]
     )
     stream = json.loads(result)["streams"][0]
-    if stream["codec_name"] != "h264" or stream["r_frame_rate"] != "30/1":
+    if (
+        stream["codec_name"] != "h264"
+        or stream["r_frame_rate"] != "30/1"
+        or (stream["width"], stream["height"]) != (W, H)
+    ):
         raise ValueError("unexpected encoding")
     return int(stream["nb_read_frames"])
 
@@ -288,6 +292,7 @@ class ReviewRenderer:
             source_frames=frames,
             source_time_s=times,
             source_dt=self.m.dt,
+            scale_px_m=self.camera.scale,
             video_fps=30,
             speed=min(1.0, 30 * self.m.dt) if slow else 1.0,
             sha256=digest(path),
@@ -307,11 +312,14 @@ def render_case(m, case, folder):
     camera = ReviewRenderer(m, a, b, case["case_id"])
     context = camera.movie(folder, "overview", a, b)
     margin = max(2, round(0.65 / m.dt))
-    detail = camera.movie(folder, "detail", max(a, j - margin), min(b, j + margin + 1), True)
+    lo, hi = max(a, j - margin), min(b, j + margin + 1)
+    # The short window has its own fixed framing. A long sprint must not shrink every key image.
+    close = ReviewRenderer(m, lo, hi, case["case_id"])
+    detail = close.movie(folder, "detail", lo, hi, True)
     keys = []
     for idx, i in enumerate(range(j - 2, j + 3)):
         path = folder / f"frame-{idx}.png"
-        camera.render(i).save(path, compress_level=3)
+        close.render(i).save(path, compress_level=3)
         keys.append(dict(frame=int(m.frames[i]), file=path.name, sha256=digest(path)))
     return dict(
         case_id=case["case_id"],
@@ -323,6 +331,7 @@ def render_case(m, case, folder):
         overview_frames=context["source_frames"],
         detail_frames=detail["source_frames"],
         scale_px_m=camera.camera.scale,
+        detail_scale_px_m=close.camera.scale,
         render_status="passed",
     )
 
