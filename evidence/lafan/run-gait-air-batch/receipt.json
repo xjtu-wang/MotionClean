@@ -1,0 +1,42 @@
+{
+  "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "arms": [
+    "original",
+    "phase",
+    "selected",
+    "bounded",
+    "middle",
+    "air",
+    "inside",
+    "visible",
+    "nominal",
+    "grid",
+    "boundary",
+    "pressure",
+    "timed",
+    "inner",
+    "audit",
+    "evidence"
+  ],
+  "authority": "review_only",
+  "cases": 4200,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "46bc4cf92c553f9dfadc157d1576efe067468cd0",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "jobs": 140,
+  "panel": "air-batch",
+  "parent": "67e11ecd93b69a53e7c43e37d0fca2286426e1f2b9f92a9b068abd2ddbff1111",
+  "workers": 2
+}

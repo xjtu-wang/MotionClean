@@ -1,0 +1,39 @@
+{
+  "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "arms": [
+    "base",
+    "bounded",
+    "air",
+    "landing",
+    "landing_fast",
+    "prior_delta",
+    "dual_delta",
+    "stable_delta",
+    "toe_delta",
+    "heel_delta",
+    "ankle_delta",
+    "twice_delta",
+    "stance_delta"
+  ],
+  "authority": "review_only",
+  "cases": 33930,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "7ef51933a8877f27240c86fa60c17e941abb2c33",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "jobs": 2610,
+  "panel": "contrast",
+  "parent": "d92b204451832cb0703fe0d101ce1155e4990a5e76c823f6ce99562fd075ae2c",
+  "workers": 4
+}

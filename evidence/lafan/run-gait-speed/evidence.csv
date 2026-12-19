@@ -1,0 +1,15 @@
+arm,issue,total,touched,all_samples,samples
+moving,unknown,513,0,0,0
+moving,unanchored,513,507,404,2356
+moving,inferred,513,417,18,869
+moving,contact,513,109,6,236
+moving,high,513,422,44,1069
+moving,strong,513,307,8,488
+moving,air_conflict,513,421,36,1009
+moving_strict,unknown,513,0,0,0
+moving_strict,unanchored,513,507,404,2356
+moving_strict,inferred,513,417,18,869
+moving_strict,contact,513,109,6,236
+moving_strict,high,513,422,44,1069
+moving_strict,strong,513,307,8,488
+moving_strict,air_conflict,513,421,36,1009
