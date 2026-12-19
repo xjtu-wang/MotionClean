@@ -77,8 +77,18 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel in ("speed", "register", "stance-raw", "clock-raw", "moments-raw", "sensitivity-raw"):
-        if panel == "sensitivity-raw":
+    if panel in (
+        "speed",
+        "register",
+        "stance-raw",
+        "clock-raw",
+        "moments-raw",
+        "sensitivity-raw",
+        "grade-raw",
+    ):
+        if panel == "grade-raw":
+            from .gait_grade import ARMS, run
+        elif panel == "sensitivity-raw":
             from .gait_sensitivity import ARMS, run
         elif panel == "moments-raw":
             from .gait_feasibility import ARMS, run
@@ -97,10 +107,10 @@ def score(archive, root, panel, workers, start, stop):
         todo = [
             (archive, root, folder, row)
             for row in rows
-            if panel == "stance-raw" or row["info"][0]["family"] == "run"
+            if panel in ("stance-raw", "grade-raw") or row["info"][0]["family"] == "run"
         ]
         func = run
-        expected = 21 if panel == "stance-raw" else 4
+        expected = 21 if panel in ("stance-raw", "grade-raw") else 4
     elif panel in ("target", "rim-target"):
         from functools import partial
 
@@ -125,9 +135,12 @@ def score(archive, root, panel, workers, start, stop):
         "anchor",
         "end",
         "visibility",
+        "grade",
         "clock",
     ):
-        if panel == "visibility":
+        if panel == "grade":
+            from .gait_grade import ARMS, measure, trials
+        elif panel == "visibility":
             from .gait_visibility import ARMS, measure, trials
         elif panel == "end":
             from .gait_truncation import ARMS, measure, trials
@@ -282,6 +295,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "grade-raw":
+            from .gait_grade import raw_summary
+
+            save(dest, raw_summary(pack), receipt)
+            return
         if receipt["panel"] == "sensitivity-raw":
             from .gait_sensitivity import raw_summary
 
@@ -332,9 +350,12 @@ def publish(dest, lines):
         "anchor",
         "end",
         "visibility",
+        "grade",
         "clock",
     ):
-        if receipt["panel"] == "visibility":
+        if receipt["panel"] == "grade":
+            from .gait_grade import summarize
+        elif receipt["panel"] == "visibility":
             from .gait_visibility import summarize
         elif receipt["panel"] == "end":
             from .gait_truncation import summarize
@@ -441,6 +462,7 @@ if __name__ == "__main__":
             "anchor",
             "end",
             "visibility",
+            "grade",
             "clock",
             "end-raw",
             "end-ik",
@@ -453,6 +475,7 @@ if __name__ == "__main__":
             "clock-raw",
             "moments-raw",
             "sensitivity-raw",
+            "grade-raw",
             "change-batch",
             "change-single",
             "change-ik",

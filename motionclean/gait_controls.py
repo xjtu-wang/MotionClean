@@ -61,6 +61,7 @@ def sequence(
     gap_profile=None,
     running_slope=False,
     missed_stance=0.0,
+    toe_progress_mm=0.0,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
@@ -103,7 +104,7 @@ def sequence(
         return np.zeros_like(k, dtype=float) + origin
 
     prev, z, next_z = ground(i - 1), ground(i), ground(i + 1)
-    if running_slope and kind not in ("gravity", "box", "stair", "curb"):
+    if running_slope and kind not in ("gravity", "box", "stair", "curb", "ramp"):
         raise ValueError("continuous running grade requires explicit geometry")
     vy0 = (z - prev) / T - 0.5 * G * T
     vy1 = (next_z - z) / T + 0.5 * G * T
@@ -183,6 +184,16 @@ def sequence(
             # positive height. Neither COM nor the swing timing changes.
             foot_z += missed_stance * ((k == 6) * (1 - g) + (k + 2 == 6) * g)
         angle = np.zeros_like(y)
+        if running_slope and kind == "ramp":
+            if length <= 0:
+                raise ValueError("positive run required")
+            angle[:] = np.arctan(rise / length)
+        if toe_progress_mm:
+            if kind != "ramp" or rise != 0 or not 0 < toe_progress_mm <= 50:
+                raise ValueError("toe progress requires a flat reference")
+            # Hold the heel at floor height. Interpolate pitch during swing.
+            lift_mm = toe_progress_mm * np.clip((k + 2 * g) / max(1, int(6 * repeats / h) - 1), 0.0, 1.0)
+            angle = np.arcsin(lift_mm / 200.0)
         if kind == "toe" and side == 0:
             angle = np.arcsin(np.clip(rise / 0.2, -1, 1)) * (
                 wave((t - 4.75 * h) / (0.9 * h)) - wave((t - 6.75 * h) / (0.9 * h))

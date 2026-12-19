@@ -273,7 +273,8 @@ def raw_output(t, s, d, info, ref, *, extended=False):
     return dict(out)
 
 
-def evaluate(job):
+def reconstruct(job):
+    """Reapply a study without reading any truth intervals."""
     archive, folder, panel, row, extended = job
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
@@ -364,6 +365,12 @@ def evaluate(job):
         key = row["info"][0].get("take")
         detail = panel == "raw" and row["info"][0]["family"] == "run"
         classify(t, s, w, d, available(parts, archive, key), detail=detail)
+    return t, s, d, c, methods
+
+
+def evaluate(job):
+    _, folder, panel, row, extended = job
+    t, s, d, c, methods = reconstruct(job)
     truth = read_truth(folder, row)
     if panel == "raw":
         return raw_output(t, s, d, row["info"][0], truth["flags"], extended=extended)
