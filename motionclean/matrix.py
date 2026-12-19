@@ -63,6 +63,7 @@ def steps(run, comparison, root, workers):
     yield "quality", ("benchmark_a", run, root, a, "--tag", "v3", *jobs)
     yield "quality-score", ("score_a", a, comparison / "a-v3-report")
     yield "matching", ("matching_audit", a, comparison / "matching-v1")
+    yield "thresholds", ("calibration_audit", run, root, a, comparison / "thresholds-v1", *jobs)
     yield (
         "quality-controls",
         ("quality_controls", comparison / "a-controls", "--run", run, "--root", root, *jobs),
