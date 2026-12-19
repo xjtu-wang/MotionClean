@@ -35,6 +35,15 @@ COMPACT = (
     "raw",
     "no_terrain",
     "no_force",
+    "tested",
+    "stance15",
+    "guard_MPE",
+    "all_air",
+    "no_peak",
+    "no_curb",
+    "guard_P_near",
+    "additions",
+    "prior_only",
 )
 
 
@@ -68,7 +77,11 @@ def frozen(root, name, n, key):
 
 def acquire(t, s):
     new, flags, air = variants(t, s)
-    return {**s.masks, "net": s.sweep["net"], **new}, flags, air
+    from .gait_local import audit
+
+    masks = {**s.masks, "net": s.sweep["net"], **new}
+    extra, probes = audit(t, s, masks, flags)
+    return {**masks, **extra}, {**flags, **probes}, air
 
 
 def compare(m, t, masks, core):
@@ -80,6 +93,7 @@ def compare(m, t, masks, core):
         return int((core & y).sum())
 
     row = {}
+    previous = long_mask(base, t.cuts, m.dt)
     for name in COMPACT:
         y = masks[name]
         # Full continuity also needs every adjacent pair within the core.
@@ -89,7 +103,10 @@ def compare(m, t, masks, core):
         row[name + "_gain"] = count(y & ~base)
         row[name + "_loss"] = count(base & ~y)
         row[name + "_new"] = int(joined and not base[core].all())
-        row[name + "_long"] = count(long_mask(y, t.cuts, m.dt))
+        child = long_mask(y, t.cuts, m.dt)
+        row[name + "_long"] = count(child)
+        row[name + "_new_long"] = count(child & ~base)
+        row[name + "_exposed_long"] = count(child & ~previous)
     return row
 
 
@@ -237,7 +254,7 @@ def ik(job):
         force=int((flags["force"] & core).sum()),
     )
     row.update(compare(m, t, masks, core))
-    for key in ("base", "P", "MPE", "watched", "protected", "broad"):
+    for key in COMPACT:
         y = masks[key]
         row[key + "_wrong"] = int((off & y).sum())
         row[key + "_level"] = int((shifted & y).sum())

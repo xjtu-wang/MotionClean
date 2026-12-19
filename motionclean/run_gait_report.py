@@ -51,11 +51,14 @@ def check_source(name, base, expected, source, changes):
 
 
 def long_mask(y, cuts, dt):
-    z = np.zeros_like(y)
-    for a, b in ranges(y, cut_edges=cuts):
-        if (b - a) * dt >= 2 - 1e-9:
-            z[a:b] = True
-    return z
+    from .wrench_report import split
+
+    a, b = split(y, cuts)
+    full = (b - a) * dt >= 2 - 1e-9
+    diff = np.zeros(len(y) + 1, int)
+    diff[a[full]] += 1
+    diff[b[full]] -= 1
+    return np.cumsum(diff[:-1]) > 0
 
 
 def paired(base, y, cuts, dt):
