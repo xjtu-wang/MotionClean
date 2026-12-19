@@ -204,11 +204,24 @@ def create(record):
     return c
 
 
-def evaluate_control(record):
+def methods(edge):
+    if edge:
+        from .gait_transition import ARMS as names
+
+        return ("base", *names[1:])
+    return ARMS
+
+
+def evaluate_control(record, *, edge=False):
     c = create(record)
-    t, _, decision = fresh(c.motion)
+    t, s, decision = fresh(c.motion)
+    if edge:
+        from .gait_levels import relative
+        from .gait_transition import decide
+
+        decide(t, s, decision, relative(c.motion))
     header = dict(zip(PARAMS, record, strict=True))
-    masks = {k: decision.masks["original" if k == "base" else k] for k in ARMS}
+    masks = {k: decision.masks["original" if k == "base" else k] for k in methods(edge)}
     rows = audit(t, c, slice(None), masks)
     n = len(c.phase)
     contact = c.phase < 1e-6
@@ -258,11 +271,12 @@ def evaluate_control(record):
     return dict(cases=cols)
 
 
-def summarize(rows):
-    if len(rows) != len(ARMS) * len(list(trials())):
+def summarize(rows, *, edge=False):
+    names = methods(edge)
+    if len(rows) != len(names) * len(list(trials())):
         raise ValueError("incomplete grid")
     for start, case in enumerate(trials()):
-        for arm, r in zip(ARMS, rows[start * len(ARMS) : (start + 1) * len(ARMS)], strict=True):
+        for arm, r in zip(names, rows[start * len(names) : (start + 1) * len(names)], strict=True):
             if arm != r["arm"] or case != tuple(r[k] for k in PARAMS):
                 raise ValueError("unpaired result")
     return dict(

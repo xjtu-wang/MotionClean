@@ -64,14 +64,19 @@ def visits(t, offset, *, duration=0.065, speed=0.18):
     return sorted(stops, key=lambda x: (x.a, x.b, x.foot))
 
 
-def differences(t, offset, *, limit=0.020, padding=0.065, duration=0.065, speed=0.18):
+def differences(t, offset, *, limit=0.020, toe_limit=0.008, padding=0.065, duration=0.065, speed=0.18):
     n = len(t.keep)
     dt = t.f["dt"]
     if offset.shape != (n, 2):
         raise ValueError("two source-aligned ankle heights required")
     valid = t.f["valid"] & (t.f["quality"] == 0)
     if not (
-        0 < limit < np.inf and 0 < dt < np.inf and 0 < duration and 0 < speed and 0 <= padding < np.inf
+        0 < limit < np.inf
+        and 0 <= toe_limit < np.inf
+        and 0 < dt < np.inf
+        and 0 < duration
+        and 0 < speed
+        and 0 <= padding < np.inf
     ):
         raise ValueError("invalid height or sampling parameters")
     p = visits(t, offset, duration=duration, speed=speed)
@@ -130,7 +135,7 @@ def differences(t, offset, *, limit=0.020, padding=0.065, duration=0.065, speed=
         sam = [delta(x, y, "ankle") * np.sign(u) > limit * 0.8 for x, y in adj]
         sameheel = [delta(x, y, "heel") * np.sign(h) > limit * 0.8 for x, y in adj]
         step = abs(u) > limit + 1e-9
-        toe = abs(v) > 0.008 and u * v > 0
+        toe = abs(v) > toe_limit and u * v > 0
         matched = step and any(sam)
         dual = step and toe
         # A single raised landing can be bracketed by the same level
@@ -138,11 +143,12 @@ def differences(t, offset, *, limit=0.020, padding=0.065, duration=0.065, speed=
         opposite = [(x, j) if y == i else (i, y) for x, y in adj]
         returned = any(
             delta(a, b, "ankle") * np.sign(u) < -limit - 1e-9
-            and delta(a, b, "toe") * np.sign(v) < -0.008
+            and delta(a, b, "toe") * np.sign(v) < -toe_limit
             for a, b in opposite
         )
         confirm = any(
-            delta(a, b, "ankle") * np.sign(u) > limit * 0.8 and delta(a, b, "toe") * np.sign(v) > 0.008
+            delta(a, b, "ankle") * np.sign(u) > limit * 0.8
+            and delta(a, b, "toe") * np.sign(v) > toe_limit
             for a, b in adj
         )
         repeat = matched and len(sam) == 2 and all(sam)

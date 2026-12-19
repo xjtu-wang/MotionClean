@@ -58,6 +58,7 @@ def flight_bound(t, tracks, *, max_time=0.16):
                     marks["anchor"][sl] = np.fmax(
                         marks["anchor"][sl], np.where(adjacent, minimum, np.nan)
                     )
+    marks["observed"] = valid
     return marks
 
 
@@ -86,7 +87,7 @@ def evidence_spans(t, marks, key, radius):
     free = t.f["valid"] & (t.f["quality"] == 0) & ~t.contact & np.isfinite(t.z).all(1)
     high = {"clear": t.low_min > 0.010, "visible": t.low_min > 0.002, "nominal": t.low > 0.010}
     held = np.zeros_like(free)
-    for a, b in ranges(free & high[key], cut_edges=t.cuts):
+    for a, b in ranges(free & high[key] & marks["observed"], cut_edges=t.cuts):
         if (marks[key][a:b] > radius).any():
             held[a:b] = True
     return held
@@ -112,6 +113,11 @@ def evaluate(t, s, w, d, tracks):
         return {k: x for k, x in p.items() if k not in remove}
 
     elevated = evidence_spans(t, f, "clear", 0.00125)
+    # A gap in even one model splits the evidence window. Do not
+    # grant an extra free-motion extension through an unobserved point.
+    blind = t.f["valid"] & (t.f["quality"] == 0) & ~f["observed"]
+    if blind.any():
+        pre = dict(pre, track_unavailable=blind)
     clear = dict(pre, free_motion=elevated)
     alternate = (f["visible"] > 0.0015) | (f["nominal"] > 0.0015)
     record("middle", dict(pre, free_motion=f["clear"] > 0.0015))

@@ -76,19 +76,26 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = paired
         expected = sum(len(x[4]) for x in todo)
-    elif panel == "contrast":
-        from .gait_confirm import ARMS, evaluate_control, trials
+    elif panel in ("contrast", "edge-contrast"):
+        from functools import partial
+
+        from .gait_confirm import evaluate_control, methods, trials
+
+        edge = panel.startswith("edge")
+        ARMS = methods(edge)
 
         todo = list(trials())
         evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
-        func = evaluate_control
+        func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
-    elif panel == "single" or panel.startswith(("air-", "level-")):
+    elif panel == "single" or panel.startswith(("air-", "level-", "edge-")):
         from .gait_replay import MAIN, evaluate
 
         kind, _, frozen = panel.partition("-")
         if not frozen:
             kind, frozen = True, "single"
+        if kind == "edge":
+            from .gait_transition import ARMS
         if kind == "level":
             from .gait_levels import ARMS
         folder, receipt, rows = verified(archive, root, frozen)
@@ -178,10 +185,10 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] == "contrast":
+    if receipt["panel"] in ("contrast", "edge-contrast"):
         from .gait_confirm import summarize
 
-        save(dest, summarize(cases), receipt)
+        save(dest, summarize(cases, edge=receipt["panel"].startswith("edge")), receipt)
         return
     if receipt["panel"].endswith("-ik"):
         from .gait_replay import aggregate
@@ -212,6 +219,11 @@ if __name__ == "__main__":
             "air-batch",
             "air-ik",
             "air-single",
+            "edge-raw",
+            "edge-ik",
+            "edge-batch",
+            "edge-single",
+            "edge-contrast",
             "level-raw",
             "level-ik",
             "level-batch",

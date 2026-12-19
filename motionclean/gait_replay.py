@@ -121,7 +121,11 @@ def read_truth(folder, row):
 
 
 def raw_output(t, s, d, info, ref, *, extended=False):
-    if extended == "level":
+    if extended == "edge":
+        from .gait_transition import ARMS
+
+        methods, details, gap_arms, shown = ARMS, ARMS, ("anchored", "transfer"), "anchored"
+    elif extended == "level":
         from .gait_levels import ARMS
 
         methods, details, gap_arms, shown = ARMS, ARMS, ("landing",), "landing"
@@ -190,9 +194,14 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = MAIN if extended else TRIALS
-    if extended == "level":
-        from .gait_levels import ARMS, protect, relative
+    if extended in ("level", "edge"):
+        from .gait_levels import relative
 
+        if extended == "edge":
+            from .gait_transition import ARMS
+            from .gait_transition import evaluate as protect
+        else:
+            from .gait_levels import ARMS, protect
         methods = ARMS
         key = row["info"][0].get("take")
         offset = heights(archive, key) if c is None else relative(c.motion)
@@ -252,7 +261,11 @@ def evaluate(job):
 
 def aggregate(packs, panel, *, extended=False):
     methods = MAIN if extended else TRIALS
-    if extended == "level":
+    if extended == "edge":
+        from .gait_transition import ARMS
+
+        methods = ARMS
+    elif extended == "level":
         from .gait_levels import ARMS
 
         methods = ARMS
