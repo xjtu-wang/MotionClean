@@ -19,7 +19,7 @@ from .run_flight import finite
 from .run_gait import VOTES, coverage
 
 
-def hits(t, stops, *, limit=0.016):
+def hits(t, stops, *, limit=0.016, stable=True):
     """Changes in the *same* heel in world coordinates and with respect to its toe.
 
     Retain the guard on a pitched foot as a review. A moving heel on a
@@ -39,6 +39,8 @@ def hits(t, stops, *, limit=0.016):
         spans = list(ranges(valid, cut_edges=t.cuts[a:b]))
         i, j = max(spans, key=lambda r: r[1] - r[0], default=(0, 0))
         if (j - i) * dt < 0.08 - 1e-8 or j - i < 2:
+            continue
+        if stable and (np.ptp(h[i:j]) > 0.008 or np.median(v[i:j]) > 0.10):
             continue
         level = np.median(h[i:j] + t.f["plane"][a + i : a + j])
         if np.isfinite(level):
@@ -61,6 +63,22 @@ def hits(t, stops, *, limit=0.016):
             alt[p.start : p.end] = True
         if neighbors and max(abs(v) for v in neighbors) > limit and abs(y) > limit:
             mismatch[p.start : p.end] = True
+    # A platform can span several visits. In its interior there may be
+    # no same-side height difference at all. Propagate a side-specific
+    # discrepancy only over consecutive, agreeing, stable feet. This also
+    # reports a tilted-foot ambiguity when the toe never changed level.
+    for (left, h1), (right, h2) in zip(slow, slow[1:]):
+        a, b = left.start, right.end
+        if (
+            left.side == right.side
+            or (right.start - left.end) * dt > 0.45
+            or left.end > right.start + pad
+            or t.cuts[a + 1 : b].any()
+            or not ok[a:b].all()
+        ):
+            continue
+        if min(abs(h1), abs(h2)) > limit and h1 * h2 > 0 and abs(h1 - h2) < limit:
+            alt[a:b] = True
     # Use a bracket, rather than the length of a fitted contact phase.
     edge = alt.copy()
     for i, p in enumerate(stops):
@@ -102,7 +120,10 @@ def point_flags(t):
     """Test a neighborhood, without requiring a height or contact label to be correct."""
     n = len(t.keep)
     dt = float(t.f["dt"])
-    out = {k: np.zeros(n, bool) for k in ("bias", "pair", "steady", "weight", "single", "buried")}
+    out = {
+        k: np.zeros(n, bool)
+        for k in ("bias", "pair", "steady", "weight", "single", "buried", "normal", "spin", "quiet")
+    }
     ok = np.isfinite(t.com).all(1) & t.f["valid"] & (t.f["quality"] == 0)
     for a, b in ranges(ok, cut_edges=t.cuts):
         if b - a < 3:
@@ -149,6 +170,18 @@ def point_flags(t):
             if not t.contact[a + 1 + i : a + 1 + j].all() or np.max(h[i:j]) > 0.01:
                 out["steady"][a + 1 + i : a + 1 + j] = True
         out["weight"][sl] = repeated((h > 0.010) & (z > 0.62), dwell)
+        # Near-constant, nonzero VERTICAL demand away from support.
+        # Test pairs of samples in their original order, not signed averages.
+        # Include under- and over-acceleration. Opposed or rotating horizontal
+        # pulses are checked without imposing a particular relative angle.
+        raised = (h > 0.003) & np.isfinite(h)
+        for sign in (-1, 1):
+            v = sign * z
+            hit = (v > 0.14) & raised
+            coherent = hit[1:] & hit[:-1] & (np.abs(np.diff(v)) < 0.08)
+            out["normal"][sl] |= np.r_[False, coherent] | np.r_[coherent, False]
+        out["spin"][sl] = repeated(significant & raised, 2)
+        out["quiet"][sl] = repeated(cruise & raised, dwell) & ~t.contact[sl]
         out["single"][sl] = (h > 0.010) & (z > 0.80)
         out["buried"][sl] = (h < -0.020) & ~t.contact[sl]
     return out
@@ -157,6 +190,7 @@ def point_flags(t):
 def support_guard(t, s, flags):
     stops = foot_stops(t)
     heel, heel_extra = hits(t, stops)
+    heel_loose, _ = hits(t, stops, stable=False)
     rising = incline(t, stops)
     local = point_flags(t)
     terrain = flags["geometry"] | flags["isolated"] | heel | rising
@@ -166,10 +200,13 @@ def support_guard(t, s, flags):
         **local,
         heel=heel,
         heel_extra=heel_extra,
+        heel_loose=heel_loose,
         rising=rising,
         terrain=terrain,
         pulse=around(t, repeated_force),
         drift=around(t, direct),
+        local_force=around(t, repeated_force | local["spin"] | local["normal"]),
+        level=flags["geometry"] | flags["isolated"],
         all_mass=s.flags["risk"],
     )
 
@@ -242,6 +279,7 @@ def combine(t, s, m, *, lengths=(2, 3)):
                         end=int(b),
                         parts="+".join(str(row["start"]) for row in chunk),
                         votes=int(ok.sum()),
+                        support="".join(str(int(value)) for value in ok),
                         reference=int(ok[0]),
                         force=finite(error[0, j].max()),
                         correction_mm=finite(displacement[0, j].max()),
@@ -249,6 +287,15 @@ def combine(t, s, m, *, lengths=(2, 3)):
                     )
                 )
     return fit, complete, rows
+
+
+def agreement(records, minimum, n):
+    """Require the same interval to have the requisite votes before union."""
+    out = np.zeros(n, bool)
+    for row in records:
+        if row["votes"] >= minimum:
+            out[row["start"] : row["end"]] = True
+    return out
 
 
 def variants(m, t, s, *, multi=False):
@@ -259,10 +306,14 @@ def variants(m, t, s, *, multi=False):
     f = s.flags
     w = support_guard(t, s, flags)
     observed = f["seen"]
-    fit = f["fit"] >= VOTES
+    fit = agreement(s.periods, VOTES, len(base))
     remain = ~f["unassigned"]
-    danger = w["terrain"] | w["pulse"] | w["drift"]
-    suspect = danger | f["risk"] | w["single"]
+    kinematic = w["level"] | w["rising"]
+    measured = w["local_force"] | w["steady"]
+    danger = kinematic | w["heel"] | measured
+    unverified = f["risk"] | w["single"] | w["weight"]
+    suspect = danger | unverified
+    w.update(danger=danger, unverified=unverified, suspect=suspect, fit=fit)
     votes = {}
     rows = []
 
@@ -276,18 +327,54 @@ def variants(m, t, s, *, multi=False):
     case("direct", fit & remain, danger)
     case("estimate", fit & remain, suspect, suspect)
     case("review", observed, danger)
-    case("no_heel", fit & remain, suspect & ~w["heel"], danger & ~w["heel"])
+    by_toe = kinematic | measured
+    case("no_heel", fit & remain, by_toe | unverified, by_toe)
+    case("heel_loose", fit & remain, by_toe | w["heel_loose"] | unverified, by_toe | w["heel_loose"])
+    case(
+        "no_normal",
+        fit & remain,
+        w["terrain"] | w["pulse"] | w["steady"] | unverified,
+        w["terrain"] | w["pulse"] | w["steady"],
+    )
+    case(
+        "no_grade",
+        fit & remain,
+        (w["level"] | w["heel"] | measured | unverified),
+        (w["level"] | w["heel"] | measured),
+    )
+    case("no_tip", fit & remain, w["level"] | w["rising"] | w["heel"] | unverified, w["terrain"])
+    case("steady_margin", fit & remain, suspect | w["drift"], danger | w["drift"])
     case("pulse_all", fit & remain, suspect | flags["audit_pulses"], danger | flags["audit_pulses"])
     case("weight", fit & remain, suspect | flags["hover"])
     case("no_low", fit & remain & ~w["buried"])
-    case("model", fit & remain & ~f["disagree"])
+    case("model", fit & remain & ~(f["disagree"] | f["rejected"]))
+    case("one_all", agreement(s.periods, len(MODELS), len(base)) & remain)
+    case("one_ref", agreement([r for r in s.periods if r["ref_fit"]], 1, len(base)) & remain)
     if multi:
         models, joint, rows = combine(t, s, m)
         for n in (2, 3):
             case("chain" + str(n), joint[n] & remain)
             case("chain" + str(n) + "_ref", models[n][0] & remain)
-            case("chain" + str(n) + "_all", models[n].all(0) & remain)
-        case("union", (fit | joint[2] | joint[3]) & remain)
+            unanimous = agreement([r for r in rows if r["cycles"] == n], len(MODELS), len(base))
+            case("chain" + str(n) + "_all", unanimous & remain)
+        group_fit = fit | joint[2] | joint[3]
+        w["union_fit"] = group_fit
+        case("union", group_fit & remain)
+        case(
+            "union_ref",
+            (
+                models[2][0]
+                | models[3][0]
+                | agreement([r for r in s.periods if r["ref_fit"]], 1, len(base))
+            )
+            & remain,
+        )
+        case("union_all", agreement(s.periods + rows, len(MODELS), len(base)) & remain)
+        case("union_estimate", group_fit & remain, suspect, suspect)
+        case("union_no_heel", group_fit & remain, by_toe | unverified, by_toe)
+        case("union_near", group_fit)
+        case("union_only", group_fit & remain, suspect, np.zeros_like(base))
+        case("union_direct", group_fit & remain, danger)
     if any(np.any(x & ~base & ~observed) for x in votes.values()):
         raise ValueError("unobserved candidate")
     return votes, w, rows
