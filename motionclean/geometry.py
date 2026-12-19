@@ -227,9 +227,8 @@ def prop_signals(m, sl, sites, kinds, plane):
             0.01, np.linalg.norm(vec, axis=1) * speed
         )
         near_foot = gap(sites[:, kinds == "foot"]).min(1)
-        touch = np.maximum(
-            touch, np.clip(1 - near_foot / 0.075, 0, 1) * np.clip((top - plane) / 0.1, 0, 1)
-        )
+        # Missing height must not erase independently observed hand proximity.
+        touch = np.fmax(touch, np.clip(1 - near_foot / 0.075, 0, 1) * np.clip((top - plane) / 0.1, 0, 1))
         # The hip is above a potential seat, not a point directly on its surface.
         contact_hip = trunk.copy()
         contact_hip[:, 2] -= 0.105
@@ -242,7 +241,7 @@ def prop_signals(m, sl, sites, kinds, plane):
         seat[close, 2] = top[close]
         push_base = np.minimum(np.clip(1 - contact / 0.21, 0, 1), moving) * (1 - raised)
         hypothesis = np.c_[
-            np.maximum(touch, sitting),
+            np.fmax(touch, sitting),
             np.minimum(held, raised),
             push_base * np.clip(0.5 + projection, 0, 1),
             push_base * np.clip(0.5 - projection, 0, 1),

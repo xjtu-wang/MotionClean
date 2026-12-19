@@ -124,3 +124,36 @@ def test_h1_prone_motion_parked_vertical_heels_are_not_stairs():
     world[4:8, :, 2, 2] = 1.0
     mark_level_candidates(m, events, SceneConfig().min_sole_up)
     assert infer_terrain(events)["terrain"] == "multiple_levels"
+
+
+def test_independent_sampling_after_a_corrupt_cut(still):
+    mask = np.zeros(len(still.time), np.int8)
+    mask[137:149] = 2
+    f, _ = scene_scan(still, mask)
+    later = still.select(slice(149, None))
+    g, _ = scene_scan(later, mask[149:])
+    for field in ("span_height", "dynamic", "d_status", "support", "terrain", "plane", "grounded"):
+        np.testing.assert_equal(f[field][149:], g[field])
+
+
+def test_unsolved_ground_does_not_hide_hand_contact(still, monkeypatch):
+    from types import SimpleNamespace
+
+    from motionclean.geometry import prop_signals
+
+    n = 16
+    m = SimpleNamespace(
+        time=still.time[:n], props=[0], root=0, names=["crate"], xyz=np.zeros((n, 1, 3)), human=[]
+    )
+
+    def shape(*args):
+        return np.zeros((n, 3)), np.tile(np.eye(3), (n, 1, 1)), np.zeros((n, 8, 3)), np.ones(3) * 0.2
+
+    monkeypatch.setattr("motionclean.geometry.prop_geometry", shape)
+    sites = np.zeros((n, 2, 3))
+    sites[:, 0] = [1, 1, 0]
+    scores, dist, _, _ = prop_signals(
+        m, slice(None), sites, np.array(["foot", "palm"]), np.full(n, np.nan)
+    )
+    assert (scores[:, 0] == 1).all() and (dist == 0).all()
+    assert not scores[:, 1].any()

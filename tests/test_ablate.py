@@ -30,3 +30,21 @@ def test_no_heldout_tuning(tmp_path, fixture_path):
     assert len(list(rows(out / "B_paired.jsonl"))) == 15
     assert all(r["R"] is None and r["F"] is None for r in rows(out / "B_paired.jsonl"))
     assert len(list(rows(out / "B_sensitivity.jsonl"))) == 8
+
+
+def test_disputed_execution_includes_context_but_respects_a():
+    import numpy as np
+
+    from motionclean.ablate import execution_mask, interaction_effects
+
+    f = dict(
+        frame=np.arange(30), time=np.arange(30) / 100, span=np.r_[np.zeros(14), -1, np.ones(15)], dt=0.01
+    )
+    mask = execution_mask(f, f["frame"] == 13, 0.05)
+    assert np.array_equal(np.flatnonzero(mask), np.arange(8, 14))
+    g = np.array([0, 1, 1, 1, 0, 1])
+    d = np.array([0, 2, 1, 2, 1, 1])
+    v = np.array([0, 1, 2, 2, 2, 1])
+    combined = np.array([0, 2, 2, 2, 2, 2])
+    effects = interaction_effects(g, d, v, combined, 0.1)
+    assert all(t == 0.1 for t in effects.values())

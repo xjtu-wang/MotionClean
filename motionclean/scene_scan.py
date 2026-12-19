@@ -43,6 +43,8 @@ class SceneConfig:
         if (
             not all(np.isfinite(v) for v in vars(self).values())
             or self.friction < 0
+            or self.dynamic_limit <= 0
+            or min(self.bridge_s, self.transition_s) < 0
             or min(self.smooth_s, self.tolerance, self.min_contact_s, self.speed_limit, self.dynamics_hz)
             <= 0
         ):
@@ -129,8 +131,8 @@ def scene_features(m, quality_mask, config=SceneConfig()):
         seat=blank(3),
         derivative_ok=np.zeros(n, bool),
         proposal_guard=np.zeros(n, bool),
-        height=np.array(np.nan),
-        has_props=np.array(bool(m.props)),
+        span_height=blank(),
+        has_props=np.array(False),
     )
     contacts = []
     fits = []
@@ -140,6 +142,7 @@ def scene_features(m, quality_mask, config=SceneConfig()):
         sl = slice(a, b)
         spans[sl] = span
         t = m.time[sl]
+        cache["span_height"][sl] = np.quantile(np.ptp(m.xyz[sl][:, m.human, 2], axis=1), 0.95)
         if b - a < 5:
             fits.append(
                 dict(
@@ -169,6 +172,8 @@ def scene_features(m, quality_mask, config=SceneConfig()):
             contacts.append(e)
         tic = perf_counter()
         v, dist, seat, objects = prop_signals(m, sl, sites[sl], kinds, plane)
+        if any(o["geometry"] == "reconstructed" for o in objects):
+            cache["has_props"] = np.array(True)
         v_seconds += perf_counter() - tic
         cache["semantics"][sl], cache["nearest_prop"][sl], cache["seat"][sl] = v, dist, seat
         fits.append(
@@ -190,10 +195,6 @@ def scene_features(m, quality_mask, config=SceneConfig()):
                     support_margin(d["com"], pts, np.ones(pts.shape[:2], bool)) - 0.045
                 )
         d_seconds += perf_counter() - tic
-    valid = spans >= 0
-    if valid.any():
-        height = np.ptp(m.xyz[:, m.human, 2][valid], axis=1)
-        cache["height"] = np.array(np.quantile(height, 0.95))
     assets = {
         "object": "observed" if m.props else "missing",
         "trajectory": "observed" if m.props else "missing",
@@ -242,7 +243,10 @@ def replay_dynamics(f, config=SceneConfig(), every_frame=False):
     grounded = f["active"] & (np.abs(f["sites"][:, :, 2] - f["plane"][:, None]) <= config.tolerance)
     starts = np.flatnonzero(np.r_[False, np.diff(grounded.any(1).astype(int)) > 0])
     land = set(int(i) for i in starts)
-    indices = np.union1d(np.flatnonzero(eligible)[::step], starts)
+    scheduled = np.zeros(n, bool)
+    for a, b in ranges(eligible, f["frame"], f["time"], float(f["dt"])):
+        scheduled[a:b:step] = True
+    indices = np.union1d(np.flatnonzero(scheduled), starts)
     for i in indices[eligible[indices]]:
         contacts = []
         for k in np.flatnonzero(grounded[i]):
@@ -250,7 +254,7 @@ def replay_dynamics(f, config=SceneConfig(), every_frame=False):
             point[2] = f["plane"][i]
             contacts.append(Contact(point, mu=config.friction, name=str(f["names"][k])))
         c = f["com"][i]
-        h = float(f["height"])
+        h = float(f["span_height"][i] if "span_height" in f else f["height"])
         if not np.isfinite(c).all() or not h > 0:
             status[i] = "missing_com"
             continue

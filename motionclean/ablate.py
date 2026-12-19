@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
+from scipy.ndimage import maximum_filter1d
 
 from .build_views import Windows
 from .controls import synthetic_controls
@@ -246,6 +247,29 @@ def _decision(pred, q):
     )
 
 
+def execution_mask(f, centers, half_s):
+    """Conservative cost mask for persistence, differentiation and nearby score lookups."""
+    expanded = np.zeros_like(centers, dtype=bool)
+    width = 2 * int(np.ceil(half_s / float(f["dt"]))) + 1
+    for a, b in ranges(f["span"] >= 0, f["frame"], f["time"], float(f["dt"])):
+        expanded[a:b] = maximum_filter1d(centers[a:b].astype(np.uint8), width) > 0
+    return expanded
+
+
+def interaction_effects(base, d, v, both, dt):
+    """Quantify paired routing changes, not the correctness of a decision."""
+    dc = d != base
+    vc = v != base
+    return dict(
+        only_D_s=float((dc & ~vc).sum() * dt),
+        only_V_s=float((vc & ~dc).sum() * dt),
+        same_change_s=float((dc & vc & (d == v)).sum() * dt),
+        conflicting_change_s=float((dc & vc & (d != v)).sum() * dt),
+        joint_only_s=float(((both != base) & ~dc & ~vc).sum() * dt),
+        unchanged_s=float(((both == base) & ~dc & ~vc).sum() * dt),
+    )
+
+
 def _scene(job):
     m, scan, out, seed = job
     uid = m["id"]
@@ -271,20 +295,26 @@ def _scene(job):
     dt = m["dt"]
     results = []
     differences = []
+    interactions = []
     full = _decision(classify(f, cfg, "G+D+V"), q)
     for schedule, trigger in (
         ("all", np.ones(len(q), bool)),
         ("disputed", gate),
         ("off", np.zeros(len(q), bool)),
     ):
+        # A center may need neighboring samples. Charge these even when only the center is emitted.
+        d_work = execution_mask(f, trigger, max(cfg.smooth_s, 0.035) + 1 / cfg.dynamics_hz)
+        v_work = execution_mask(f, trigger, 0.09 + 0.072)
+        choices = {}
         for v in VARIANTS:
             tic = perf_counter()
             pred = classify(f, cfg, v, trigger)
             route = _decision(pred, q)
+            choices[v] = route
             cost = perf_counter() - tic
             rate = trigger.mean()
-            estimates = (costs["D"] + costs["centroidal"] if "+D" in v else 0) + (
-                costs["V"] if "+V" in v else 0
+            estimates = (d_work.mean() * (costs["D"] + costs["centroidal"]) if "+D" in v else 0) + (
+                v_work.mean() * costs["V"] if "+V" in v else 0
             )
             # Time for cached execution is measured. Gated cost is a linear projection only.
             metric = routing_metrics([None] * len(q), route, dt)
@@ -298,7 +328,9 @@ def _scene(job):
                     schedule=schedule,
                     trigger_fraction=float(rate),
                     replayed_s=cost,
-                    projected_extra_s=float(rate * estimates),
+                    projected_extra_s=float(estimates),
+                    D_coverage_fraction=float(d_work.mean()) if "+D" in v else 0,
+                    V_coverage_fraction=float(v_work.mean()) if "+V" in v else 0,
                     audit_seconds=float(audit.sum() * dt),
                     audited_full_difference_s=float((audit & (route != full)).sum() * dt),
                     added_flat_s=float(((ref != "flat") & (route == "flat")).sum() * dt),
@@ -326,6 +358,19 @@ def _scene(job):
                             reason="unlabeled_observations",
                         )
                     )
+        interactions.append(
+            dict(
+                id=uid,
+                split=m["split"],
+                source=m["source"],
+                family=m["family"],
+                schedule=schedule,
+                source_s=len(q) * dt,
+                **interaction_effects(
+                    choices["G"], choices["G+D"], choices["G+V"], choices["G+D+V"], dt
+                ),
+            )
+        )
     with (out / "gates" / (uid + ".npz")).open("xb") as stream:
         np.savez_compressed(
             stream,
@@ -335,8 +380,10 @@ def _scene(job):
             full=full,
             geometry=ref,
             static=_decision(s, q),
+            D_context=execution_mask(f, gate, max(cfg.smooth_s, 0.035) + 1 / cfg.dynamics_hz),
+            V_context=execution_mask(f, gate, 0.09 + 0.072),
         )
-    return results, differences
+    return results, differences, interactions
 
 
 def decision_counts(arr):
@@ -466,11 +513,14 @@ def experiment(run, root, tag, out, workers=1):
     lines(out / "budget_curve.jsonl", budget_curve(agg))
     results = []
     diffs = []
-    for data, changes in parallel(_scene, [(m, scan, out, seed) for m in eligible], workers):
+    effects = []
+    for data, changes, pairs in parallel(_scene, [(m, scan, out, seed) for m in eligible], workers):
         results.extend(data)
         diffs.extend(changes)
+        effects.extend(pairs)
     lines(out / "B_paired.jsonl", results)
     lines(out / "B_disagreements.jsonl", diffs)
+    lines(out / "B_interactions.jsonl", effects)
     sensitivities = []
     for row in parallel(_sensitivity, [(m, root, out, scan) for m in real], workers):
         sensitivities.extend(row)
