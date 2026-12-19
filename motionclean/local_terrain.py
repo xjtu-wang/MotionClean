@@ -24,6 +24,10 @@ FIELDS = (
     "one_sided_level",
     "elevated_plane",
     "floor_witness",
+    "spatial_repeat",
+    "open_descent",
+    "intermediate_level",
+    "local_slope",
 )
 
 
@@ -96,6 +100,8 @@ def _votes(m, sl, events, xyz, active, names, kinds, sides, cfg):
     voted = np.zeros_like(active)
     keep = [e for e in events if e["part"] == "foot" and e.get("terrain_candidate", True)]
 
+    repeated = np.zeros(n, bool)
+
     def returns_to_lower(e):
         if not _parked_foot(e, keep, cfg.tolerance):
             return False
@@ -106,7 +112,30 @@ def _votes(m, sl, events, xyz, active, names, kinds, sides, cfg):
         base = float(np.median(toes[i:j, 1 - side]))
         radius = round(1.15 / m.dt)
         same = np.abs(toes[:, side] - base) <= cfg.tolerance
-        return same[max(0, i - radius) : i].any() and same[j : j + radius].any()
+        if not (same[max(0, i - radius) : i].any() and same[j : j + radius].any()):
+            return False
+        # The foot can step onto a ledge and back while the other foot stays
+        # planted. Opposite-side visits to that physical patch challenge the
+        # parked-leg explanation. Do not use them to fit a distant plane.
+        pos = np.asarray(e["position"])
+        k = list(names).index(e["site"])
+        back = xyz[max(0, i - radius) : min(n, j + radius), k]
+        lower = back[np.abs(back[:, 2] - base) <= cfg.tolerance]
+        if len(lower) and np.linalg.norm(lower[:, :2] - pos[:2], axis=1).max() < 0.09:
+            return True
+        for other in keep:
+            if other["side"] == e["side"] or other["confidence"] <= 0.40:
+                continue
+            if not (other["start"] >= e["end"] or other["end"] <= e["start"]):
+                continue
+            d = pos - other["position"]
+            if abs(d[2]) <= cfg.tolerance and np.linalg.norm(d[:2]) <= 0.30:
+                oi, oj = np.searchsorted(frames, [other["start"], other["end"]])
+                if np.any(~(low | knee | tilt[:, 1 - side])[oi:oj]):
+                    repeated[i:j] = True
+                    e["repeat_frame"] = other["start"]
+                    return False
+        return True
 
     parked = [e for e in keep if returns_to_lower(e)]
     for event in parked:
@@ -139,25 +168,57 @@ def _votes(m, sl, events, xyz, active, names, kinds, sides, cfg):
     contacts = heights(witness)
     reliable = heights(voted)
     info = dict(
-        low_pelvis=low, low_knee=knee, toe_tilt=tilt.any(1), floor_witness=np.isfinite(reliable).any(1)
+        low_pelvis=low,
+        low_knee=knee,
+        toe_tilt=tilt.any(1),
+        floor_witness=np.isfinite(reliable).any(1),
+        spatial_repeat=repeated,
     )
     return toes, contacts, reliable, info
 
 
-def _guard_transfers(core, toes, delta, tol, dt):
-    """Include the approach and exit swings as well as split stance itself."""
+def _guard_transfers(core, toes, contacts, delta, tol, dt):
+    """Require evidence for the end of a transfer, not just equal heights in flight."""
     edge = expand(core, round(delta / dt))
-    # An earlier single-foot swing can precede the first stable mixed frame.
-    # Search only up to a stride and never across a native/quality cut.
-    together = np.flatnonzero(np.abs(toes[:, 1] - toes[:, 0]) <= tol)
-    span = round(1.15 / dt)
+    near = np.abs(toes[:, 1] - toes[:, 0]) <= tol
+    anchored = np.flatnonzero(near & np.isfinite(contacts).all(1))
+    crossing = np.flatnonzero(near)
+    span = round(1.55 / dt)
+    # Contact speed has a finite dead band. Include the short acceleration
+    # and settling at its two boundaries, measured in physical time.
+    settle = max(1, round(0.10 / dt))
     for a, b in ranges(core):
-        left, right = np.searchsorted(together, [a, b])
-        if left and together[left - 1] >= a - span:
-            edge[together[left - 1] + 1 : a] = True
-        if right < len(together) and together[right] <= b + span:
-            edge[b : together[right]] = True
+        start, end = None, None
+        for ids in (anchored, crossing):
+            i, j = np.searchsorted(ids, [a, b])
+            if start is None and i and ids[i - 1] >= a - span:
+                start = max(0, ids[i - 1] + 1 - settle)
+            if end is None and j < len(ids) and ids[j] <= b + span:
+                end = min(len(edge), ids[j] + settle)
+        edge[a if start is None else start : b if end is None else end] = True
     return edge
+
+
+def _open_descent(toes, contacts, dt, tol, transition_s):
+    """A cut may hide the next landing. Look for both feet leaving a known support.
+
+    Resolve each end of this span on its own. No sample from the adjacent
+    span contributes, even when the two frame numbers are consecutive.
+    """
+    mask = np.zeros(len(toes), bool)
+    for direction in (1, -1):
+        obs = contacts[::direction]
+        z = toes[::direction]
+        support = np.flatnonzero(np.isfinite(obs).any(1))
+        if not len(support):
+            continue
+        last = support[-1]
+        # The toes can already be dropping when the last foot loses support.
+        end = min(len(z), last + 1 + round(1.25 / dt))
+        level = obs[last].min()
+        if np.any(z[last:end].max(1) < level - max(0.07, 1.5 * tol)):
+            mask[::direction][max(0, last - round(transition_s / dt)) : end] = True
+    return mask
 
 
 def _boundaries(contacts, tol, dt):
@@ -174,6 +235,80 @@ def _boundaries(contacts, tol, dt):
     for i in np.flatnonzero(jump):
         change[ids[i] : ids[i + 1] + 1] = True
     return two, change
+
+
+def _graded_paths(events, frames, dt, tol):
+    """Look across successive footholds, then check nonlocal spatial revisits.
+
+    A ramp and slow vertical drift can be identical on a one-way traversal.
+    Only call the grade repeated if multiple separated patches recur. The
+    check cannot extend the temporal interval beyond the local traversal.
+    """
+    graded = np.zeros(len(frames), bool)
+    repeated = np.zeros_like(graded)
+    ordered = sorted(
+        (
+            e
+            for e in events
+            if e["part"] == "foot"
+            and e.get("terrain_candidate", True)
+            and not e.get("level_warning")
+            and e["confidence"] > 0.4
+            and e["duration_s"] >= 0.095
+        ),
+        key=lambda e: (e["start"], e["end"]),
+    )
+    if len(ordered) < 4:
+        return graded, repeated
+    p = np.array([e["position"] for e in ordered])
+    t = np.searchsorted(frames, [(e["start"], e["end"]) for e in ordered])
+    # A sequence must accumulate elevation over distinct placements.
+    # Check several stride lengths to include slow inclines.
+    for width in (4, 6, 8):
+        if len(p) < width:
+            continue
+        h = p[:, 2]
+        candidates = np.flatnonzero(np.abs(h[width - 1 :] - h[: len(h) - width + 1]) >= max(0.04, tol))
+        for i in candidates:
+            j = i + width
+            x = p[i:j]
+            z = x[:, 2]
+            rise = z[-1] - z[0]
+            steps = np.diff(z)
+            if np.abs(steps).max() > 0.06 or np.min(steps * np.sign(rise)) < -0.009:
+                continue
+            if (np.abs(steps) > 0.006).sum() < 3 or np.max(
+                t[i + 1 : j, 0] - t[i : j - 1, 1]
+            ) * dt > 1.45:
+                continue
+            axis = x[-1, :2] - x[0, :2]
+            span = np.linalg.norm(axis)
+            if span < 0.4 or abs(rise) < 0.03 * span:
+                continue
+            u = (x[:, :2] - x[0, :2]) @ axis / span
+            if np.diff(u).min() < -0.12:
+                continue
+            if np.max(np.abs(z - z[0] - rise * u / span)) > 0.017:
+                continue
+            # Include the lift into the first unequal foothold and final
+            # matching landing. Never consume the whole rest at either end.
+            a = max(0, t[i + 1, 0] - round(1.4 / dt))
+            b = min(len(frames), t[j - 1, 0] + round(1.6 / dt))
+            graded[a:b] = True
+            other = (t[:, 1] < t[i, 0]) | (t[:, 0] > t[j - 1, 1])
+            if other.sum() < 2:
+                continue
+            delta = x[:, None, :] - p[other]
+            matches = (
+                (np.linalg.norm(delta[:, :, :2], axis=2) < 0.23) & (np.abs(delta[:, :, 2]) < 0.021)
+            ).any(1)
+            if matches.sum() >= 2 and np.ptp(u[matches]) > 0.35:
+                repeated[a:b] = True
+    # Merge only contiguous detections from overlapping support sequences.
+    for a, b in ranges(graded):
+        if repeated[a:b].any():
+            repeated[a:b] = True
+    return graded, repeated
 
 
 def _bands(heights, breaks, tol, dt):
@@ -204,7 +339,10 @@ def local_planes(m, sl, events, xyz, active, names, kinds, sides, cfg):
     tol, dt = cfg.tolerance, m.dt
     toes, contacts, reliable, info = _votes(m, sl, events, xyz, active, names, kinds, sides, cfg)
     mixed, change = _boundaries(contacts, tol, dt)
-    edge = _guard_transfers(mixed | change, toes, cfg.transition_s, tol, dt)
+    edge = _guard_transfers(mixed | change, toes, contacts, cfg.transition_s, tol, dt)
+    open_drop = _open_descent(toes, contacts, dt, tol, cfg.transition_s)
+    intermediate = np.zeros(n, bool)
+    edge |= open_drop
     # Sustained vertical motion without a discrete change has no justified
     # horizontal fit. Keep the ambiguity confined to the changing part.
     size = 2 * round(2.0 / dt) + 1
@@ -212,6 +350,8 @@ def local_planes(m, sl, events, xyz, active, names, kinds, sides, cfg):
     low = minimum_filter1d(z, size)
     high = maximum_filter1d(np.where(np.isfinite(z), z, -np.inf), size)
     drift = (high - low > 1.5 * tol) & ~expand(mixed | change, size // 2)
+    graded, slope = _graded_paths(events, m.frames[sl], dt, tol)
+    drift |= graded
     plane = np.full(n, np.nan)
     single = np.zeros(n, bool)
     one = np.zeros(n, bool)
@@ -244,11 +384,30 @@ def local_planes(m, sl, events, xyz, active, names, kinds, sides, cfg):
         advisory = dist * dt <= 1.35
         plane[advisory] = plane[nearest[0, advisory]]
         single |= close & ~one
+    # A stable intermediate tread bracketed by higher and lower supports
+    # continues the staircase. A level top with both neighbors below it
+    # may still yield a separately translated interior.
+    for a, b, level in sources:
+        if (b - a) * dt > 4.0:
+            continue
+        radius = round(4 / dt)
+
+        def bounds(values):
+            points = values[np.isfinite(values)]
+            threshold = max(0.06, 1.25 * tol)
+            return np.any(points < level - threshold), np.any(points > level + threshold)
+
+        low_l, high_l = bounds(reliable[max(0, a - radius) : a])
+        low_r, high_r = bounds(reliable[b : b + radius])
+        if (low_l and high_r) or (high_l and low_r):
+            intermediate[a:b] = True
+    edge |= intermediate
     # An uncertain gap cannot promote itself by looking at a distant vote.
     single &= ~edge & ~drift & ~one
     terrain = np.zeros(n, np.int8)
     terrain[single] = TERRAINS.index("single_plane")
     terrain[edge] = TERRAINS.index("multiple_levels")
+    terrain[slope & ~edge] = TERRAINS.index("slope")
     elevated = np.zeros(n, bool)
     # Report the interior of a locally witnessed higher band separately.
     # No global minimum or filename is a floor reference.
@@ -260,12 +419,23 @@ def local_planes(m, sl, events, xyz, active, names, kinds, sides, cfg):
             elevated[a:b] = True
     info.update(
         mixed_support=mixed,
+        open_descent=open_drop,
+        intermediate_level=intermediate,
+        local_slope=slope,
         level_change=change,
         level_drift=drift,
         one_sided_level=one,
         elevated_plane=elevated & single,
     )
-    name = "multiple_levels" if edge.any() else "single_plane" if single.any() else "unknown"
+    name = (
+        "multiple_levels"
+        if edge.any()
+        else "slope"
+        if slope.any()
+        else "single_plane"
+        if single.any()
+        else "unknown"
+    )
     fit = dict(
         terrain=name,
         levels=sorted({x[2] for x in sources}),
