@@ -255,10 +255,6 @@ def verified(archive, root, panel):
         and len(rows) != len(simulated())
     ):
         raise ValueError("different frozen source")
-    if panel == "target" and receipt["selection"] != digest(
-        root / "run-gait-bounds-raw-r1" / "checksums.json"
-    ):
-        raise ValueError("different target selection")
     return folder, receipt, rows
 
 
@@ -302,7 +298,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("archive", "root", "dest"):
         p.add_argument(key, type=Path)
-    p.add_argument("--panel", choices=("raw", "ik", "batch", "single", "target"), required=True)
+    p.add_argument("--panel", choices=("raw", "ik", "batch", "single"), required=True)
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--extended", action="store_true")
     study(**vars(p.parse_args()))
