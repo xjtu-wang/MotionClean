@@ -51,3 +51,23 @@ def test_local_fit_no_observation_or_collinear_toe_is_not_support():
     assert local_fit(p, p + [0, 0.16, -0.08], r, z, [1, 2], 3, 5) is None
     d = local_fit(p, p + [0, 0.16, -0.08], r, z, [0, 1, 2], 3, 5)
     np.testing.assert_allclose(d, 0, atol=1e-12)
+
+
+def test_same_pose_and_absent_support_survives_all_nine_moment_models():
+    from motionclean.heel_bridge import CONFIG
+    from motionclean.segment_model import PRIOR_NAMES
+    from motionclean.wrench_ablation import run_arms
+
+    m, _, height = heel_rock(30, 0.12, 8, 0.015, tilted=True, tilt_start=0.10, tilt_width=0.28)
+    ref, _, _ = heel_rock(30, 0.12, 8, 0.015)
+    np.testing.assert_array_equal(m.xyz[87:94], ref.xyz[87:94])
+    f, x, h = evaluate(m)
+    trial = run_arms(m, f, CONFIG, sweep=False)
+    j = 90
+    assert height[j] > 0.01 and not (h[j] or x["screened"][j]) and x["local400"][j]
+    assert len(PRIOR_NAMES) == 9 and all(
+        trial.masks[name, "heel", "dense", "wrench"][j] for name in PRIOR_NAMES
+    )
+    assert trial.masks["reference", "heel", "dense", "wrench_cop20"][j]
+    assert trial.signals["heel_cop_m"][j] == pytest.approx(0.001878, abs=1e-6)
+    assert not trial.signals["heel_cop_consensus"][j]
