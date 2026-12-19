@@ -4,7 +4,17 @@
 
 A 判断记录质量。B 单独判断交互、地形和给定假设下的平地支撑。A 通过的完整母集始终保留，B 的失败不改变 A。所有导出均为**候选索引**，默认训练集不变。原始数据、合成注入、下游回放、盲审结果分开管理。
 
-## 本轮结果
+## LAFAN1 全量与局部地面更新
+
+[离线对照页](evidence/lafan/index.html) · [保留率与楼梯回查](docs/lafan.md) · [虚拟脚跟、力矩与漏放反例](docs/wrench.md) · [服务器复算](docs/lafan-replay.md) · [原包回放回执](evidence/lafan/source_replay.json) · [复核清单](evidence/lafan/review/queue.csv)
+
+在 62 的现有 LAFAN1 压缩包上完成 77 条、496,672 帧的外部审计。原始质量母集保留 **99.81%**。局部估高 R2 将平地候选从 **61.94% 提至 69.17%**，12 条步行从 **71.66% 提至 92.60%**。整条无候选的录制从 14 条降至 0。首批 5,907 个过渡帧中仍保留 12 个边界帧，追加 1,827 帧全部排除。浅台阶和缓坡有漏放反例，详见[判定限制](docs/lafan.md#真实限制在浅台阶和缓坡)。
+
+- 62 的 `/data1/wang_hu/MotionClean/runs/lafan/local-r2/views.jsonl` 是完整清洗索引。片段身份和保留量均与训练窗口分开。局部估高是新扫描的默认配置，`--terrain-mode global` 可回放旧假设。[变更前版本](https://github.com/xjtu-wang/MotionClean/tree/v3-global-terrain)和旧数据回执保持原样。
+- 214 组消融中，普通虚拟跟使保留率达到 69.82%，段数从 14,584 降至 13,190。再强加估计力矩则为 64.14%、22,782 段。近地未接触也能通过这些检验，两项只做诊断。
+- 直接在浏览器打开 `evidence/lafan/index.html` 可切换动作族、触点、力学和复核条件。仓库仅同步表格、证据和代码，LAFAN1 原数据限服务器原地读取。
+
+## HOLD 与旧版方法对照
 
 [离线交互对照](evidence/validation/index.html) · [实验报告](docs/experiments.md) · [复现与撤回](docs/reproduction.md) · [执行状态](evidence/validation/experiments.csv) · [38 张汇总表及指纹](evidence/validation/tables/) · [从原片重算的回执](evidence/validation/source_replay.json)
 
@@ -40,6 +50,8 @@ export PATH="$PWD/.venv/bin:$PATH"
 python -m pytest -q
 python scripts/audit_choices.py --check
 python scripts/build_results.py --check
+python scripts/check_lafan.py
+python scripts/build_lafan.py --check
 python -m motionclean.study synthetic Motion-Curation-v3 runs/my-demo --workers 2
 ```
 
@@ -124,7 +136,16 @@ python -m motionclean verify "$R" --tag baseline
 
 ### 索引语义
 
-所有源帧从 0 开始，区间为左闭右开。按每条轨迹的名义帧间隔向上取整，历史 H 为 0.25 秒，未来 F 为 0.50 秒，求导保护 D 为 0.12 秒。对 `[a,b)` 只允许 `[a+H+D,b−F−D)` 中的中心帧。短片保留上下文，中心为空。坐标变换仅存整段常量 `translation_z_m` 及其逆。不同索引可能重叠，汇总在每条原始录制上做区间并集。
+所有源帧从 0 开始，区间为左闭右开。新版 `index_version=2` 的清洗索引保留完整片段，包括单帧。源时钟缺口、切边以及平地高度变更都不会被跨越。每段的 `translation_z_m` 和 `inverse_z_m` 是互逆的常量。不同视图可以重叠，时长只在同一视图、同一原始录制内取并集。
+
+需要研究采样代价时另行执行下列命令。输出到新目录，输入索引与片段状态保持不变。
+
+```bash
+python -m motionclean.training "$R/scans/v3/views.jsonl" "$R/starts-strict" --mode strict
+python -m motionclean.training "$R/scans/v3/views.jsonl" "$R/starts-return" --mode return
+```
+
+`strict` 将历史 0.25 秒、未来 0.50 秒和求导保护 0.12 秒分别按名义帧间隔向上取整。中心为空也保留原区间。`return` 按片内重置回填与截尾，末尾留两步，极短片退回片首。另有 `past`、`clamp` 和 `two_steps`，[五种诊断](docs/lafan.md#训练窗口已独立)均不跨片。历史 HOLD 冻结表仍保留旧版严格中心指标。
 
 - `minimum` 保存格式可读部分，`quality_pool` 保存 A 通过的完整母集。
 - `b_only` 保持 B 独立，必要时对含异常的原始输入另算，失败进入预检和分母。
@@ -138,7 +159,7 @@ A 可选 `rawclean`、`raw_adaptive` 与 `fusion`。跨部位投票、疑似插�
 
 每种故障从同一未注入窗口另取一份副本，位置、时长、幅值和随机种子可追溯。脉冲按峰值时间匹配，持续故障按时间 IoU 匹配，先最大化一对一匹配数。默认 50 ms 和 0.5，另报 25 ms 和 0.65、100 ms 和 0.35。永久台阶按断点计，另记后续受影响范围。未注入部分只能作为正常时长的近似。保护窗损失与不加保护的损失分别保留。校准组结果含拟合内诊断，冻结测试不参与选择。
 
-B 比较 S、G、G+D、G+V、G+D+V、文档中的 HOI v4 可复现子集、G+v4 和融合版。S 的双足静态投影只用于比较。G 在连续片段上提议足、手、膝接触和支撑表面。D 在无力矩、同法向时用精确圆锥投影，异向合力迭代补充锥面方向，已知力矩时校验多面体约束下的非负解与最优性，另有圆锥误差对照。短窗 QP 在同相内软约束力的变化。HOLD 的分段质量是诊断先验，缺少可信个体惯量，只计算按体重归一化的力残差，力矩留空。默认按源帧固定相位约 12 Hz，接触切换与落地加密，分族小样本逐源帧比较平滑、容差和摩擦的八种组合。带已知惯量的自转、轨道角动量和替代接触只在受控回归上验证。相关定义见 [Caron 多接触动力学](https://scaron.info/ntu-2016/)。
+B 比较 S、G、G+D、G+V、G+D+V、文档中的 HOI v4 可复现子集、G+v4 和融合版。S 的双足静态投影只用于比较。G 在连续片段上提议足、手、膝接触和支撑表面。D 在无力矩、同法向时用精确圆锥投影，异向合力迭代补充锥面方向，已知力矩时校验多面体约束下的非负解与最优性，另有圆锥误差对照。短窗 QP 在同相内软约束力的变化。HOLD 的分段质量是诊断先验，缺少可信个体惯量，只计算按体重归一化的力残差，力矩留空。默认按源帧固定相位约 12 Hz，接触切换与落地加密，分族小样本逐源帧比较平滑、容差和摩擦的八种组合。受控回归另有已知惯量与替代支撑。LAFAN1 增加了估计个体分段惯量的[独立消融](docs/wrench.md)，没有实测惯量。相关定义见 [Caron 多接触动力学](https://scaron.info/ntu-2016/)。
 
 V 使用道具刚体轨迹、估计包围盒和相对运动，缺少独立相机视频。交互与外力依赖各自判断。D、V 的全量缓存用于离线模拟全开、争议触发和禁用，另对未触发区域按两秒块以 10% 概率抽检。触发方案成本包含上下文的线性估计，不当作线上实测。未获得反事实真值时 R、F 和平地污染率均为空。U 包括复核和未评估，各自时长单列。尚未约定上线预算，各模块维持记录或复核权限。
 

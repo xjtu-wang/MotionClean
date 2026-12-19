@@ -1,5 +1,7 @@
 # 在同一工程内复现和审阅
 
+> 本页记录 [全局估高版本](https://github.com/xjtu-wang/MotionClean/tree/v3-global-terrain)的 HOLD 冻结实验与历史训练窗口口径。当前新扫描默认局部估高，完整索引和训练适配分开。LAFAN1 的 [R2 结果](lafan.md)、[力矩消融](wrench.md)与[复算步骤](lafan-replay.md)另列。回放历史 HOLD 结果请使用本页的版本和回执。
+
 [实验结果与取舍](experiments.md) · [命令入口](../motionclean/matrix.py) · [原始规范](../Motion-Curation-v3/Motion-Curation-v3.md) · [证据目录](../evidence/validation/)
 
 ## 查阅离线结果

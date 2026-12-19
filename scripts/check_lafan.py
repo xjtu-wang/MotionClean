@@ -117,6 +117,21 @@ def evidence():
         for key, v in receipts[name]["inputs"].items():
             need(ids.setdefault(key, v) == v, "inconsistent manifest " + key)
     need(ids["transfer-r1"] == digest(ROOT / "transfer/checksums.json"), "paired injections")
+    published = read(ROOT / "source_replay.json")
+    replay = published["replay"]
+    need(replay["archive_sha256"] == r["archive_sha256"], "replay archive")
+    cohort = ("global-r1", "local-r2", "check-empty-r1", "guard-empty-r1", "wrench-r1")
+    need(replay["inputs"] == {k: ids[k] for k in cohort}, "archived replay inputs")
+    counts = replay["counts"]
+    need(
+        counts["takes"] == published["takes"] == 77
+        and counts["frames"] == published["frames"] == N
+        and counts["boundaries"] == 3 * counts["takes"]
+        and counts["paired_masks"] == published["settings"] * counts["takes"]
+        and counts["paired_frame_decisions"] == published["settings"] * N
+        and published["partitions"]["local-r2"] == r["clean_index"],
+        "replay counts",
+    )
     (summary,) = table("results/overall")
     for k, v in r["counts"].items():
         need(int(summary[k]) == v, "overall " + k)
@@ -340,4 +355,7 @@ if __name__ == "__main__":
         from motionclean.lafan_replay import replay
 
         document["replay"] = replay(args.archive, args.runs, args.workers)
+        published = read(ROOT / "source_replay.json")["replay"]
+        for key in ("inputs", "counts", "archive_sha256"):
+            need(published[key] == document["replay"][key], "recomputed " + key)
     print(json.dumps(document, sort_keys=True))

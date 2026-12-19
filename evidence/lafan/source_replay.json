@@ -1,0 +1,70 @@
+{
+  "artifacts_checked": 1101,
+  "frames": 496672,
+  "partitions": {
+    "check-empty-r1": {
+      "b_only": 12330,
+      "flat_candidate": 12680,
+      "minimum": 77,
+      "quality_pool": 817
+    },
+    "guard-empty-r1": {
+      "b_only": 11935,
+      "flat_candidate": 12286,
+      "minimum": 77,
+      "quality_pool": 817
+    },
+    "local-r2": {
+      "b_only": 14240,
+      "flat_candidate": 14584,
+      "minimum": 77,
+      "quality_pool": 817
+    }
+  },
+  "replay": {
+    "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+    "counts": {
+      "boundaries": 231,
+      "diagnostics": 3542,
+      "frames": 496672,
+      "paired_frame_decisions": 106287808,
+      "paired_masks": 16478,
+      "scan_arrays": 18942,
+      "signal_arrays": 4466,
+      "takes": 77,
+      "view_rows": 123335
+    },
+    "environment": {
+      "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+      "code": "9914e27dbff0fc799e0d28a77cf0740e4d4bc08e",
+      "libraries": {
+        "ezc3d": "1.7.3",
+        "numpy": "2.2.6",
+        "openpyxl": "3.1.5",
+        "osqp": "1.1.3",
+        "pillow": "12.3.0",
+        "scipy": "1.15.3"
+      },
+      "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+      "machine": "x86_64",
+      "python": "3.10.12"
+    },
+    "inputs": {
+      "check-empty-r1": "330cf0f91f5dab675c3856b5b1bb5df36ce35c809f9c48a23431f6fe479d13cf",
+      "global-r1": "9ef84d41a76be323d97ecce865b1ec9dd64cab62ad87e1ae0d0f396c2da43e47",
+      "guard-empty-r1": "78a2f00f0b7d29547987770b59f7a94df6d235bc07b05fb670f1d2395abf5504",
+      "local-r2": "6936a8036323ee8425d85264fc889dc8bc8921d278abde6cdb142196d1ec767a",
+      "wrench-r1": "1ac9d015a0683fe3d77210b91fd3adae39210f68ef787a9c88af51340281727b"
+    },
+    "wall_s": 288.3,
+    "workers": 2
+  },
+  "review_gaps": 2905,
+  "settings": 214,
+  "starts": {
+    "return": 320929,
+    "strict": 207821
+  },
+  "tables": 66,
+  "takes": 77
+}

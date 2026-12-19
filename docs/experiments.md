@@ -1,5 +1,7 @@
 # 哪些清洗规则值得保留
 
+> 本页记录 [全局估高版本](https://github.com/xjtu-wang/MotionClean/tree/v3-global-terrain)的 HOLD 冻结实验与历史训练窗口口径。当前新扫描默认局部估高，完整索引和训练适配分开。LAFAN1 的 [R2 结果](lafan.md)、[力矩消融](wrench.md)与[复算步骤](lafan-replay.md)另列。回放历史 HOLD 结果请使用本页的版本和回执。
+
 2026-12-19 · [离线交互对照](../evidence/validation/index.html) · [原始任务](../Motion-Curation-v3/Motion-Curation-v3.md) · [复现与撤回](reproduction.md) · [汇总表](../evidence/validation/tables/) · [执行状态](../evidence/validation/experiments.csv)
 
 **保留原始母集，使用 `fusion` 生成复核队列，保留 `pairedA1` 作轻量对照。** 跨关节同步跳采证据在受控丢帧中收益最大。滑脚、持久变速、重复、插值签名、依赖推断接触的力学冲突都存在正常动作反例。高台和坐姿线索有助于定位复核时间，仍缺独立载荷依据。本轮没有设上线预算，任何清单都没有自动训练权限。
