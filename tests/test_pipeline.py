@@ -61,3 +61,17 @@ def test_scene_failure_never_changes_quality(tmp_path, fixture_path, monkeypatch
     assert r["views"]["quality_pool"]["seconds"] == pytest.approx(359 / 120)
     assert r["quality_s"]["corrupt"] == pytest.approx(1 / 120)
     assert next(rows(run / "scans/base/scene_intervals.jsonl"))["flat_support"] == "unassessed"
+
+
+def test_low_world_z_extent_is_not_an_invalid_person(still, tmp_path, fixture_path, monkeypatch):
+    # Check the invariant in _profile by rotating the full skeleton into a low world-Z pose.
+    from dataclasses import replace
+
+    import numpy as np
+
+    x = still.xyz @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
+    assert np.ptp(x[:, :, 2], axis=1).max() < 0.40
+    monkeypatch.setattr("motionclean.inventory.load_bvh", lambda *a, **kw: replace(still, xyz=x))
+    (m,) = inventory("synthetic", fixture_path.parent, tmp_path / "low")
+    assert m["status"] == "ready" and m["max_axis_extent_p95_m"] > 1
+    assert m["height_p95_m"] < 0.4

@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 
@@ -101,6 +102,7 @@ def parallel(job, items, workers):
 
 
 def _profile(item):
+    start = perf_counter()
     path, source, actor, expected, cache = item
     take = path.stem
     base = dict(
@@ -120,7 +122,9 @@ def _profile(item):
         m = load_bvh(path, source=source, actor=actor)
         if m.sha256 != expected:
             raise ValueError("source checksum mismatch")
+        ingested = perf_counter()
         f = features(m)
+        computed = perf_counter()
         meta = m.metadata()
         height = np.ptp(m.xyz[m.valid][:, m.human, 2], axis=1)
         if not len(height):
@@ -135,7 +139,10 @@ def _profile(item):
         errors = np.abs(lengths - np.array([np.linalg.norm(m.nodes[i].offset) * m.scale for i in a]))
         feet = [i for i in m.human if "Sole" in m.names[i] and "_tip" not in m.names[i]]
         h = float(np.quantile(height, 0.95))
-        if not 0.40 < h < 2.60 or np.nanmax(errors) > 1e-5:
+        # Prone and floor-only motion can have very little vertical span.
+        extent = np.ptp(m.xyz[m.valid][:, m.human], axis=1).max(axis=1)
+        unit_check = float(np.quantile(extent, 0.95))
+        if not 0.40 < unit_check < 2.60 or np.nanmax(errors) > 1e-5:
             raise ValueError("coordinate units or FK bone-length check failed")
         with (cache / (base["id"] + ".a.npz")).open("xb") as out:
             np.savez_compressed(out, **f)
@@ -147,6 +154,12 @@ def _profile(item):
             "difficulty": str(f["group"]).split("/")[-1],
             "p95_root_speed_m_s": float(f["activity"]),
             "height_p95_m": h,
+            "max_axis_extent_p95_m": unit_check,
+            "processing_s": dict(
+                ingest=ingested - start,
+                quality_features=computed - ingested,
+                validation_cache=perf_counter() - computed,
+            ),
             "max_bone_error_m": float(np.nanmax(errors)),
             "initial_hip_xyz_m": m.xyz[np.flatnonzero(m.valid)[0], m.root].tolist(),
             "initial_low_sole_m": float(np.min(m.xyz[np.flatnonzero(m.valid)[0], feet, 2]))
@@ -165,6 +178,7 @@ def _profile(item):
 
 
 def inventory(source, root, out, seed=20261219, workers=1, subset=None):
+    started = perf_counter()
     out = Path(out)
     out.mkdir(exist_ok=False, parents=True)
     cache = out / "cache"
@@ -246,10 +260,6 @@ def inventory(source, root, out, seed=20261219, workers=1, subset=None):
             for r in result
         ),
     )
-    write(
-        out / "freeze.json",
-        {name: digest(out / name) for name in ("inventory.jsonl", "split.jsonl", "protocol.json")},
-    )
     summary = defaultdict(list)
     for r in result:
         summary[(r["source"], r["family"], r["difficulty"], r["split"], r["status"])].append(r)
@@ -268,6 +278,30 @@ def inventory(source, root, out, seed=20261219, workers=1, subset=None):
             )
             for key, group in sorted(summary.items())
         ),
+    )
+    write(
+        out / "inventory_cost.json",
+        dict(
+            workers=workers,
+            wall_s=perf_counter() - started,
+            worker_seconds={
+                k: sum(m.get("processing_s", {}).get(k, 0) for m in result)
+                for k in ("ingest", "quality_features", "validation_cache")
+            },
+        ),
+    )
+    write(
+        out / "freeze.json",
+        {
+            name: digest(out / name)
+            for name in (
+                "inventory.jsonl",
+                "split.jsonl",
+                "protocol.json",
+                "coverage.jsonl",
+                "inventory_cost.json",
+            )
+        },
     )
     print(
         "inventory",
