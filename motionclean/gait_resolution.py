@@ -294,6 +294,62 @@ def excursions(t, q):
     return out
 
 
+def shape_checks(t, q):
+    """Peak and curvature checks at multiple distances from the plane.
+
+    The adjacent stencil of an endpoint can include unresolved support.
+    An internal peak has both neighboring samples above a nominal clearance.
+    Check separated impulses even when the intermediate sample is quiet.
+    """
+    keys = (
+        "impulse",
+        "burst",
+        "clear",
+        "multi",
+        "deep",
+        "quiet",
+        "outer",
+        "constant",
+        "erratic",
+        "adverse",
+    )
+    out = {k: np.zeros(len(q), bool) for k in keys}
+    n = int(max(2, np.ceil(0.04999 / t.f["dt"])))
+    ready = np.isfinite(q).all(1) & np.isfinite(t.low)
+    for a, b in ranges(ready & (t.low > 0.002), cut_edges=t.cuts):
+        sl = slice(a, b)
+        u = q[sl]
+        z = u[:, 2]
+        amp = norm(u)
+        if t.contact[sl].all():
+            continue
+        good = t.low[sl] > 0.010
+        high = (t.low_min[sl] > 0.002) & good
+        center = good & np.r_[False, good[:-1]] & np.r_[good[1:], False]
+        # Do not let mixed boundary cells dilute an entirely unsupported
+        # middle. Assess signal magnitude as well as vector cancellation.
+        free = good & ~t.contact[sl]
+        raised = norm(u[:, :2])
+        out["impulse"][sl] = bool((center & (amp > 0.50)).any())
+        out["clear"][sl] = bool((high & (amp > 0.28)).sum() >= 2)
+        out["multi"][sl] = bool((free & (amp > 0.28)).sum() >= 2)
+        out["deep"][sl] = bool((high & (amp > 0.28)).any())
+        out["outer"][sl] = bool((free & (amp > 0.50)).sum() >= 2)
+        if not free.any():
+            continue
+        # Compare neighboring loads of a low-normal-force pulse in 3-D.
+        hot = (amp > 0.18) & free
+        contrast = (amp < 0.14) & free
+        out["burst"][sl] = bool((hot.sum() >= 2 and contrast.any() and (hot & center).any()))
+        out["quiet"][sl] = bool((hot.sum() >= 2 and contrast.any()))
+        out["adverse"][sl] = bool((free & (raised > 0.6 * np.maximum(z, 0) + 0.14)).sum() >= 2)
+        if free.sum() >= n:
+            force = amp[free]
+            out["constant"][sl] = bool(force.min() > 0.14 and np.ptp(force) < 0.10)
+            out["erratic"][sl] = bool(force.min() > 0.18 and np.max(raised[free]) > 0.14)
+    return out
+
+
 def decide(t, s, w):
     """Factorize gates for exact leave-one-out and joint costs.
 
@@ -404,10 +460,37 @@ def decide(t, s, w):
     put("observed_strict", observed, dict(evidence, models=f["rejected"] | f["disagree"]))
     put("observed_weak", observed, post)
     put("observed_incline", dict(observed, incline=w["rising"]), evidence)
+    tests = shape_checks(t, q)
+    peak = tests["impulse"] | tests["clear"] | tests["outer"] | tests["burst"] | tests["constant"]
+    graded = dict(source, intermittent=peak)
+    put("graded", graded, evidence)
+    put("strict_pulse", dict(source, intermittent=peak | x["pulses"]), evidence)
+    put("deep", dict(source, intermittent=peak | tests["deep"]), evidence)
+    put("graded_vertical", dict(graded, low_load=obs["flat"]), evidence)
+    put("graded_power", dict(graded, low_load=obs["flat"] | x["low_power"]), evidence)
+    put("graded_strict", graded, dict(evidence, unassigned=f["unassigned"] & ~near["low"]))
+    put("graded_open", graded, post)
+    put(
+        "graded_all",
+        graded,
+        dict(evidence, unassigned=f["unassigned"] & ~((t.low >= -0.020) & (t.low <= 0.010))),
+    )
+    put("graded_no_near", graded, late)
+    put("graded_original", dict(graded, incline=w["rising"]), evidence)
+    put("graded_proposal", graded, {"outside": late["outside"]})
+    put("graded_single", graded, dict(evidence, fit=f["seen"] & ~w["fit"]))
+    put("graded_multi", graded, dict(evidence, fit=f["seen"] & ~w["joint_fit"]))
+    for key in ("impulse", "clear", "outer", "burst", "constant", "quiet", "adverse", "erratic"):
+        put("alert_" + key, dict(source, intermittent=tests[key]), evidence)
     return Decisions(
-        stance,
+        graded,
         evidence,
-        dict(q=q, grade=grade, **x),
+        dict(q=q, grade=grade, **x, shapes=tests),
         masks,
-        dict(phase=(base_flags, late), resolved=(stance, evidence), observed=(observed, evidence)),
+        dict(
+            phase=(base_flags, late),
+            resolved=(stance, evidence),
+            observed=(observed, evidence),
+            graded=(graded, evidence),
+        ),
     )

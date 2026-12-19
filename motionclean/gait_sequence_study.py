@@ -207,12 +207,14 @@ def raw_study(archive, root, items, workers):
     return dict(sets)
 
 
-def metrics(t, masks, core, support, wrong):
+def metrics(t, masks, core, support, wrong, *, methods=SELECTED):
     if not core.any():
         raise ValueError("empty event")
     relevant = {}
     dt = float(t.f["dt"])
-    for name in SELECTED:
+    if not methods or methods[0] != "original":
+        raise ValueError("first method must be original")
+    for name in methods:
         y = masks[name]
         continuous = y[core].all() and not (t.cuts[1:] & core[1:] & core[:-1]).any()
         long = long_mask(y, t.cuts, dt)
@@ -286,13 +288,16 @@ def ik(job):
     return row
 
 
-def intervene(job):
+def intervene(job, *, methods=SELECTED, assess=None, edit=perturb):
     archive, root, r, mode, locations = job
     m, t = get(archive, root, r["member"], r["take"], r["sha256"])
-    y = perturb(m, t, locations, mode)
+    y = edit(m, t, locations, mode)
     scan = trace(y) if mode != "source" else t
     s = plan(y, scan)
-    masks, w, _ = sample(y, scan, s)
+    if assess is None:
+        masks, w, _ = sample(y, scan, s)
+    else:
+        masks, w = assess(y, scan, s)
     rows = []
     ix = np.arange(len(m.frames))
     for it in locations:
@@ -335,16 +340,16 @@ def intervene(job):
             fits=int((w["union_fit"] & core).sum()),
             danger=int((w["danger"] & core).sum()),
         )
-        row.update(metrics(scan, masks, core, support, wrong))
+        row.update(metrics(scan, masks, core, support, wrong, methods=methods))
         rows.append(row)
     return rows
 
 
-def reduce_rows(rows, cols):
+def reduce_rows(rows, cols, *, methods=SELECTED):
     keys = [
         key
         for key in rows[0]
-        if key in ("frames", "stance", "wrong") or any(key.startswith(k + "_") for k in SELECTED)
+        if key in ("frames", "stance", "wrong") or any(key.startswith(k + "_") for k in methods)
     ]
     return grouped([dict(**{k: r[k] for k in (*cols, *keys)}, cases=1) for r in rows], cols)
 

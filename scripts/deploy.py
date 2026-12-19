@@ -20,7 +20,7 @@ work=base/".work"
 work.mkdir(exist_ok=True)
 state=work/"deployment.json"
 last=json.loads(state.read_text()) if state.exists() else {"files":{}}
-with tarfile.open(mode="r|",fileobj=sys.stdin.buffer) as archive:
+with tarfile.open(mode="r|*",fileobj=sys.stdin.buffer) as archive:
     snapshot=json.load(archive.extractfile(archive.next()))
     pending={}
     for name,hashcode in snapshot["files"].items():
@@ -76,7 +76,7 @@ def deploy():
     with sp.Popen(
         ["ssh", HOST, "cd " + REMOTE + " && python3 -c " + shlex.quote(RECEIVE)], stdin=sp.PIPE
     ) as proc:
-        with tarfile.open(mode="w|", fileobj=proc.stdin) as tar:
+        with tarfile.open(mode="w|gz", fileobj=proc.stdin) as tar:
             for name, data in output.items():
                 info = tarfile.TarInfo(name)
                 info.size = len(data)

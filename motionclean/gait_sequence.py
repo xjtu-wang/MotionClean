@@ -444,6 +444,7 @@ def variants(m, t, s, *, multi=False):
             case("chain" + str(n) + "_all", unanimous & remain)
         group_fit = fit | joint[2] | joint[3]
         w["union_fit"] = group_fit
+        w["joint_fit"] = joint[2] | joint[3]
         case("union", group_fit & remain)
         extra = around(t, w["sustained"])
         case("signed", group_fit & remain, suspect | extra, danger | extra)
