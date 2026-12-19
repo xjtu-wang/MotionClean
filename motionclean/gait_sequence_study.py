@@ -349,7 +349,8 @@ def reduce_rows(rows, cols, *, methods=SELECTED):
     keys = [
         key
         for key in rows[0]
-        if key in ("frames", "stance", "wrong") or any(key.startswith(k + "_") for k in methods)
+        if key in ("frames", "stance", "wrong", "all_stance", "plane_error")
+        or any(key.startswith(k + "_") for k in methods)
     ]
     return grouped([dict(**{k: r[k] for k in (*cols, *keys)}, cases=1) for r in rows], cols)
 

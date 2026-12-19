@@ -16,7 +16,9 @@ from time import perf_counter
 import numpy as np
 
 from .core import digest, ranges
+from .gait_admission import DETAIL, EXPLAIN, MAIN, classify
 from .gait_bank import check, inputs, restore
+from .gait_certificate import available
 from .gait_challenge import build, controls
 from .gait_consistency import assess
 from .gait_costs import decode_summary, report
@@ -111,21 +113,24 @@ def read_truth(folder, row):
     return restore(folder / "truth" / f"{row['index']:05d}.npz", row["truth"])
 
 
-def raw_output(t, s, d, info, ref):
+def raw_output(t, s, d, info, ref, *, extended=False):
+    methods, details, gap_arms, shown = (
+        (MAIN, DETAIL, EXPLAIN, "bounded") if extended else (TRIALS, RAW, GAPS, "selected")
+    )
     out = defaultdict(list)
     run = info["family"] == "run"
     base = s.masks["base"]
     dt = float(t.f["dt"])
     before = long_mask(base, t.cuts, dt)
     header = dict(take=info["take"], family=info["family"])
-    for name in RAW if run else TRIALS:
+    for name in details if run else methods:
         child = d.masks[name]
         if (child & (t.f["quality"] != 0)).any() or (child & ~t.f["valid"]).any():
             raise ValueError("source eligibility changed")
         if run and any((child & ref["test_" + k]).any() for k in ("scene", "ground")):
             raise ValueError("independent gate changed")
         out["by_take"].append(dict(**header, arm=name, **paired(base, child, t.cuts, dt)))
-        if name not in TRIALS:
+        if name not in methods:
             continue
         full = long_mask(child, t.cuts, dt)
         if run:
@@ -152,12 +157,12 @@ def raw_output(t, s, d, info, ref):
                     fresh=int((issue & full & ~base).sum()),
                 )
             )
-    for arm in GAPS if run else ():
+    for arm in gap_arms if run else ():
         gaps, leave = report(t, s, d, arm)
         out["gaps"].extend(dict(**header, **r) for r in gaps)
         out["ablations"].extend(dict(**header, **r) for r in leave)
     if run:
-        for group, names in zip(("all", "additions"), d.diagnostic["selected"], strict=True):
+        for group, names in zip(("all", "additions"), d.diagnostic[shown], strict=True):
             for key, x in names.items():
                 for a, b in ranges(x, cut_edges=t.cuts):
                     out["flags"].append(dict(**header, group=group, flag=key, start=a, end=b))
@@ -165,11 +170,17 @@ def raw_output(t, s, d, info, ref):
 
 
 def evaluate(job):
-    archive, folder, panel, row = job
-    (t, s, _, _, _), d, c = evidence(archive, folder, panel, row)
+    archive, folder, panel, row, extended = job
+    parts, d, c = evidence(archive, folder, panel, row)
+    t, s, w, _, _ = parts
+    methods = MAIN if extended else TRIALS
+    if extended:
+        key = row["info"][0].get("take")
+        detail = panel == "raw" and row["info"][0]["family"] == "run"
+        classify(t, s, w, d, available(parts, archive, key), detail=detail)
     truth = read_truth(folder, row)
     if panel == "raw":
-        return raw_output(t, s, d, row["info"][0], truth["flags"])
+        return raw_output(t, s, d, row["info"][0], truth["flags"], extended=extended)
     output = []
     for item in row["info"]:
         r = dict(item)
@@ -194,13 +205,13 @@ def evaluate(job):
             r["wrong"],
         ):
             raise ValueError("source reference differs")
-        score = metrics(t, d.masks, core, support, wrong, methods=TRIALS)
+        score = metrics(t, d.masks, core, support, wrong, methods=methods)
         for key in score.keys() & r.keys():
             if score[key] != r[key]:
                 raise ArithmeticError("control replay differs for " + key)
         r.update(score)
         if panel == "ik":
-            for k in TRIALS:
+            for k in methods:
                 y = d.masks[k]
                 r[k + "_plane_error"] = int((y & contacts & error).sum())
                 r[k + "_plane_long"] = int((long_mask(y, t.cuts, t.f["dt"]) & contacts & error).sum())
@@ -209,7 +220,8 @@ def evaluate(job):
     return dict(cases=output)
 
 
-def aggregate(packs, panel):
+def aggregate(packs, panel, *, extended=False):
+    methods = MAIN if extended else TRIALS
     tables = defaultdict(list)
     for block in packs:
         for k, v in block.items():
@@ -225,9 +237,9 @@ def aggregate(packs, panel):
     else:
         sim = panel == "ik"
         cols = ("panel", "kind", "value", "gap_mm", "pitch_mm") if sim else ("mode",)
-        tables["summary"] = reduce_rows(tables["cases"], cols, methods=TRIALS)
+        tables["summary"] = reduce_rows(tables["cases"], cols, methods=methods)
         if sim:
-            tables["by_rate"] = reduce_rows(tables["cases"], (*cols, "hz"), methods=TRIALS)
+            tables["by_rate"] = reduce_rows(tables["cases"], (*cols, "hz"), methods=methods)
     return dict(tables)
 
 
@@ -246,13 +258,13 @@ def verified(archive, root, panel):
     return folder, receipt, rows
 
 
-def study(archive, root, dest, panel, workers):
+def study(archive, root, dest, panel, workers, extended=False):
     if dest.exists() or not 1 <= workers <= 6:
         raise ValueError("new destination and 1–6 workers required")
     start = perf_counter()
     env = environment()
     folder, receipt, rows = verified(archive, root, panel)
-    jobs = [(archive, folder, panel, r) for r in rows]
+    jobs = [(archive, folder, panel, r, extended) for r in rows]
 
     def packs():
         for i, block in enumerate(parallel(evaluate, jobs, workers), 1):
@@ -260,7 +272,7 @@ def study(archive, root, dest, panel, workers):
                 print(i, len(rows), round(perf_counter() - start, 1), flush=True)
             yield block
 
-    tables = aggregate(packs(), panel)
+    tables = aggregate(packs(), panel, extended=extended)
     if panel != "raw" and len(tables["cases"]) != receipt["cases"]:
         raise ArithmeticError("missing pairs")
     save(
@@ -268,6 +280,7 @@ def study(archive, root, dest, panel, workers):
         tables,
         dict(
             panel=panel,
+            common_bounds=extended,
             authority="review_only",
             archive_sha256=ARCHIVE_SHA256,
             bank=digest(folder / "checksums.json"),
@@ -287,4 +300,5 @@ if __name__ == "__main__":
         p.add_argument(key, type=Path)
     p.add_argument("--panel", choices=("raw", "ik", "batch", "single"), required=True)
     p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--extended", action="store_true")
     study(**vars(p.parse_args()))
