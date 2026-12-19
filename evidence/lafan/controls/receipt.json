@@ -1,0 +1,23 @@
+{
+  "controls": 183,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "31c4ece16173ab087ae834d48ba7dc3ba5de5164",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "hold": "038bfd29a046b11ca238212e1f2ac1547ea740c0b771a7f95402301d525d3ccb",
+  "rows": 7320,
+  "source": "1ac9d015a0683fe3d77210b91fd3adae39210f68ef787a9c88af51340281727b",
+  "wall_s": 35.49612971302122,
+  "workers": 2
+}
