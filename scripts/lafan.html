@@ -89,7 +89,7 @@ footer{margin:26px auto 30px;padding-top:14px;border-top:1px solid var(--line);f
  .logo svg{height:24px;width:24px}
  .tag{font-size:10px}
  .grid{gap:12px;margin:12px 0}
- #groupTable th:first-child,#reviewList th:first-child{max-width:9em;white-space:normal;overflow-wrap:anywhere}
+ #groupTable th:first-child,#reviewList th:first-child,#contrib th:first-child{max-width:9em;white-space:normal;overflow-wrap:anywhere}
  .tablebox button{min-height:44px;min-width:44px;text-align:left}
  nav{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 9px;margin:17px 0}
  nav button{padding:9px 2px 6px;font-size:14px}
@@ -116,6 +116,8 @@ footer{margin:26px auto 30px;padding-top:14px;border-top:1px solid var(--line);f
 <nav aria-label="对照主题">
 <button type="button" data-page="coverage" aria-pressed="true">清洗与采样</button>
 <button type="button" data-page="forces" aria-pressed="false">脚跟与力矩</button>
+<button type="button" data-page="bridge" aria-pressed="false">整段接回</button>
+<button type="button" data-page="clearance" aria-pressed="false">离地反例</button>
 <button type="button" data-page="stairs" aria-pressed="false">楼梯与登台</button>
 <button type="button" data-page="queue" aria-pressed="false">换脚复核</button>
 </nav>
@@ -170,6 +172,50 @@ footer{margin:26px auto 30px;padding-top:14px;border-top:1px solid var(--line);f
 </article>
 </div>
 </section>
+<section id="bridge" hidden>
+<article class="sheet">
+<div class="line"><h2>哪些缺口值得整段复核</h2>
+<label>折中条件<select id="joinMode"><option value="bridge">原折中方案</option><option value="limit4">最多 4 帧</option><option value="limit1">只补单帧</option><option value="upper5">近地上限 5 mm</option><option value="consensus">分半标定也保留</option><option value="moment">逐帧再验力矩</option></select></label></div>
+<p class="sub">四版都保留原采样冲突，再核对无接触帧。每次尝试接回整个缺口，保留严格版全部原帧。仅供对照。</p>
+<div id="joined" aria-live="polite"></div>
+<div id="joinCompare"></div>
+<div id="joinNote" class="note"></div>
+<p class="small space">按原时钟每帧 0.033333 秒。满两秒需连续 61 帧，另列名义 60 帧口径。长段时长按整段累计，不重复计入相邻缺口共享的原帧。</p>
+<div class="source"><a href="bridge/stats.csv">全部条件</a><a href="bridge/family.csv">分动作族</a><a href="bridge/episodes.csv">逐缺口判定</a><a href="bridge/intervals.csv">配对区间</a></div>
+</article>
+<div class="grid equal">
+<article class="sheet">
+<div class="line"><h2>对连续时长的贡献</h2><span class="small">相对严格版，按秒计</span></div>
+<div id="contrib"></div><p id="contribNote" class="small space"></p>
+</article>
+<article class="sheet">
+<div class="line"><h2>训练起点另计</h2><label>起点规则<select id="joinStart"><option value="strict">完整依赖窗</option><option value="return">回填并留末两步</option></select></label></div>
+<div id="joinSamples"></div>
+<p id="sampleCost" class="small space"></p>
+<div class="source"><a href="bridge/training.csv">逐条起点</a><a href="bridge/risk.csv">参考区间与读取暴露</a></div>
+</article>
+</div>
+</section>
+<section id="clearance" hidden>
+<article class="sheet">
+<div class="line"><h2>标定偏差如何造成假接触</h2>
+<label>真实跟高<select id="trueGap"></select></label></div>
+<p class="sub">30 Hz 已知几何。双脚抬趾 8°，运动持续 0.12 秒，检查第 90 帧。固定中央姿态，只改标定段的脚部角度。</p>
+<div id="soleCounter" aria-live="polite"></div>
+<div id="soleCounterTable"></div>
+<div id="counterReason" class="note caution"></div>
+<p class="small space">“近邻复标”仅再查新增缺口，使用同侧脚前后各 0.4 秒内的低速姿态。表中通过只表示平地候选。真实跟高由解析运动给出。</p>
+<div class="source"><a href="bridge-checks/controls.csv">609 个合成对照</a><a href="bridge-checks/stats.csv">移除各高度限制</a><a href="bridge-checks/local.csv">逐缺口复标</a></div>
+</article>
+<div class="grid equal">
+<article class="sheet"><h2>离地证据来自哪里</h2>
+<p class="sub">三档帧率、两种抬趾动作和六个离地高度，均要求中心跟高超过 10 mm、需求合力超过半个体重。</p>
+<div id="falseSupport"></div><p class="small space">远处标定姿态偏 3° 后，折中版新增 11 个假接触。将缺口限制到 4 帧仍新增 5 个。近邻复标挡住了这批新增，但仍有其他反例。</p>
+</article>
+<article class="sheet"><h2>真实动作中的受控离地</h2>
+<div id="gapStress"></div>
+</article></div>
+</section>
 <section id="stairs" hidden>
 <article class="sheet">
 <div class="line"><h2>真实录制中的过渡和混合支撑</h2>
@@ -212,7 +258,7 @@ footer{margin:26px auto 30px;padding-top:14px;border-top:1px solid var(--line);f
 </article>
 </section>
 </main>
-<footer><span>MotionClean · 帧区间左闭右开 · 仅供复核</span><div class="choices"><a href="../../docs/lafan.md">地形与复现</a><a href="../../docs/wrench.md">动力学实验</a><a href="../validation/index.html">HOLD 对照</a></div></footer>
+<footer><span>MotionClean · 帧区间左闭右开 · 仅供复核</span><div class="choices"><a href="../../docs/lafan.md">地形与复现</a><a href="../../docs/wrench.md">动力学实验</a><a href="../../docs/heel-bridge.md">折中方案</a><a href="../validation/index.html">HOLD 对照</a></div></footer>
 <script type="application/json" id="numbers"><!--MEASUREMENTS--></script>
 <script>
 "use strict";
@@ -236,7 +282,12 @@ function meter(label,n,total,kind=""){
  return `<div class="measure"><span>${label}</span><div class="track" aria-hidden="true"><span class="${kind}" style="width:${100*n/total}%"></span></div><span class="num">${number(n)}</span><strong class="num">${pct(n,total)}</strong></div>`
 }
 function line(a,b){return `<div class="summary"><span class="amount">${a}</span><span class="change">${b}</span></div>`}
-let page="coverage";
+const pages=[...document.querySelectorAll("nav button")].map(b=>b.dataset.page);
+let page=pages.includes(location.hash.slice(1))?location.hash.slice(1):"coverage";
+window.addEventListener("hashchange",()=>{
+ const p=location.hash.slice(1);
+ if(pages.includes(p)){page=p;render()}
+});
 for(const r of data.overall)el("family").add(new Option(labels[r.family]+(r.family!=="all"?" · "+r.family:""),r.family));
 function coverage(x){
  const family=x.family,n=x.frames;
@@ -287,6 +338,55 @@ function forces(x){
  el("stress").innerHTML=`<p class="sub space">29 个位置中 ${n} 个满足条件，表中为放行数。约束与上方同步。</p>`+table(["触点","原来","原采样","单向复核","逐帧"],group);
 }
 const kinds={all_transfers:"全部过渡",stairs_up:"上楼",stairs_down:"下楼",stairs_over:"跨级",platform_up:"登台",platform_down:"下台",jump_up:"跳上",jump_down:"跳下",mixed:"双脚异高",high_interior:"高台内部",kneel:"低跪姿",ground_sit:"坐地",ground_lie:"躺地",crawl:"爬行",lift:"单脚抬起"};
+const seconds=n=>(n*.033333).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const joinedNames={toe:"原始触点",screened:"严格跟",heel:"普通跟",bridge:"折中",limit4:"折中 ≤4 帧",limit1:"只补单帧",upper5:"上限 5 mm",consensus:"分半标定",moment:"再验力矩"};
+function bridge(x){
+ const family=x.family, option=el("joinMode").value, mode=el("joinStart").value;
+ const variants=["toe","screened","heel",option];
+ const rows=variants.map(arm=>one("gaps",{family,arm}));
+ const base=rows[1],z=rows[3], gain=z.kept-base.kept;
+ if(z.old_short_now_two+z.new_now_two!==z.two_seconds-base.two_seconds)throw Error("coverage");
+ el("joined").innerHTML=line(pct(z.kept,x.frames),"比严格版少 "+number(base.clips-z.clips)+" 段")+
+ '<p>按原帧新增 <strong>'+count(gain)+'</strong>，满两秒的连续动作增加 <strong>'+seconds(z.two_seconds-base.two_seconds)+' 秒</strong>。</p>';
+ el("joinCompare").innerHTML=table(["方案","保留率","保留帧","片段","不足 1 秒","满 2 秒的时长","≥60 帧的时长"],rows.map(r=>[joinedNames[r.arm],pct(r.kept,x.frames),r.kept,r.clips,r.short,seconds(r.two_seconds)+" 秒",seconds(r.at_least_60)+" 秒"]),3);
+ el("joinNote").textContent=z.two_seconds===base.two_seconds?"当前选择没有增加满两秒的连续时长。":"新计入长段的时长中，"+seconds(z.old_short_now_two)+" 秒来自 "+number(z.old_clips_now_two)+" 个原有短片，"+seconds(z.new_now_two)+" 秒是本次接回的帧。";
+ const takeLevel=family!=="all",collection=takeLevel?"gapTake":"gaps",key=takeLevel?"take":"family";
+ const items=data[collection].filter(r=>r.arm===option&&(takeLevel?r.family===family:r.family!=="all")).map(r=>{
+   const u=one(collection,{[key]:r[key],arm:"screened"});
+   return [takeLevel?r.take:labels[r.family],r.kept-u.kept,u.clips-r.clips,r.two_seconds-u.two_seconds]
+ }).sort((a,b)=>b[3]-a[3]||b[2]-a[2]);
+ el("contrib").innerHTML=table([takeLevel?"录制":"动作族","新增帧","少切段数","新增秒数"],items.slice(0,5).map(r=>[...r.slice(0,3),seconds(r[3])]));
+ el("contribNote").textContent=(items.length>5?"列出满两秒时长增量最多的五项。":"")+"新增帧以严格版为对照。";
+ const sam=variants.map(arm=>one("gapStarts",{family,arm,mode}));
+ el("joinSamples").innerHTML=table(["方案","起点总数","新增","损失"],sam.map(r=>[joinedNames[r.arm],r.starts,r.new_starts,r.lost_starts]),3);
+ const d=sam[3];
+ el("sampleCost").textContent="相对严格版，有 "+number(d.touches_added)+" 个起点的读取范围包含新接回帧，其中 "+number(d.old_start_touches_added)+" 个起点原本就能使用。"+(mode==="strict"?"完整窗包含起点前 12 帧和后 20 帧。":"片内回填会改变旧起点的读取范围，短片接回也可能改变末两步的起点资格。");
+}
+for(const r of data.knownHeight.filter(r=>r.tilt==="neutral"))el("trueGap").add(new Option(r.height_mm+" mm",r.height_mm));
+el("trueGap").value="15";
+function clearance(){
+ const height_mm=+el("trueGap").value;
+ const configs=["neutral","distant","close"].map(tilt=>one("knownHeight",{height_mm,tilt}));
+ const name=["无偏差","远处偏 3°","近处偏 3°"];
+ const verbal=flag=>flag?"保留":"排除";
+ el("soleCounter").innerHTML=line(height_mm+" mm","需求合力约为体重的 "+Number(configs[0].demand_mg).toFixed(3)+" 倍");
+ el("soleCounterTable").innerHTML=table(["标定姿态","估计最低值","原触点","严格跟","普通跟","折中","近邻复标"],configs.map((r,i)=>[name[i],Number(r.estimated_mm).toFixed(2)+" mm",...["toe","screened","heel","bridge","local400"].map(k=>verbal(r["center_"+k]))]));
+ const passed=configs.filter(r=>r.center_bridge);
+ const inherited=passed.filter(r=>r.center_screened);
+ el("counterReason").textContent=height_mm===0?"真实跟点位于地面。几何接触尚未证明实际承重。":
+   "这三组的实际脚跟都已离地。折中版保留 "+passed.length+" 组，其中 "+inherited.length+" 组来自严格版，"+(passed.length-inherited.length)+" 组是额外接回。"+(height_mm===15?"近处标定偏差仍能通过第二次拟合。":"");
+ el("falseSupport").innerHTML=table(["标定姿态","案例","严格跟","普通跟","折中","净新增"],["neutral","distant"].map((tilt,i)=>{
+   const r=data.knownRisk.filter(t=>t.tilt===tilt),sum=k=>r.reduce((s,t)=>s+t[k],0);
+   return [name[i],...["test_center","challenge_screened","challenge_heel","challenge_bridge","challenge_added_bridge"].map(sum)]
+ }));
+ interventions();
+}
+function interventions(){
+ const rows=data.gapStress.slice().sort((a,b)=>a.target_mm-b.target_mm);
+ el("gapStress").innerHTML='<p class="sub">对 600 处新增缺口逐一施加位移。可比中心需满足重估最低点高于平面，需求合力超过半个体重。</p>'+
+   table(["目标","可比","严格跟","普通跟","折中","净新增"],rows.map(r=>[r.target_mm+" mm",r.cases,r.screened,r.heel,r.bridge,r.extra_bridge]))+
+   '<p class="small space">目标相对原脚底模型和原平面设定。净新增只计算严格跟排除、折中接回的中心。原片没有实测鞋底或载荷。</p><div class="source"><a href="bridge-stress/stats.csv">完整分母</a><a href="bridge-stress/by_gap.csv">逐次干预</a></div>';
+}
 function stairs(){
  const cohort=el("set").value;
  const arr=Object.entries(kinds).flatMap(([k,label])=>data.refs.filter(r=>r.cohort===cohort&&r.kind===k).map(r=>[label,r.intervals,r.frames,r.document,r.global_kept,r.local_kept,r.gained,r.strict_new_touch]));
@@ -331,7 +431,7 @@ function queue(){
  '<p class="space">没有完整缺口满足这些要求。缺失压力中心证据不代表一定没有接触。</p>';
 }
 function render(){
- const show=page==="coverage"||page==="forces";
+ const show=page==="coverage"||page==="forces"||page==="bridge";
  el("scope").hidden=!show;
  const x=one("overall",{family:el("family").value});
  el("sourceN").textContent=`${x.takes} 条录制 · ${count(x.frames)} · ${(x.frames*.033333).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})} 秒`;
@@ -339,7 +439,7 @@ function render(){
     el(b.dataset.page).hidden=b.dataset.page!==page;
     b.setAttribute("aria-pressed",String(b.dataset.page===page));
  }
- ({coverage,forces,stairs,queue})[page](x)
+ ({coverage,forces,bridge,clearance,stairs,queue})[page](x)
 }
 for(const b of document.querySelectorAll("nav button"))b.onclick=()=>{page=b.dataset.page;render()};
 for(const s of document.querySelectorAll("select"))s.onchange=()=>{if(s.id==="levels")boundaries();render()};

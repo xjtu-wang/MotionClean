@@ -8,13 +8,16 @@ import re
 from pathlib import Path
 
 if __package__:
+    from .check_bridge import evidence as bridge_evidence
     from .check_lafan import ROOT, evidence, table
 else:
+    from check_bridge import evidence as bridge_evidence
     from check_lafan import ROOT, evidence, table
 
 
 def pack():
     counts, _ = evidence()
+    counts["bridge"] = bridge_evidence()
     payload = {}
 
     def compact(name, paths, keys, *, subset=lambda r: True):
@@ -97,6 +100,45 @@ def pack():
         "budget",
         "review/budget",
         "scope tier budget episodes takes possible_frames fewer_clips coverage_60",
+    )
+    main = {"toe", "screened", "heel", "bridge", "limit4", "limit1", "upper5", "consensus", "moment"}
+    compact(
+        "gaps",
+        "bridge/stats bridge/family",
+        "family arm kept clips short two_seconds at_least_60 old_short_now_two new_now_two old_clips_now_two",
+        subset=lambda r: r["arm"] in main,
+    )
+    compact(
+        "gapStarts",
+        "bridge/sampling bridge/sampling_family",
+        "family arm mode starts new_starts lost_starts touches_added old_start_touches_added",
+        subset=lambda r: r["arm"] in main,
+    )
+    compact(
+        "gapTake",
+        "bridge/by_take",
+        "take family arm kept clips short two_seconds",
+        subset=lambda r: r["arm"] in main,
+    )
+    compact(
+        "knownHeight",
+        "bridge-checks/controls",
+        "height_mm tilt estimated_mm demand_mg center_toe center_screened center_heel center_bridge center_local400",
+        subset=lambda r: (
+            r["kind"] == "rock" and r["fps"] == "30" and r["duration"] == "0.12" and not float(r["hold"])
+        ),
+    )
+    compact(
+        "knownRisk",
+        "bridge-checks/summary",
+        "height_mm tilt test_center challenge_screened challenge_heel challenge_bridge challenge_added_bridge challenge_added_limit4 challenge_added_local400",
+        subset=lambda r: r["kind"] == "rock" and not float(r["hold"]) and int(r["height_mm"]) > 10,
+    )
+    compact(
+        "gapStress",
+        "bridge-stress/stats",
+        "target_mm cases screened heel bridge extra_bridge full_bridge",
+        subset=lambda r: r["panel"] == "extra" and r["scope"] == "challenge",
     )
     compact("queue", "review/queue", "take family start end left right tier")
     return counts, json.dumps(payload, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")

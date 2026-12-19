@@ -1,6 +1,6 @@
 # 虚拟脚跟与力矩消融
 
-[离线结果](../evidence/lafan/index.html) · [地形与窗口](lafan.md) · [复算](lafan-replay.md) · [全量表](../evidence/lafan/wrench/stats.csv) · [按动作族](../evidence/lafan/wrench/by_family.csv) · [逐条表](../evidence/lafan/wrench/by_take.csv)
+[离线结果](../evidence/lafan/index.html) · [地形与窗口](lafan.md) · [整段接回实验](heel-bridge.md) · [复算](lafan-replay.md) · [全量表](../evidence/lafan/wrench/stats.csv) · [按动作族](../evidence/lafan/wrench/by_family.csv) · [逐条表](../evidence/lafan/wrench/by_take.csv)
 
 **虚拟脚跟能减少切碎，但尚未找到既增加保留又能排除新增漏放的规则。** 在 77 条 LAFAN1 上，普通脚跟使平地候选多 107.17 秒、少 1,394 段。把估算的全身力矩作为硬约束，反而比原 R2 少 25,004 帧、多 8,198 段。人工抬高脚底的反例显示，错误的接触位置即使通过合力、力矩和压力中心三项检查，也可能没有真实支撑。因此这些对照只用于诊断和安排复核，保留 R2 默认清单与原训练配置。
 

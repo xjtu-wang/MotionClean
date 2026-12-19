@@ -4,6 +4,14 @@
 
 A 判断记录质量。B 单独判断交互、地形和给定假设下的平地支撑。A 通过的完整母集始终保留，B 的失败不改变 A。所有导出均为**候选索引**，默认训练集不变。原始数据、合成注入、下游回放、盲审结果分开管理。
 
+## 完整换脚缺口的折中实验
+
+[四版对照](evidence/lafan/index.html#bridge) · [实验结果与风险](docs/heel-bridge.md) · [逐条指标](evidence/lafan/bridge/by_take.csv) · [逐缺口证据](evidence/lafan/bridge/episodes.csv) · [假接触反例](evidence/lafan/index.html#clearance)
+
+77 条全量重算，共用空接触单向复核和仅合力条件。原始触点、严格虚拟跟、普通虚拟跟、折中方案的逐帧保留率分别为 **68.33%、68.63%、69.03%、68.79%**。折中版比严格版多保留 763 帧，少 600 个片段，严格满两秒的时长多 341.50 秒。步行保留 93.17%，从 779 段降到 567 段。
+
+73 处楼梯与登台过渡没有新增放行。脚跟标定偏 3° 后，折中方案在 36 例已知几何离地挑战中新增 11 个假接触。**保留为复核实验**，不替换下方的默认 R2 索引。默认 R2 没有叠加单向复核，两张表的基线不同。
+
 ## LAFAN1 全量与局部地面更新
 
 [离线对照页](evidence/lafan/index.html) · [保留率与楼梯回查](docs/lafan.md) · [虚拟脚跟、力矩与漏放反例](docs/wrench.md) · [服务器复算](docs/lafan-replay.md) · [原包回放回执](evidence/lafan/source_replay.json) · [复核清单](evidence/lafan/review/queue.csv)
@@ -51,6 +59,7 @@ python -m pytest -q
 python scripts/audit_choices.py --check
 python scripts/build_results.py --check
 python scripts/check_lafan.py
+python scripts/check_bridge.py
 python scripts/build_lafan.py --check
 python -m motionclean.study synthetic Motion-Curation-v3 runs/my-demo --workers 2
 ```

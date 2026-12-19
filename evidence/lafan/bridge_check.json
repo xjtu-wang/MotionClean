@@ -1,0 +1,39 @@
+{
+  "check_version": "56ddf741f47e575128054eaf574b704d5205922e",
+  "archive": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "authority": "verification_only",
+  "sha256": {
+    "evidence/lafan/bridge/checksums.json": "4d362a5246e9657e4b631b15c365d8762269637bacf3d108645433c866a36c03",
+    "evidence/lafan/bridge-checks/checksums.json": "360b63b6abfe2412243744b7fc7d57be105cfa75cb4ae3f2363c4e13128c8e18",
+    "evidence/lafan/bridge-stress/checksums.json": "89b3be1e742ce73cfb78c8e1490020c85460d15918152d76e4b3bffce4f88e3f",
+    "scripts/check_bridge.py": "79929f51098ae2c23ff42a04a18d7903c04359ebbd6bf4b10af419e4299c79e5"
+  },
+  "bridge": 600,
+  "checked": {
+    "artifacts": 184,
+    "candidates": 1636,
+    "parent_decisions": 1490016,
+    "raw_toes": true,
+    "source_frames": 496672,
+    "takes": 77,
+    "taper_crossed_cut": 0,
+    "taper_outside_bridge": 32,
+    "verified_arms": 385,
+    "verified_episodes": 600
+  },
+  "controls": 609,
+  "episodes": 1636,
+  "frames": 496672,
+  "joined": {
+    "added_frames": 542,
+    "one_to_two_clips": 116,
+    "one_to_two_frames": 5296,
+    "under_one_clips": 282,
+    "under_one_frames": 4407
+  },
+  "kept": 341649,
+  "parents": "ae4f234943ed3b30f9cf47910a47ed160b2aea89c5f4cc982906ff1c15c9f66c",
+  "stress_rows": 2545,
+  "tables": 24,
+  "takes": 77
+}

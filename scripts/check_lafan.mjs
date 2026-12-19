@@ -55,6 +55,51 @@ await checkOffline(page,work,async({send,ev,until,delay,errors})=>{
     }
     return checks
   })()`)
+  await tab("bridge")
+  await select("family","all")
+  await expect("joinCompare","341,649")
+  await expect("joined","341.50")
+  await expect("joinSamples","227,720")
+  await shot("bridge",1360,1130)
+  await select("family","walk")
+  await expect("joined","93.17%")
+  await expect("joinCompare","80,938")
+  await select("joinStart","return")
+  await expect("joinSamples","79,884")
+  await shot("bridge-tiny",320,1120)
+  const joins=await ev(`(()=>{
+    let tests=0
+    for(const g of el("family").options) for(const opt of el("joinMode").options)for (const rule of el("joinStart").options){
+      el("family").value=g.value
+      el("joinMode").value=opt.value
+      el("joinStart").value=rule.value
+      render()
+      const n=one("gaps",{family:g.value,arm:opt.value})
+      if(!el("joinCompare").querySelector(".mark").innerText.includes(number(n.kept)))throw Error("bridge arm")
+      if(/NaN|undefined|Infinity/.test(el("bridge").textContent))throw Error("bridge numbers")
+      tests++
+    }
+    return tests
+  })()`)
+  await tab("clearance")
+  await expect("soleCounterTable","5.51 mm")
+  await expect("counterReason","近处标定偏差")
+  await expect("falseSupport","11")
+  await expect("gapStress","12 mm")
+  await shot("clearance")
+  const gaps=await ev(`(()=>{
+    let checks=0
+    for(const d of el("trueGap").options){
+      el("trueGap").value=d.value
+      render()
+      if(el("soleCounterTable").querySelectorAll("tbody tr").length!==3||/NaN|undefined|Infinity/.test(el("clearance").innerText))throw Error("calibration")
+      checks++
+    }
+    return checks
+  })()`)
+  await select("trueGap","18")
+  await expect("soleCounterTable","8.51 mm")
+  await shot("clearance-small",320,1000)
   await tab("stairs")
   await expect("real","5,907")
   await expect("limit","430")
@@ -99,6 +144,6 @@ await checkOffline(page,work,async({send,ev,until,delay,errors})=>{
   await select("family","walk")
   await shot("walk-dark",1024,900)
   assert.deepEqual(errors,[])
-  console.log({pairedSets:views,reviewAndLimits:cases,network:0})
+  console.log({pairedSets:views,reviewAndLimits:cases,joins,gaps,network:0})
 })
 

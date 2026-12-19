@@ -1,6 +1,6 @@
 # LAFAN1 全量复跑与地形核查
 
-[离线对照页](../evidence/lafan/index.html) · [逐条结果](../evidence/lafan/results/by_take.csv) · [脚跟、合力与力矩](wrench.md) · [复算步骤](lafan-replay.md) · [HOLD 旧版对照](experiments.md)
+[离线对照页](../evidence/lafan/index.html) · [逐条结果](../evidence/lafan/results/by_take.csv) · [脚跟、合力与力矩](wrench.md) · [完整缺口折中](heel-bridge.md) · [复算步骤](lafan-replay.md) · [HOLD 旧版对照](experiments.md)
 
 **改用局部地面后，77 条录制的平地候选从 61.94% 增至 69.17%，净增 19 分 58 秒。** 12 条步行从 71.66% 增至 92.60%。此前 14 条录制完全没有平地候选，现在每条都保留了一部分。原始质量母集仍占 99.81%。训练窗口已移出清洗，以上比例都按原始帧计算。
 
