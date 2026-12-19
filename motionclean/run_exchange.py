@@ -33,6 +33,7 @@ def runner(
     step=0.0,
     fast_rise=None,
     smooth_width=None,
+    wave_m=0.0,
 ):
     if (
         fps not in (30, 60, 120)
@@ -41,7 +42,7 @@ def runner(
         or brake < 0
         or velocity <= 0
         or not np.isfinite(
-            [velocity, gap, interval, travel, brake, arc, horizontal, alternate, step]
+            [velocity, gap, interval, travel, brake, arc, horizontal, alternate, step, wave_m]
         ).all()
         or interval <= 0
     ):
@@ -101,6 +102,12 @@ def runner(
     pulse = 0.5 * G * travel_t * (duration - travel_t)
     target[idx, 1] = np.linspace(target[launch, 1], target[land, 1], count + 2) - horizontal * pulse[idx]
     target[:, 2] += arc * pulse
+    if wave_m:
+        # A single smooth physical perturbation, sampled at each requested
+        # rate. Its displacement, slope and curvature vanish at both ends.
+        target[launch + 1 : land, 1] += (
+            wave_m * np.sin(2 * np.pi * travel_t[launch + 1 : land] / duration) ** 3
+        )
     if alternate:
         if count < 2:
             raise ValueError("alternating perturbation needs two samples")
