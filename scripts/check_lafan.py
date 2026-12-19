@@ -324,8 +324,20 @@ def server(folder, inputs):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--runs", type=Path, help="add the published server artifacts, e.g. runs/lafan")
+    p.add_argument(
+        "--archive",
+        type=Path,
+        help="also recompute four scans and all 214 arms in memory from the original ZIP",
+    )
+    p.add_argument("--workers", type=int, default=1, choices=range(1, 5))
     args = p.parse_args()
+    if args.archive and not args.runs:
+        p.error("--archive requires --runs")
     document, ids = evidence()
     if args.runs:
         document.update(server(args.runs, ids))
+    if args.archive:
+        from motionclean.lafan_replay import replay
+
+        document["replay"] = replay(args.archive, args.runs, args.workers)
     print(json.dumps(document, sort_keys=True))
