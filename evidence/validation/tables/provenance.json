@@ -16,7 +16,7 @@
   },
   "collector": {
     "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
-    "code": "37a6ebbde9cdc3682f66b266bfe9f529b3b9b80d",
+    "code": "1e44c326e5f471aeb2d61ac5dd13bb9df8134ef1",
     "libraries": {
       "ezc3d": "1.7.3",
       "numpy": "2.2.6",
@@ -29,6 +29,12 @@
     "machine": "x86_64",
     "python": "3.10.12"
   },
+  "cost_code": "0a8cba566ca592ca7eb9446a7e9782df46954e4c",
+  "cost_inputs": {
+    "fusion": "f3ba602c66c242e911cd4e1f272811a929bd8989d878ebe6c0d9470d8587391b",
+    "pairedA1": "6b3838234c5a81bcdaf38470411ff2dde0fca87ad08c25d7c0d0f99b4c050b6e"
+  },
+  "cost_report": "85f78e1f9e7fd3f64352c725c43b3c3a4b231556c9c5c319353283ac902f5bea",
   "diagnostics": {
     "analytic_controls": 9,
     "disagreements": 4483,
@@ -86,6 +92,21 @@
     "quality_intervals.jsonl": "f25a5fb6b778c49dfc1c5857a2f8a1aed249c16f2aa76698621c5de72e995a06",
     "scene_intervals.jsonl": "87bd2e7d1f1e4ab3c2b1d2a0eaa1b8311887b7a8b1de395e2df849417987936b",
     "views.jsonl": "da4c99ec1dc741def6c790535f22daeb269d40a02366a27a9e95232d26094441"
+  },
+  "review": {
+    "counts": {
+      "临界复核": 25,
+      "排除对照": 11,
+      "跨模块冲突": 46,
+      "通过对照": 31,
+      "长尾拟排除": 2,
+      "高风险未决": 15
+    },
+    "estimated_review_min": 122.63666666666668,
+    "optional_extended_seconds": 2781.8,
+    "overlay_errors": 0,
+    "overlay_seconds": 258.0843382694293,
+    "player_seconds": 1508.2000000000007
   },
   "robot": null,
   "sample_rates": {
@@ -240,10 +261,25 @@
       "sha256": "169cffb6d5d4fa22bac4040a3accf98f3b0d5ba1584cb210475c416415b3f30f",
       "wall_s": 69.76249775593169
     },
+    "fast-v1": {
+      "code": "946e43db52d049d787441c5771755c41c50199c0",
+      "sha256": "b634e7dbf60f6601bd8b0b073a6652a7d967cc2b9f04013922dc9d2a4df75de9",
+      "wall_s": null
+    },
+    "gaps-v1": {
+      "code": "e48c63f86b866a3a7d12b7ea04d3c629dac6e1f0",
+      "sha256": "53fc47a434fd61a56f4b2dc0e72c4af0081107ab0c2b2a738c2c3129b1d88dfa",
+      "wall_s": null
+    },
     "interp-v4": {
       "code": "38965550cfbd1e2ee16e30b49bc99495245c3c9c",
       "sha256": "820821f4c6b4603e873bdb24e7caad1fe28cd08792f3e87186494a11cb31431f",
       "wall_s": 56.76582360395696
+    },
+    "matching-v1": {
+      "code": "321ac9ca16868df76afc2fda5780cecd873b87be",
+      "sha256": "26afd185ea930cbdc25e1cd5485920d33362aab31ae80bd19519b14826d0b0e8",
+      "wall_s": null
     },
     "risk-v1": {
       "code": "d291c7e5dd4b23a233dbe4ae2597902edd5ff238",
@@ -272,26 +308,40 @@
     "downstream": 36,
     "dynamics": 8,
     "family": 104,
+    "fast": 16,
+    "fast_paired": 6,
+    "fast_reasons": 391,
     "fault_groups": 216,
-    "faults": 742,
+    "faults": 3478,
+    "gap_controls": 24,
+    "gaps": 48,
     "interpolation": 754,
     "interpolation_controls": 13,
     "legacy": 2,
+    "matching": 108,
     "proxy_budget": 300,
     "quality": 94,
     "quality_paired": 250,
+    "quality_subgroups": 380,
     "record_controls": 47,
     "review_budget": 16,
     "risk": 62,
     "sampling": 126,
     "scene": 36,
-    "scene_controls": 450,
+    "scene_controls": 1350,
     "scene_groups": 160,
     "scene_paired": 48,
+    "scene_subgroups": 546,
     "scripted_contact": 9,
     "slip": 6,
     "tempo": 348,
     "yaw": 4
+  },
+  "timing": {
+    "inventory_wall_s": 37.32928431907203,
+    "representative_wall_s_per_source_h": 18.879417368834346,
+    "scan_cache_bytes": 1059154961,
+    "source_cache_bytes": 849211693
   },
   "training_launched": false,
   "views": {

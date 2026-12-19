@@ -1,0 +1,7 @@
+split,takes,fast_takes,arm,against,added_s,conflict_fast_s,derivative_only_s,direct_s,lost_s,neighbor_only_s,touch_added_s,touch_lost_s
+calibration,54,16,G+D,G,0.0,12.100263,0.0,12.100263,25.875396,13.775133,0.0,42.028305
+calibration,54,16,G+D+V,G+V,0.0,12.100263,0.0,12.100263,25.875396,13.775133,0.0,42.028305
+calibration,54,16,fusion,fusion-no-D,0.0,12.100263,0.0,12.100263,25.875396,13.775133,0.0,42.028305
+development,168,34,G+D,G,0.0,20.709305,0.0,18.708539,37.48349,18.774951,0.0,87.411371
+development,168,34,G+D+V,G+V,0.0,20.709305,0.0,18.708539,37.48349,18.774951,0.0,87.411371
+development,168,34,fusion,fusion-no-D,0.0,20.709305,0.0,18.708539,37.48349,18.774951,0.0,87.411371
