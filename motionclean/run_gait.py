@@ -263,13 +263,15 @@ def _run(t, parent, cm, permitted, anchors, cs, cap, rolling, *, sweep):
             options = (relax & ~veto["load"]).any(0) if periodic else single.any(0)
         retained = base
         if "E" in name:
-            retained = base & ~deny
-            added = added & ~(deny | no_high | disagree)
+            hazard = high_risk if "M" in name else veto["load"][0] | veto["reversal"][0]
+            retained = base & ~(height | hazard)
+            uncertain = disagree if "M" in name else ~local[0]
+            added = added & ~(height | hazard | no_high | uncertain)
         # Prevent joining only a portion of an original break, including
         # when a height review has suppressed one of its original flanks.
         y = coverage(base, added & permitted, t.cuts) & ~(base & ~retained)
         if "E" in name:
-            y = coverage(retained, (y & ~base) & ~deny, t.cuts)
+            y = coverage(retained, (y & ~base), t.cuts)
         masks[name] = y
         broader = coverage(retained, (options | added) & permitted & ~deny, t.cuts)
         review[name] = broader & ~y
@@ -288,9 +290,12 @@ def _run(t, parent, cm, permitted, anchors, cs, cap, rolling, *, sweep):
             if key in names:
                 sensitivity[key] = base | s
             else:
-                retained = masks["E"] if key != "no_height" else base
                 avoid = high_risk if key == "no_height" else deny
-                sensitivity[key] = coverage(retained, s & ~(avoid | no_high | disagree), t.cuts)
+                uncertain = disagree
+                if key == "no_reversal":
+                    avoid = height | veto["load"].all(0)
+                    uncertain = no_reverse.any(0)
+                sensitivity[key] = coverage(base & ~avoid, s & ~(avoid | no_high | uncertain), t.cuts)
     models = {k: coverage(base, frame[j], t.cuts) for j, k in enumerate(MODELS)}
     for mask in [*masks.values(), *sensitivity.values(), *models.values(), *review.values()]:
         if np.any(mask & ~base & ~permitted):
@@ -299,7 +304,8 @@ def _run(t, parent, cm, permitted, anchors, cs, cap, rolling, *, sweep):
         height=height,
         seen=seen,
         unassigned=no_high,
-        disagree=disagree,
+        disagree=disagree & local.any(0),
+        rejected=~local.any(0),
         risk=high_risk,
         strict_force=raw_conflict,
         vote=votes,
