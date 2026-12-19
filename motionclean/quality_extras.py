@@ -68,11 +68,33 @@ def constant_rotation_run(ledger, raw, a, b, tolerance):
     active = (norm(dq[:-1]) > np.deg2rad(0.005)) & (norm(dq[1:]) > np.deg2rad(0.005))
     votes = (delta <= tolerance) & active
     eligible = (votes.sum(1) >= 7) & (delta.max(1) <= tolerance)
+    if not eligible.any():
+        return
+    # Decode root translation in its parent coordinates. A world rotation
+    # alone must not invalidate a linear interpolation in these channels.
+    root = m.xyz[a:b, m.root]
+    parent = m.nodes[m.root].parent
+    if parent >= 0:
+        root = np.einsum("nji,nj->ni", m.world[a:b, parent], root - m.xyz[a:b, parent])
+    else:
+        from .ingest import basis
+
+        root = root @ basis(m.up)
+    root_curve = np.abs(np.diff(root, n=2, axis=0)).max(1)
     for lo, hi in ranges(eligible):
         if lo == 0 or hi == len(delta):
             continue
         sides = min(int((delta[lo - 1] > 1e-5).sum()), int((delta[hi] > 1e-5).sum()))
         if sides >= 3:
+            error = float(root_curve[lo:hi].max())
+            moved = float(norm(root[hi + 1] - root[lo]))
+            # For a BVH with 5 decimals, [1,-2,1] can incur two last-place
+            # units of error. Constant velocity throughout has no boundaries.
+            unit = 1e-5 * m.scale
+            bounded = (
+                error <= 2.0 * unit + 1e-12 and min(root_curve[lo - 1], root_curve[hi]) > 2.0 * unit
+            )
+            credible = bool(bounded and moved > max(5 * unit, 0.0005) and (hi - lo) * m.dt < 0.15)
             ledger.emit(
                 a + lo + 1,
                 a + hi + 1,
@@ -85,6 +107,9 @@ def constant_rotation_run(ledger, raw, a, b, tolerance):
                 changed_outside=sides,
                 tolerance_rad=tolerance,
                 residual_rad=float(delta[lo:hi].max()),
+                root_supported=credible,
+                root_accel_step_m=error,
+                root_travel_m=moved,
             )
 
 

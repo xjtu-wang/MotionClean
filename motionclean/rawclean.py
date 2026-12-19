@@ -720,8 +720,10 @@ FUSION = (*V1, "burst", "interp", "rescue", "restart")
 VOTE_POLICIES = ("strict", "vote", "scale3", "scale5", "multi", "noise")
 
 
-def fuse_events(raw, base, modules=FUSION, policy="vote", *, tolerance=1.05e-6):
+def fuse_events(raw, base, modules=FUSION, policy="vote", *, tolerance=1.05e-6, interpolation="record"):
     """Do not let weak stage-A warnings reinterpret a high speed action as corrupt."""
+    if interpolation not in ("record", "root", "rotation"):
+        raise ValueError("unknown interpolation policy")
     out = [dict(e, module="v3") for e in base["events"]]
     modules = set(modules)
     for event in raw["events"]:
@@ -768,7 +770,15 @@ def fuse_events(raw, base, modules=FUSION, policy="vote", *, tolerance=1.05e-6):
                 pulse_residual(ledger, raw, a, b)
                 constant_rotation_run(ledger, raw, a, b, tolerance)
             cache[key] = ledger.events
-        out.extend(e for e in cache[key] if e["module"] in modules)
+        for e in cache[key]:
+            if e["module"] not in modules:
+                continue
+            if e["module"] == "interp" and (
+                interpolation == "record" or (interpolation == "root" and not e["root_supported"])
+            ):
+                out.append(dict(e, action="hint", status="pass"))
+            else:
+                out.append(e)
         if "drift" in modules:
             f = intact_features(raw["features"], mask, cuts)
             ledger = Ledger(m, [])
@@ -840,14 +850,16 @@ def render_quality(m, events, mode, scale):
     )
 
 
-def raw_scan(m, mode="rawclean", calibration=None, *, modules=None, policy="vote"):
+def raw_scan(m, mode="rawclean", calibration=None, *, modules=None, policy="vote", thresholds=None):
     raw = inspect_raw(m, calibration=calibration)
     if mode in ("rawclean", "raw_adaptive"):
         ev = raw_events(
             raw, modules if modules is not None else MODULES, adaptive=mode == "raw_adaptive"
         )
     elif mode == "fusion":
-        a = quality_scan(raw["features"], "A1")
+        a = quality_scan(
+            raw["features"], "A1", **({"thresholds": thresholds} if thresholds is not None else {})
+        )
         ev = fuse_events(raw, a, modules if modules is not None else FUSION, policy)
         # Keep non-authoritative surface evidence for future checks, only after
         # splitting the fused spans. Reuse neither pre-cut fits nor their hints.
@@ -856,4 +868,14 @@ def raw_scan(m, mode="rawclean", calibration=None, *, modules=None, policy="vote
         ev.extend(e for e in raw["events"] if e["module"] == "proximity")
     else:
         raise ValueError(mode)
-    return render_quality(m, ev, mode, raw["scale"]), raw["metrics"]
+    result = render_quality(m, ev, mode, raw["scale"])
+    result.update(
+        calibration_group=str(raw["features"]["group"]),
+        adaptive_active=mode == "raw_adaptive" and str(raw["features"]["group"]) in (calibration or {}),
+        factors=raw["factors"] if mode == "raw_adaptive" else (1.0, 1.0),
+        sole_estimated=raw["estimated"],
+        vote_policy=policy if mode == "fusion" else "strict",
+    )
+    if mode == "fusion":
+        result["thresholds"] = a["thresholds"]
+    return result, raw["metrics"]

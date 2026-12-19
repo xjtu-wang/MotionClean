@@ -33,6 +33,8 @@ METHODS = (
         "fusion-drift",
         "A1-pre-restart",
         "fusion-exact",
+        "fusion-rotation",
+        "fusion-root",
     )
 )
 CHALLENGES = (
@@ -97,7 +99,9 @@ def observations(m, calibration):
     arms["fusion-v1"] = fuse_events(raw, early_base, V1, policy="multi")
     arms["fusion-drift"] = fuse_events(raw, base, (*FUSION, "drift"))
     arms["A1-pre-restart"] = early_base["events"]
-    arms["fusion-exact"] = fuse_events(raw, base, tolerance=1e-8)
+    arms["fusion-exact"] = fuse_events(raw, base, tolerance=1e-8, interpolation="rotation")
+    arms["fusion-rotation"] = fuse_events(raw, base, interpolation="rotation")
+    arms["fusion-root"] = fuse_events(raw, base, interpolation="root")
     cost["ablation_replay"] = perf_counter() - t
     assert tuple(arms) == METHODS
     return arms, dict(

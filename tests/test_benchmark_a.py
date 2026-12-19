@@ -46,7 +46,7 @@ def test_interventions_are_fresh_and_skeleton_consistent(original):
     before = original.xyz.copy()
     m, j = intervention_window(original, "synthetic", 20261219)
     a, _ = observations(m, {})
-    assert tuple(a) == METHODS and len(set(METHODS)) == 45
+    assert tuple(a) == METHODS and len(set(METHODS)) == 47
     for k in ("jitter", "twist", "pulse15", "hidden6", "drop3", "fill6"):
         x, key = _challenge(m, k, 777, j)
         assert key["start"] == m.frames[j] and x.raw is None

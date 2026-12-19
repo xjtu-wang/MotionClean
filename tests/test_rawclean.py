@@ -123,7 +123,7 @@ def test_only_human_channel_repetition_in_raw_and_derived(still, original):
 
 
 @pytest.mark.parametrize("n", [1, 3, 6])
-def test_exact_reconstruction_is_review_only(original, n):
+def test_exact_reconstruction_is_record_only(original, n):
     data = np.repeat(original.raw[:1], len(original.frames), axis=0)
     for i in range(4, data.shape[1], 3):
         data[:, i] = 10 * np.sin((2.0 + i / 30.0) * original.time)
@@ -131,7 +131,7 @@ def test_exact_reconstruction_is_review_only(original, n):
     x, _ = inject(clean, "fill" + str(n), 0, start=120)
     a, _ = raw_scan(x, "fusion")
     events = [e for e in a["events"] if e["module"] == "interp"]
-    assert [(e["start"], e["end"], e["action"]) for e in events] == [(120, 120 + n, "review")]
+    assert [(e["start"], e["end"], e["action"]) for e in events] == [(120, 120 + n, "hint")]
 
 
 def test_real_cut_inside_oscillation_is_not_erased(original):
@@ -168,3 +168,13 @@ def test_natural_restart_versus_release(original):
     assert any(
         e["reason"] == "freeze_catchup" for e in quality_scan(features(from_raw(original, x)))["events"]
     )
+
+
+def test_smooth_inflection_does_not_block_centers(clean):
+    from motionclean.benchmark_a import observations
+    from motionclean.compare import events_cost
+
+    arms, _ = observations(clean, {})
+    stats = {k: events_cost(clean, arms[k]) for k in ("fusion", "fusion-root", "fusion-rotation")}
+    assert stats["fusion"]["center_s"] == stats["fusion-root"]["center_s"] == pytest.approx(2.0)
+    assert stats["fusion-rotation"]["center_s"] < 0.2
