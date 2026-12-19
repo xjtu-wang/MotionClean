@@ -1,0 +1,5 @@
+take,frames,clips,head,tail,internal,keep,quality,terrain,plane,edge,guard,policy,asset,slide,nearby,empty,supported,spread,gaps_with_empty,gaps_only_empty,gaps_cut,empty_episodes,opposite,opposite_empty,opposite_short,recognized,flight_episodes,flight_kept,core_events,core_frames,strict_arcs,review_arcs,anchored_arcs
+run1_subject2,7135,490,2,2,489,5344,10,37,0,0,8,0,0,0,3,1657,67,9,466,429,2,419,406,1597,405,0,0,0,8,32,0,6,5
+run1_subject5,7135,483,2,2,482,5042,12,0,0,0,12,0,0,0,2,1905,122,40,452,372,2,445,441,1886,416,102,12,8,37,190,12,24,18
+run2_subject1,7345,478,2,2,477,5375,32,4,0,0,4,0,0,0,0,1892,19,19,454,430,0,419,413,1859,407,9,1,1,34,140,1,22,20
+run2_subject4,7345,451,2,2,450,5034,26,0,0,0,7,0,0,0,144,2027,92,15,427,358,1,440,426,1898,396,0,0,0,17,71,0,4,1
