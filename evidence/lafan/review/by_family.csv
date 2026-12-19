@@ -1,0 +1,16 @@
+family,takes,gap_frames,observed_gap,nominal,screened,stable,stable_moment,stable_pressure
+aiming,5,633,171,89,37,29,5,0
+dance,8,814,336,72,27,20,9,0
+fallAndGetUp,6,340,117,45,30,26,7,0
+fight,3,527,237,63,22,19,2,0
+fightAndSports,2,274,115,32,14,11,1,0
+ground,5,78,8,3,1,1,0,0
+jumps,3,108,59,39,18,13,3,0
+multipleActions,4,326,147,34,17,14,3,0
+obstacles,17,1050,326,182,101,86,8,0
+push,1,1,1,1,1,1,0,0
+pushAndFall,2,60,28,16,11,9,3,0
+pushAndStumble,3,452,199,38,15,11,1,0
+run,4,975,414,89,34,27,2,0
+sprint,2,209,70,5,2,2,2,0
+walk,12,993,677,475,248,219,33,0
