@@ -26,7 +26,7 @@ from .lafan import ARCHIVE_SHA256
 from .run_gait_report import long_mask, save
 
 
-def paired(job):
+def paired(job, *, rim=False):
     archive, root, rec, mode, locations = job
     from .gait_air import ARMS, evaluate
 
@@ -35,7 +35,14 @@ def paired(job):
     d = assess(*data, sensor(archive, rec["take"]))
     t, s, w, _, v = data
     np.testing.assert_array_equal(d.masks["phase"], measurements["masks"]["phase"])
-    evaluate(t, s, w, d, v["tracks"])
+    if rim:
+        from .gait_replay import orientation
+        from .gait_rim import ARMS
+        from .gait_rim import evaluate as check_rim
+
+        check_rim(t, s, w, d, v["tracks"], orientation(archive, rec["take"]))
+    else:
+        evaluate(t, s, w, d, v["tracks"])
     # Nothing from labels, intervention, or edited interval is sent to evaluate.
     n = len(t.keep)
     for r in rows:
@@ -70,11 +77,15 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel == "target":
+    if panel in ("target", "rim-target"):
+        from functools import partial
+
+        if panel == "rim-target":
+            from .gait_rim import ARMS
         items = records(archive, root)
         todo = list(jobs(archive, root, items))
         evidence = digest(root / TARGET / "checksums.json")
-        func = paired
+        func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
     elif panel == "sole":
         from .gait_sole import ARMS, measure, trials
@@ -83,24 +94,26 @@ def score(archive, root, panel, workers, start, stop):
         evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
         func = measure
         expected = len(todo) * len(ARMS)
-    elif panel in ("contrast", "edge-contrast"):
+    elif panel in ("contrast", "edge-contrast", "rim-contrast"):
         from functools import partial
 
         from .gait_confirm import evaluate_control, methods, trials
 
-        edge = panel.startswith("edge")
+        edge = "rim" if panel == "rim-contrast" else panel.startswith("edge")
         ARMS = methods(edge)
 
         todo = list(trials())
         evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
         func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
-    elif panel == "single" or panel.startswith(("air-", "level-", "edge-")):
+    elif panel == "single" or panel.startswith(("air-", "level-", "edge-", "rim-")):
         from .gait_replay import MAIN, evaluate
 
         kind, _, frozen = panel.partition("-")
         if not frozen:
             kind, frozen = True, "single"
+        if kind == "rim":
+            from .gait_rim import ARMS
         if kind == "edge":
             from .gait_transition import ARMS
         if kind == "level":
@@ -136,7 +149,7 @@ def score(archive, root, panel, workers, start, stop):
         if panel.endswith("-raw"):
             cases = [dict(__table=k, **x) for k, v in result.items() for x in v]
         else:
-            cases = result if panel == "target" else result["cases"]
+            cases = result if panel in ("target", "rim-target") else result["cases"]
         if not cases or any(
             not all(isinstance(x, (int, float, str, np.number, type(None))) for x in row.values())
             for row in cases
@@ -197,10 +210,19 @@ def publish(dest, lines):
 
         save(dest, summarize(cases), receipt)
         return
-    if receipt["panel"] in ("contrast", "edge-contrast"):
+    if receipt["panel"] in ("contrast", "edge-contrast", "rim-contrast"):
         from .gait_confirm import summarize
 
-        save(dest, summarize(cases, edge=receipt["panel"].startswith("edge")), receipt)
+        save(
+            dest,
+            summarize(
+                cases,
+                edge="rim"
+                if receipt["panel"] == "rim-contrast"
+                else receipt["panel"].startswith("edge"),
+            ),
+            receipt,
+        )
         return
     if receipt["panel"].endswith("-ik"):
         from .gait_replay import aggregate
@@ -236,6 +258,12 @@ if __name__ == "__main__":
             "edge-ik",
             "edge-batch",
             "edge-single",
+            "rim-raw",
+            "rim-ik",
+            "rim-batch",
+            "rim-single",
+            "rim-target",
+            "rim-contrast",
             "edge-contrast",
             "level-raw",
             "level-ik",

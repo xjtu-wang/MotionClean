@@ -99,6 +99,13 @@ def heights(archive, name):
     return relative(load(archive, catalog(archive)[name])[0])
 
 
+@lru_cache(21)
+def orientation(archive, name):
+    from .gait_rim import axes
+
+    return axes(load(archive, catalog(archive)[name])[0])
+
+
 def evidence(archive, folder, panel, row):
     index = row["index"]
     stored = restore(folder / "measure" / f"{index:05d}.npz", row["measure"])
@@ -121,7 +128,11 @@ def read_truth(folder, row):
 
 
 def raw_output(t, s, d, info, ref, *, extended=False):
-    if extended == "edge":
+    if extended == "rim":
+        from .gait_rim import ARMS
+
+        methods, details, gap_arms, shown = ARMS, ARMS, ("rim_guard", "rim_strict"), "rim_guard"
+    elif extended == "edge":
         from .gait_transition import ARMS
 
         methods, details, gap_arms, shown = ARMS, ARMS, ("anchored", "transfer"), "anchored"
@@ -194,7 +205,15 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = MAIN if extended else TRIALS
-    if extended in ("level", "edge"):
+    if extended == "rim":
+        from .gait_rim import ARMS, axes
+        from .gait_rim import evaluate as check_rim
+
+        key = row["info"][0].get("take")
+        obs = orientation(archive, key) if c is None else axes(c.motion)
+        methods = ARMS
+        check_rim(t, s, w, d, available(parts, archive, key), obs)
+    elif extended in ("level", "edge"):
         from .gait_levels import relative
 
         if extended == "edge":
@@ -261,7 +280,11 @@ def evaluate(job):
 
 def aggregate(packs, panel, *, extended=False):
     methods = MAIN if extended else TRIALS
-    if extended == "edge":
+    if extended == "rim":
+        from .gait_rim import ARMS
+
+        methods = ARMS
+    elif extended == "edge":
         from .gait_transition import ARMS
 
         methods = ARMS

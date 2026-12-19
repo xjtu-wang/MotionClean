@@ -205,6 +205,10 @@ def create(record):
 
 
 def methods(edge):
+    if edge == "rim":
+        from .gait_rim import ARMS as names
+
+        return ("base", *names[1:])
     if edge:
         from .gait_transition import ARMS as names
 
@@ -220,6 +224,10 @@ def evaluate_control(record, *, edge=False):
         from .gait_transition import decide
 
         decide(t, s, decision, relative(c.motion))
+        if edge == "rim":
+            from .gait_rim import apply, axes
+
+            apply(t, s, decision, axes(c.motion))
     header = dict(zip(PARAMS, record, strict=True))
     masks = {k: decision.masks["original" if k == "base" else k] for k in methods(edge)}
     rows = audit(t, c, slice(None), masks)

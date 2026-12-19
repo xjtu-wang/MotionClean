@@ -247,5 +247,6 @@ def fresh(m):
     data = inputs(measurements)
     d = assess(*data, pitch_ratio(m))
     t, s, w, _, v = data
+    d.scores["tracks"] = v["tracks"]
     d.masks["original"] = s.masks["base"]
     return t, s, protect(t, s, w, d, v["tracks"], relative(m))
