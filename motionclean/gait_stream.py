@@ -76,15 +76,17 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = paired
         expected = sum(len(x[4]) for x in todo)
-    elif panel == "single":
+    elif panel == "single" or panel.startswith("air-"):
         from .gait_replay import MAIN, evaluate
 
-        folder, receipt, rows = verified(archive, root, panel)
+        frozen = panel.removeprefix("air-")
+        folder, receipt, rows = verified(archive, root, frozen)
         evidence = digest(folder / "checksums.json")
-        todo = [(archive, folder, panel, row, True) for row in rows]
+        todo = [(archive, folder, frozen, row, True if panel == "single" else "air") for row in rows]
         func = evaluate
         expected = receipt["cases"]
-        ARMS = MAIN
+        if panel == "single":
+            ARMS = MAIN
     else:
         raise ValueError("unsupported stream")
     if start < 0 or start >= len(todo):
@@ -106,7 +108,10 @@ def score(archive, root, panel, workers, start, stop):
         )
     )
     for i, result in enumerate(parallel(func, todo[start:end], workers), start):
-        cases = result if panel == "target" else result["cases"]
+        if panel == "air-raw":
+            cases = [dict(__table=k, **x) for k, v in result.items() for x in v]
+        else:
+            cases = result if panel == "target" else result["cases"]
         if not cases or any(
             not all(isinstance(x, (int, float, str, np.number, type(None))) for x in row.values())
             for row in cases
@@ -148,8 +153,25 @@ def publish(dest, lines):
     receipt = None
     for receipt, piece in read_stream(lines):
         cases.extend(piece)
+    if receipt is not None and receipt["panel"] == "air-raw":
+        from collections import defaultdict
+
+        from .gait_replay import aggregate
+
+        pack = defaultdict(list)
+        for row in cases:
+            pack[row.pop("__table")].append(row)
+        if len(pack["by_take"]) != receipt["cases"] * len(receipt["arms"]):
+            raise ValueError("missing raw table")
+        save(dest, aggregate([pack], "raw", extended="air"), receipt)
+        return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
+    if receipt["panel"] == "air-ik":
+        from .gait_replay import aggregate
+
+        save(dest, aggregate([dict(cases=cases)], "ik", extended="air"), receipt)
+        return
     data = dict(cases=cases)
     for key, cols in (("summary", ("mode",)), ("strata", ("group", "mode"))):
         data[key] = reduce_rows(cases, cols, methods=tuple(receipt["arms"]))
@@ -162,7 +184,11 @@ if __name__ == "__main__":
     host = sub.add_parser("score")
     host.add_argument("archive", type=Path)
     host.add_argument("root", type=Path)
-    host.add_argument("--panel", required=True, choices=("target", "single"))
+    host.add_argument(
+        "--panel",
+        required=True,
+        choices=("target", "single", "air-raw", "air-batch", "air-ik", "air-single"),
+    )
     host.add_argument("--workers", type=int, default=2)
     host.add_argument("--start", type=int, default=0)
     host.add_argument("--stop", type=int)

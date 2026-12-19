@@ -114,9 +114,14 @@ def read_truth(folder, row):
 
 
 def raw_output(t, s, d, info, ref, *, extended=False):
-    methods, details, gap_arms, shown = (
-        (MAIN, DETAIL, EXPLAIN, "bounded") if extended else (TRIALS, RAW, GAPS, "selected")
-    )
+    if extended == "air":
+        from .gait_air import ARMS
+
+        methods, details, gap_arms, shown = ARMS, ARMS, ("air", "boundary"), "air"
+    else:
+        methods, details, gap_arms, shown = (
+            (MAIN, DETAIL, EXPLAIN, "bounded") if extended else (TRIALS, RAW, GAPS, "selected")
+        )
     out = defaultdict(list)
     run = info["family"] == "run"
     base = s.masks["base"]
@@ -174,7 +179,14 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = MAIN if extended else TRIALS
-    if extended:
+    if extended == "air":
+        from .gait_air import ARMS
+        from .gait_air import evaluate as air_score
+
+        key = row["info"][0].get("take")
+        methods = ARMS
+        air_score(t, s, w, d, available(parts, archive, key))
+    elif extended:
         key = row["info"][0].get("take")
         detail = panel == "raw" and row["info"][0]["family"] == "run"
         classify(t, s, w, d, available(parts, archive, key), detail=detail)
@@ -222,6 +234,10 @@ def evaluate(job):
 
 def aggregate(packs, panel, *, extended=False):
     methods = MAIN if extended else TRIALS
+    if extended == "air":
+        from .gait_air import ARMS
+
+        methods = ARMS
     tables = defaultdict(list)
     for block in packs:
         for k, v in block.items():
