@@ -60,10 +60,17 @@ def sequence(
     com_height=0.88,
     gap_profile=None,
     running_slope=False,
+    missed_stance=0.0,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
         raise ValueError("invalid timing")
+    if (
+        not np.isfinite(missed_stance)
+        or not 0 <= missed_stance <= 0.05
+        or (missed_stance and kind != "gravity")
+    ):
+        raise ValueError("missed stance requires a flat gravity reference")
     if not (0 <= pitch_fraction <= 1 and abs(pitch_wave) <= 0.05) or (
         not align_toes and (pitch_fraction != 1 or pitch_wave != 0)
     ):
@@ -171,6 +178,10 @@ def sequence(
                 * wave((h + T - elapsed[local]) * 30)
             )
         foot_z = ground(k) + (ground(k + 2) - ground(k)) * g + lift
+        if missed_stance:
+            # No platform. At step 6 this foot stops at a prescribed
+            # positive height. Neither COM nor the swing timing changes.
+            foot_z += missed_stance * ((k == 6) * (1 - g) + (k + 2 == 6) * g)
         angle = np.zeros_like(y)
         if kind == "toe" and side == 0:
             angle = np.arcsin(np.clip(rise / 0.2, -1, 1)) * (

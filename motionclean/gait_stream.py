@@ -104,8 +104,20 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint", "model", "rigid", "stance"):
-        if panel == "stance":
+    elif panel in (
+        "sole",
+        "rim-sole",
+        "pivot",
+        "clearance",
+        "joint",
+        "model",
+        "rigid",
+        "stance",
+        "reach",
+    ):
+        if panel == "reach":
+            from .gait_reach import ARMS, measure, trials
+        elif panel == "stance":
             from .gait_stance import ARMS, measure, trials
         elif panel == "rigid":
             from .gait_rigid import ARMS, measure, trials
@@ -154,6 +166,7 @@ def score(archive, root, panel, workers, start, stop):
             "clearance-",
             "joint-",
             "model-",
+            "reach-",
             "rigid-",
         )
     ):
@@ -274,8 +287,11 @@ def publish(dest, lines):
         "model",
         "rigid",
         "stance",
+        "reach",
     ):
-        if receipt["panel"] == "stance":
+        if receipt["panel"] == "reach":
+            from .gait_reach import summarize
+        elif receipt["panel"] == "stance":
             from .gait_stance import summarize
         elif receipt["panel"] == "rigid":
             from .gait_rigid import summarize
@@ -363,6 +379,11 @@ if __name__ == "__main__":
             "speed",
             "stance",
             "stance-raw",
+            "reach",
+            "reach-raw",
+            "reach-batch",
+            "reach-single",
+            "reach-ik",
             "pivot-ik",
             "pivot-batch",
             "pivot-single",
