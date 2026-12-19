@@ -262,6 +262,225 @@ def summary(parts, periods):
     return len(sheet)
 
 
+def sensitivity(parts):
+    """Hold each model fixed across all components, including the old fast clips."""
+    name = "run-gait-sensitivity"
+    g.provenance(name)
+    models = ("reference", "mass_a", "mass_b", "centers", "extended", "combined")
+    nested = ("point_neighbor", "close3", "close6", "close10", "material", "near")
+    key = ("scope",) + K
+    parent = g.distinct(parts, key + ("arm",))
+    rows = g.table(name + "/priors")
+    lookup = g.distinct(rows, key + ("arm", "model"))
+    scope_keys = {k[:-1] for k in parent if k[0] in {"component", "sustained"}}
+    g.need(len(scope_keys) == 17 and len(lookup) == len(scope_keys) * 6 * 6, "missing fixed models")
+    for k in scope_keys:
+        for model in models:
+            sequence = []
+            for arm in nested:
+                row = lookup[(*k, arm, model)]
+                lo, hi = check_bounds(dict(row, fixed_nm="-1"), False)
+                ref = lookup[(*k, arm, "reference")]
+                counts(
+                    row,
+                    component=int(ref["component"]),
+                    samples=int(ref["samples"]),
+                    gain=int(ref["gain"]),
+                    checked=int(ref["checked"]),
+                    mixed_lower_nm=int(ref["mixed_lower_nm"]),
+                )
+                g.need(0 <= int(row["mixed_lower_nm"]) <= lo + 10, "fixed model below family bound")
+                sequence.append([lo, hi, int(row["mixed_lower_nm"])])
+                if arm in ARMS and model == "reference":
+                    original = parent[(*k, arm)]
+                    for field, old in (
+                        ("lower_nm", "fixed_nm"),
+                        ("upper_nm", "upper_nm"),
+                        ("mixed_lower_nm", "lower_nm"),
+                        ("checked", "checked"),
+                        ("component", "component"),
+                        ("gain", "gain"),
+                    ):
+                        g.need(
+                            abs(int(ref[field]) - int(original[old]))
+                            <= (2 if field.endswith("_nm") else 0),
+                            "reference changed in sensitivity",
+                        )
+            g.need((np.diff(sequence, axis=0) <= 20).all(), "schedule extension changed bounds")
+    totals = g.distinct(g.table(name + "/summary"), ("arm", "scope", "mm", "model"))
+    for arm in nested:
+        for scope in ("component", "sustained"):
+            for model in models:
+                cells = [lookup[(*k, arm, model)] for k in scope_keys if k[0] == scope]
+                for mm in (1, 2, 3, 5, 10):
+                    cut = mm * 1000000
+                    yes = [r for r in cells if int(r["upper_nm"]) <= cut]
+                    no = sum(int(r["lower_nm"]) > cut for r in cells)
+                    counts(
+                        totals[arm, scope, str(mm), model],
+                        sections=len(cells),
+                        feasible=len(yes),
+                        ruled_out=no,
+                        uncertain=len(cells) - no - len(yes),
+                        gain=sum(int(r["gain"]) for r in yes),
+                        frames=sum(int(r["samples"]) for r in yes),
+                        mixed_excluded=sum(int(r["mixed_lower_nm"]) > cut for r in cells),
+                    )
+    g.need(len(totals) == 360, "sensitivity count")
+    exits = g.distinct(g.table(name + "/withdraw"), key + ("frame",))
+    critical = 0
+    for full, row in exits.items():
+        k = full[:-1]
+        rec = parent[(*k, "material")]
+        lo, hi = check_bounds(row, False)
+        g.need(
+            int(row["start"]) <= int(row["frame"]) < int(row["end"]), "withdrawn contact outside source"
+        )
+        g.need(
+            lo + 10 >= int(rec["lower_nm"]) and hi + 10 >= int(rec["upper_nm"]),
+            "removing support improved feasibility",
+        )
+        g.need(int(row["low_um"]) <= int(row["min_um"]) <= int(row["max_um"]), "support envelope")
+        a, b = int(row["min_us"]), int(row["max_us"])
+        if a != -1 or b != -1:
+            g.need(
+                0 <= a <= b <= 33334 and int(rec["upper_nm"]) <= 3000000 < lo,
+                "bad contact timing bounds",
+            )
+            critical += 1
+    return len(lookup), len(exits), critical
+
+
+def paired_endpoints():
+    """Recount all crop and shoe panels before comparing their classifications."""
+    import sys
+
+    sys.path.insert(0, str(g.ROOT.parents[1]))
+    from motionclean import gait_incline, gait_truncation, gait_visibility
+
+    checked = 0
+    for mod, suffix in (
+        (gait_incline, "anchor"),
+        (gait_truncation, "end"),
+        (gait_visibility, "visibility"),
+    ):
+        panel = "run-gait-" + suffix + "-check"
+        g.provenance(panel)
+        fields = mod.FIELDS
+        rows = g.table(panel + "/cases")
+        spec = list(mod.trials())
+        g.need(len(rows) == len(spec) * len(mod.ARMS), "panel length")
+        for i, r in enumerate(rows):
+            j, m = divmod(i, len(mod.ARMS))
+            g.need(
+                mod.ARMS[m] == r["arm"]
+                and all(
+                    (float(r[k]) == v if isinstance(v, (float, int)) else r[k] == v)
+                    for k, v in zip(fields, spec[j], strict=True)
+                ),
+                "case ledger order",
+            )
+            hit, target, longhit = int(r["hit"]), int(r["target"]), int(r["long_hit"])
+            g.need(0 <= longhit <= hit <= target <= int(r["frames"]), "bad exposure")
+            counts(
+                r,
+                cases=1,
+                entire=int((longhit if suffix == "anchor" else hit) == target),
+                exposure=int(longhit > 0),
+            )
+            if suffix != "anchor":
+                counts(r, frames=int(r["end"]) - int(r["first"]))
+        for table_name, keys in (
+            (
+                "by_height",
+                ("kind", "mm", "arm") if suffix == "anchor" else ("kind", "side", "mm", "arm"),
+            ),
+            ("summary", ("kind", "hz", "arm")),
+        ) + ((("by_pitch", ("pitch_mm", "mm", "arm")),) if suffix == "visibility" else ()):
+            bins = g.distinct(g.table(panel + "/" + table_name), keys)
+            sums = defaultdict(lambda: defaultdict(int))
+            for r in rows:
+                k = tuple(r[f] for f in keys)
+                for f in bins[k]:
+                    if f not in keys:
+                        sums[k][f] += int(r[f])
+            g.need(set(sums) == set(bins), "unexpected stratum")
+            for k, sub in sums.items():
+                counts(bins[k], **sub)
+        checked += len(spec)
+    return checked
+
+
+def trend_check():
+    """Compare the study of gradual drift to the unmodified end-of-take masks."""
+    raw = "run-gait-grade2"
+    simulated = raw + "-check"
+    g.provenance(raw)
+    meta = g.provenance(simulated)
+    from motionclean.gait_grade import FIELDS, trials
+
+    expected = g.distinct(g.matching(g.table("run-gait-end/by_take"), arm="incomplete"), ("take",))
+    for prefix, table, fields in (
+        (raw, "by_take", ("family", "arm")),
+        (simulated, "cases", ("kind", "grade_per_mille_or_toe_mm", "noise_um", "arm")),
+    ):
+        totals = g.distinct(g.table(prefix + "/summary"), fields)
+        values = defaultdict(lambda: defaultdict(int))
+        observations = g.table(prefix + "/" + table)
+        first = prefix.replace("grade2", "grade")
+        g.provenance(first)
+        g.need(
+            [r for r in observations if r["arm"] != "both14"] == g.table(first + "/" + table),
+            "independent grade arms changed",
+        )
+        if prefix == raw:
+            g.need(
+                len(g.distinct(observations, ("take", "arm"))) == 21 * len(meta["arms"]),
+                "missing slope arm",
+            )
+        else:
+            expected_order = list(trials())
+            g.need(len(observations) == len(expected_order) * len(meta["arms"]), "incomplete slope grid")
+        for i, r in enumerate(observations):
+            if prefix == raw:
+                row = expected[r["take"],]
+                counts(
+                    r,
+                    long_frames=int(row["two_seconds"]),
+                    kept=int(row["kept"]),
+                    frames=int(row["frames"]),
+                )
+            else:
+                k, j = divmod(i, len(meta["arms"]))
+                g.need(
+                    r["arm"] == meta["arms"][j]
+                    and all(
+                        (float(r[key]) == v if isinstance(v, (float, int)) else r[key] == v)
+                        for key, v in zip(FIELDS, expected_order[k], strict=True)
+                    ),
+                    "grade grid order",
+                )
+            g.need(
+                0 <= int(r["long_hits"]) <= int(r["overlaps"]) <= int(r["marked"]) <= int(r["frames"]),
+                "invalid trend overlap",
+            )
+            counts(
+                r,
+                cases=1,
+                any_hit=int(int(r["overlaps"]) > 0),
+                long_case=int(int(r["long_frames"]) > 0),
+                long_alert=int(int(r["long_hits"]) > 0),
+            )
+            key = tuple(r[k] for k in fields)
+            for field in totals[key]:
+                if field not in fields:
+                    values[key][field] += int(r[field])
+        g.need(set(values) == set(totals), "trend groups")
+        for k, v in values.items():
+            counts(totals[k], **v)
+    return len(expected_order)
+
+
 def proof():
     joint = g.decode()
     masks = g.decode_panel("run-gait-change", joint)
@@ -269,8 +488,14 @@ def proof():
     trial_count = timing()
     source, clock, current = cycles(joint, masks, bands)
     p, c = ledger(source, clock, current, joint)
+    fixed, withdrawn, time = sensitivity(p)
     return dict(
         paired_timings=trial_count,
+        fixed_model_schedules=fixed,
+        withdrawals=withdrawn,
+        intervals=time,
+        paired_endpoints=paired_endpoints(),
+        trend_controls=trend_check(),
         phase_evaluations=len(clock),
         gait_schedules=len(c),
         section_schedules=len(p),

@@ -43,6 +43,8 @@ REPLAYS = tuple(
         "rigid",
         "reach",
         "change",
+        "anchor",
+        "end",
     )
 )
 SHAPES = (GAIT, GAIT + "-guard", GAIT + "-guard2", SERIES, *REPLAYS)
@@ -80,6 +82,9 @@ def provenance(name):
         GAIT + "-stance",
         GAIT + "-clock",
         GAIT + "-moments",
+        GAIT + "-sensitivity",
+        GAIT + "-grade",
+        GAIT + "-grade2",
     ):
         need(meta["parent"] == OBSERVATIONS["raw"], "speed archive")
     elif name.endswith(("-sole", "-check")):
@@ -94,6 +99,14 @@ def provenance(name):
             from motionclean.gait_pivot import trials
         elif name == GAIT + "-model-check":
             from motionclean.gait_mass_controls import trials
+        elif name == GAIT + "-anchor-check":
+            from motionclean.gait_incline import trials
+        elif name in (GAIT + "-grade-check", GAIT + "-grade2-check"):
+            from motionclean.gait_grade import trials
+        elif name == GAIT + "-visibility-check":
+            from motionclean.gait_visibility import trials
+        elif name == GAIT + "-end-check":
+            from motionclean.gait_truncation import trials
         elif name == GAIT + "-change-check":
             from motionclean.gait_change import trials
         elif name == GAIT + "-clock-check":
@@ -745,6 +758,13 @@ def reimport(runs, archive, panels, joint):
         from motionclean.gait_change import evaluate as edge
 
         edge(z, s, d)
+        from motionclean.gait_anchor import evaluate as anchored
+        from motionclean.gait_anchor import pose
+        from motionclean.gait_truncation import evaluate as check_end
+
+        geometry = pose(m)
+        anchored(z, s, d, obs, derived["tracks"], geometry)
+        check_end(z, s, d, obs, derived["tracks"], geometry)
         for folder, items in panels.items():
             if folder == GAIT:
                 actual = original
@@ -789,6 +809,8 @@ def proof(runs=None, archive=None):
             (GAIT + "-joint", GAIT + "-rigid", "joint_strict"),
             (GAIT + "-rigid", GAIT + "-reach", "bounded_foot"),
             (GAIT + "-reach", GAIT + "-change", "propagate"),
+            (GAIT + "-change", GAIT + "-anchor", "settled"),
+            (GAIT + "-anchor", GAIT + "-end", "bracketed_low"),
         ):
             need(panels[f][take][key] == panels[g][take][key], "reference changed " + key)
     counts = dict(TRIALS)
@@ -813,6 +835,14 @@ def proof(runs=None, archive=None):
         "clock",
         "clock-check",
         "moments",
+        "sensitivity",
+        "anchor-check",
+        "end-check",
+        "visibility-check",
+        "grade",
+        "grade-check",
+        "grade2",
+        "grade2-check",
     )
     for tag in extra:
         provenance(GAIT + "-" + tag)

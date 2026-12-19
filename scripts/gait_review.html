@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>连续动作复核 · MotionClean</title>
+<style>
+:root{--ink:#112831;--text:#213b47;--muted:#536774;--bg:#f5f6f3;--line:#d5dedc;--dark:#102b34;--jade:#006852;--mint:#79e6bb;--blue:#405ea8;--red:#a94023;--cream:#f5efe0;--warm:#ffce83;--mono:ui-monospace,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+html{font:15px/1.56 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+button,select,input,a{font:inherit}
+button,select,input[type=number]{background:white;border:1px solid #bdcbca;border-radius:6px;color:var(--ink);padding:8px 12px;min-height:38px;font-size:14px}
+button,select,input[type=range],label:has(input){cursor:pointer}button:hover,select:hover{background:#f0fbf6;border-color:#2c7769}
+button:disabled{opacity:.4;cursor:default}input{accent-color:var(--jade)}
+:focus-visible{outline:3px solid #d79528;outline-offset:3px}
+button[aria-pressed=true],.primary{background:var(--jade);color:white;border-color:var(--jade)}
+a{color:var(--jade);text-underline-offset:4px}
+header{border-bottom:1px solid var(--line);background:#fff}
+nav,.row,.key,.headline,.pills,.steps,.options,.strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav,main,footer{width:min(1192px,94%);margin:auto}
+nav{justify-content:space-between;padding:14px 0}
+nav .key{gap:25px}nav a{font-size:13px;font-weight:600;color:var(--text);text-decoration:none}nav a:hover{text-decoration:underline}
+.brand{font:700 16px var(--mono);letter-spacing:-.8px;display:flex;align-items:center;gap:8px;color:var(--dark)}
+.brand small,small,.eyebrow,summary{font-size:13px;color:var(--muted)}.brand small{font-family:inherit;letter-spacing:1px;margin-left:9px}
+h1,h2,h3,p,dl,dd{margin:0}h1,h2,h3{color:var(--ink);line-height:1.32}h1{font-size:clamp(28px,4.2vw,41px);letter-spacing:-1px}h2{font-size:23px}h3{font-size:17px}
+.headline{justify-content:space-between;margin:29px 0 21px;align-items:end}
+.headline p,.intro{margin-top:7px;color:var(--muted);font-size:14px}
+.eyebrow,.tag{color:var(--jade);font-weight:700}
+.tag{padding:3px 8px;font-size:12px;border-radius:4px;background:#e2eee8}
+.switch{display:flex;background:#e6ecea;gap:3px;border-radius:8px;padding:3px;max-width:100%}
+.switch button{border:none;background:transparent;color:var(--muted);font-weight:600;flex:1 0 auto}
+.switch button[aria-pressed=true]{background:#fff;color:var(--jade);box-shadow:0 1px 3px #0a29231c}
+.dark{background:var(--dark);border-radius:13px;padding:24px 29px;color:#e9f3ef}
+.dark h2,.dark h3{color:white}.dark small{color:#b5cdd0}
+.dark .strip,.strip{justify-content:space-between}
+.dark .eyebrow{color:var(--mint);font-size:12px;letter-spacing:1.8px}
+.metrics{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;margin:24px 0 21px}
+.metrics>div{border-left:1px solid #ffffff2e;padding:0 12px 0 28px}
+.metrics>div:first-child{padding-left:0;border:none}
+.metrics dt{font-size:14px;color:#cddee1}
+.metrics dd{font:600 clamp(29px,3vw,41px)/1.5 var(--mono);letter-spacing:-2px}
+.metrics>div:first-child dd{color:var(--mint)}.subunit{font:400 14px system-ui;margin-left:7px;letter-spacing:0}
+.split{display:flex;align-items:center;gap:0;background:#ffffff20;border-radius:4px;height:11px;overflow:hidden}
+.split span{height:100%}.split span+span{border-left:2px solid var(--dark)}
+.delta{display:flex;flex-wrap:wrap;gap:9px 20px;align-items:center;color:#c7dcdb;margin-top:9px;font-size:13px}
+.dot{display:inline-block;vertical-align:1px;width:9px;height:9px;border-radius:2px;background:var(--c);margin-right:6px}
+.dark .summary{margin-top:16px;padding-top:14px;border-top:1px solid #ffffff25;color:#c5dcd9;font-size:14px}
+.tools{display:flex;gap:15px;align-items:center;flex-wrap:wrap;padding:16px 0}
+.tools select{max-width:100%}.tools>label{font-size:14px;font-weight:600}
+.pills{gap:5px}.pills button{font-size:13px;padding:7px 10px}
+.panel{border:1px solid var(--line);background:white;border-radius:12px;margin-bottom:18px;padding:24px 28px}
+.panel + .panel{margin-top:18px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.num,code,.digits{font-family:var(--mono);font-size:14px}.num{font-size:13px;color:var(--jade);letter-spacing:.3px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:0;color:var(--text)}
+th,td{text-align:right;border-bottom:1px solid #e7ecea;padding:10px 9px;white-space:nowrap}
+th{font-weight:500;color:var(--muted);font-size:13px;background:#f5f8f7}td{font-family:var(--mono)}
+tbody tr:last-child td{border-bottom:0}tr>:first-child{text-align:left;padding-left:13px}
+td .link{font:600 14px var(--mono);color:var(--jade);text-decoration:underline;text-underline-offset:3px;border:none;padding:2px 0;min-height:29px;background:transparent;text-align:left}
+tbody tr:hover,tbody tr.chosen{background:#ecf6ef}
+.gridbox{overflow:auto;margin:17px 0 5px;border:1px solid #e3eae6;border-radius:8px}
+.preview{height:16px;background:#e4eae8;display:block;width:150px;position:relative;cursor:crosshair}
+canvas{width:100%;display:block;height:100%;touch-action:pan-y;cursor:crosshair}
+.compare{border-left:1px solid #dce6e3;color:var(--jade);font-weight:bold;background:#dceee55c}
+.pos{color:var(--jade)}.loss{color:var(--red)}
+.timeline{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;margin-top:23px;border-top:1px solid var(--line);padding-top:20px}
+.yaxis{font-size:13px;color:var(--muted);text-align:right}
+.yaxis div{height:30px;line-height:30px}
+#track{height:213px}.panel p.note,.note{font-size:13px;color:var(--muted);margin-top:11px}
+button.flat{border:none;background:transparent;padding:0 4px;color:var(--jade);font-size:13px}.mainselect{max-width:100%}
+#seek{flex:1;width:100%;min-width:50px}#frame{width:92px;font-family:var(--mono)}.steps{margin-top:6px}
+.box{border-radius:8px;padding:15px 19px;background:#f0f5f2;margin-top:16px}
+#readout{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;row-gap:6px;font-size:14px}
+#readout small{display:block}
+#readout h3{margin:1px 0;font-size:16px}.flag{font-size:13px;line-height:1.8}
+.flag b{color:var(--ink)}.mark{color:var(--blue)}label input{vertical-align:middle}
+.status{margin-top:12px;font-size:14px;font-weight:500;padding-left:13px;border-left:3px solid var(--jade);color:var(--muted)}
+details{border-top:1px solid var(--line);margin-top:19px;padding-top:13px;font-size:14px}summary{cursor:pointer;color:var(--jade);font-weight:600}details p{margin-top:8px;max-width:78em}
+#gapList td:last-child,.wrap{white-space:normal;min-width:145px;font:13px/1.5 system-ui;text-align:left}
+#gapList td:nth-child(3),td.cn{font-family:inherit}
+.option{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;max-width:100%}
+.bracket{height:16px;position:relative;min-width:100px;background:#e7eeea;border-radius:2px}
+.bracket::after{content:"";position:absolute;top:-2px;bottom:-2px;left:var(--limit);width:1px;background:#112831}
+.bracket i{display:block;position:absolute;height:10px;top:3px;left:var(--a);width:var(--d);min-width:3px;background:var(--h);border-radius:2px}
+.art-note{font-size:13px;max-width:78em;color:#4f656a}
+footer{padding:12px 0 35px}
+[hidden]{display:none!important}
+@media(max-width:820px){
+.panel,.dark{padding:17px 16px}.metrics{grid-template-columns:1fr 1fr;row-gap:16px}.metrics>div,.metrics>div:first-child{padding:0 0 0 12px}.metrics>div:nth-child(odd){border:none;padding-left:0}nav .key{gap:12px}.panel h2{font-size:20px}
+.metrics dd{font-size:29px}.headline{margin:20px 0 16px}.dark .summary{font-size:13px}.delta{font-size:12px}
+.timeline{grid-template-columns:68px minmax(0,1fr);gap:6px}.yaxis{font-size:12px}.tools{gap:10px}.tools > select{width:100%}#readout{grid-template-columns:1fr}.option{flex-wrap:wrap}
+}
+@media(max-width:510px){
+#quick{display:none}.steps{gap:6px}.steps button{padding:8px 10px}.subunit{font-size:12px}.dark .eyebrow{letter-spacing:.7px}.metrics dt{font-size:13px}
+.switch{width:100%}.switch button{font-size:13px;padding:6px}
+.panel .row{gap:7px}.panel{padding-inline:11px}.gridbox td,.gridbox th{padding:7px 6px}.headline p{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+<nav>
+<div class="brand">
+<svg width="34" height="22" viewBox="0 0 34 22" role="img" aria-label="MotionClean"><path stroke="#086854" stroke-width="3" fill="none" d="M1 17H6L10 5L14 17H18L22 9L25 17H33M1 21H33"/></svg>
+MotionClean <small>LAFAN1 / RUN</small></div>
+<div id="quick" class="key"><a href="#roster">逐条对比</a><a href="#trace">帧级复核</a><a href="#gaps">断口</a><a href="#queue">高速复核</a></div>
+</nav>
+</header>
+<main>
+<div class="headline">
+ <div><h1>跑步片段复核</h1><p>4 条录制　·　28,960 帧　·　保留源帧号与断边</p></div>
+ <div class="switch" aria-label="速度口径">
+ <button id="all" aria-pressed="true">全部速度</button><button id="fast" aria-pressed="false">全程 ≥ 2 m/s</button>
+ </div>
+</div>
+<section class="dark" aria-labelledby="armTitle">
+<div class="strip"><h2 id="armTitle"></h2><span class="eyebrow" id="mode"></span></div>
+<dl class="metrics" aria-live="polite">
+<div><dt>连续满两秒的总时长</dt><dd id="long"></dd><small id="longDelta"></small></div>
+<div><dt>满足时长的片段</dt><dd id="nLong"></dd><small id="longCount"></small></div>
+<div><dt>全部片段</dt><dd id="clips"></dd><small id="short"></small></div>
+<div><dt>保留帧</dt><dd id="kept"></dd><small id="rate"></small></div>
+</dl>
+<div class="split" id="ribbon" aria-hidden="true"></div>
+<div class="delta" id="changes"></div>
+<div class="summary" id="context"></div>
+</section>
+<div class="tools">
+<label for="arm">实验分支</label>
+<select id="arm"></select>
+<div class="pills" id="toggles" aria-label="首轮消融开关">
+<button data-bit="M" aria-pressed="false">M · 质量</button>
+<button data-bit="P" aria-pressed="false">P · 周期</button>
+<button data-bit="E" aria-pressed="false">E · 分级</button>
+</div><button class="flat" id="restore">回到当前候选</button>
+</div>
+<p id="method" class="art-note" style="margin:-3px 0 23px"></p>
+<section class="panel" id="roster">
+<div class="head"><h2>逐条对比</h2><span class="tag">基准为 CJH</span></div>
+<p class="intro">按各自原始时间步计算。短片不足 1 秒。满两秒至少需要 61 帧，60 帧只有 1.99998 秒。</p>
+<div class="gridbox"><table><thead><tr><th>录制</th><th>满两秒的位置</th><th>基准秒数</th><th>所选秒数</th><th>净增秒数</th><th>片段</th><th>短片</th><th>保留帧</th></tr></thead>
+<tbody id="takes"></tbody></table></div>
+<div class="note">点击录制名选择时间线。色带只显示满两秒的部分。<span id="actorInfo"></span></div>
+</section>
+<section class="panel" id="trace">
+<div class="head">
+<div><div class="eyebrow" id="shortId"></div><h2>逐帧对照</h2></div>
+<div class="row"><select id="actor" aria-label="录制"></select><select aria-label="时间线范围" id="span"><option value="0">整条录制</option><option value="900">约 30 秒</option><option value="180">约 6 秒</option><option value="60">约 2 秒</option></select></div>
+</div>
+<div id="axisNote" class="note"></div>
+<div class="timeline">
+<div class="yaxis"><div>估计速度</div><div>推断接触</div><div>CJH 基准</div><div>实验分支</div><div>满两秒</div><div>源帧变化</div></div>
+<canvas id="track" tabindex="0" aria-label="六行时间线。点击定位，用左右键逐帧查看"></canvas>
+</div>
+<div class="steps"><button id="prev" aria-label="上一帧">−1</button><input id="seek" type="range" min="0" step="1" aria-label="原片帧号"><button id="next" aria-label="下一帧">+1</button><input type="number" min="0" id="frame" aria-label="输入源帧号"></div>
+<div id="readout" class="box"></div>
+<div class="row note"><button id="share">复制定位</button><button id="export">导出该条区间 CSV</button><span id="notice" aria-live="polite">只导出实验索引，不含姿态或训练窗口。</span></div>
+<details><summary>速度、接触与颜色的读法</summary>
+<p>前三档速度分界为 1.5、2、2.5 m/s，最后一档为 ≥ 3 m/s。颜色越深，速度越高。速度使用骨盆水平位置在前后各 6 个采样内的直线距离除以实测时长，在质量边界截断。接触行表示足底或其他触点的推断。空白也可能来自观测不足。</p>
+<p>满两秒行按所选分支和速度口径重新切段。源帧变化行中，绿色为新增保留，红色为原有保留转复核。黑色细线表示边界。原始帧号从 0 开始，所有区间均不含右端。数据密集时相邻几帧会映射到同一像素，可切到 2 秒视图逐帧看。</p>
+</details>
+</section>
+<section class="panel" id="gaps">
+<div class="head"><h2>断口清单</h2><span class="tag">固定为 settled 分支</span></div>
+<p class="intro">以双侧落脚核验前的结果为准，展示两侧均有保留帧的断口。速度口径和上方一致，切换实验分支不会改写这张复核表。</p>
+<div class="options" style="margin-top:15px">
+<label class="option">录制<select id="takeFilter"><option value="">全部录制</option></select></label>
+<label class="option">条件<select id="risk"><option value="">全部断口</option><option value="load">离地高且合力超限</option><option value="inner">连续离地的内点</option><option value="clean">所有帧均无推断接触</option><option value="open">部分证据可复核</option><option value="closed">其他阻断仍存在</option></select></label>
+<label class="option">排序<select id="sort"><option value="time">源帧顺序</option><option value="impact">完整接回后的长片增量</option><option value="size">最长断口</option></select></label>
+</div>
+<div class="gridbox"><table id="gapList"><thead><tr><th>录制和起点</th><th>断口帧数</th><th>两侧帧数</th><th>单独接回上限</th><th>处理</th><th style="text-align:left">重叠证据</th></tr></thead><tbody></tbody></table></div>
+<div class="strip">
+<div id="qty" class="num"></div>
+<div class="row"><button id="back">上一页</button><button id="forward">下一页</button></div></div>
+<p class="note">上限仅按相邻长度推算，可能仍有质量断边。不同断口的影响相互重叠，不能直接相加。点击记录切换到这张清单的源帧。</p>
+</section>
+<section class="panel" id="queue">
+<div class="head"><h2>持续快跑的 11 个待查片段</h2><span class="tag">实际新增放行 0 帧</span></div>
+<p class="intro">若允许复核至多 25 处，优先查这 21 个断口。整段使用同一组人体质量先验，比较可行平动至少要求的质心修正。数字越小，越容易用该接触假设解释。</p>
+<div class="options" style="margin-top:16px">
+<label class="option">支撑时间<select id="schedule">
+<option value="half">接触向外延半个采样</option>
+<option value="point_neighbor">接触向外延一个采样</option>
+<option value="material" selected>同一足底点额外延续一帧</option>
+<option value="close3">延续一帧且距面 ≤ 3 mm</option>
+<option value="close6">延续一帧且距面 ≤ 6 mm</option>
+<option value="close10">延续一帧且距面 ≤ 10 mm</option>
+<option value="near">近地即可能承重 · 宽松</option>
+<option value="anywhere">全程可受力 · 压力测试</option>
+</select></label>
+<label class="option">质心模型<select id="prior">
+<option value="">混合下界、参考上界</option>
+<option value="reference">固定参考</option><option value="mass_a">固定质量 A</option>
+<option value="mass_b">固定质量 B</option><option value="centers">固定分段质心</option>
+<option value="extended">固定延长肢段</option><option value="combined">固定组合先验</option>
+</select></label>
+<label class="option">每轴位置误差上限<select id="limit"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option><option>20</option></select>mm</label>
+</div>
+<p class="status" id="qSummary"></p>
+<div class="gridbox"><table>
+<thead><tr><th>录制与原区间</th><th>断口数</th><th>条件增量</th><th>必要下界</th><th>可行上界</th><th>位置修正范围</th><th>判断</th></tr></thead>
+<tbody id="qTable"></tbody></table></div>
+<p class="note">用原表的纳米整数比较门槛。默认下界允许六先验固定混合，上界使用参考质心。选定单一先验时，上下界都固定在该模型。延续限高使用新增帧的标称足底最低点。下界超过上限时，既定接触时序与模型无法解释。上界达标仅说明特定质心轨迹可构造出合规合力，足底受力和力矩仍待验证。其余情况均为未定。质心各轴误差和足底净空是两项独立假设。</p>
+<details><summary>这 21 处是怎么选的</summary><p>在全程速度 ≥ 2 m/s 的完整区间上，保持原质量结果、换面、道具和策略约束。只把指定的动力学或模型分歧视为有机会被核实。用动态规划选择要查的整段断口，使全部核实的假设下新增满两秒帧数尽可能多。全部 21 处均能核实时，条件上限是 711 帧。上述各组未加入候选。</p></details>
+</section>
+</main>
+<footer>
+<p class="art-note">LAFAN1 · MotionClean　离线复核页。仅含实验判定、时间和区间索引，无原始骨架数据。检测器用于发现冲突，实拍数据没有足底受力真值。</p>
+<div class="row note"><a href="run-review.html#compare">上一轮换脚逐帧复核</a><a href="run-gait-final/clips.csv">当前候选原片索引</a><a href="run-gait-register/clips.csv">固定清单母片</a><a href="run-gait-register/requests.csv">全部断口</a><a href="run-gait-moments/segments.csv">三维上下界</a></div>
+</footer>
+<script id="source" type="application/json">__PAYLOAD__</script>
+<script>
+"use strict"
+const $=id=>document.getElementById(id), data=JSON.parse($("source").textContent)
+const arms=[
+ ["incomplete","当前候选 · 完整周期与支撑复核","保留完整周期的局部检查。核对两侧落脚点和静态压力，另标记片端缺失的足底证据。只供复核。"],
+ ["consensus","仅接回六先验一致且有承力分配的断口","额外只允许六套先验一致、承力有对应解释的整段接回。条件只约束新增，不认证原有帧。"],
+ ["no_dispute","仅接回六先验一致的断口","任一模型对原缺口的解释未通过时，保留其复核状态。"],
+ ["no_new","不接回原断口","保留当前额外风险复核，撤回所有相对 CJH 的新增候选。"],
+ ["bracketed_low","增加前后两次落脚核验","双脚都找到前后平脚姿态时，再核验俯仰条件下的低空支撑和静态力矩。"],
+ ["stationary","足底下界与静态压力","仅把刚性足底界超出 3 毫米的高空段和静态压力矛盾送审。"],
+ ["truncated","片端单侧核验","只在录制本身开始和结束时利用现有一侧落脚证据，不越过质量切边或高度变化。"],
+ ["settled","固定复核清单 · 周期与局部复核","纳入完整周期，同时复核局部受力、足底姿态、支撑面变化和异常低空。训练索引未改。"],
+ ["base","CJH · 固定基准","原换脚判定与质心误差、起落检查、支撑面检查同时启用。"],
+ ["M","M · 人体质量","仅改变质量与质心位置先验。"],
+ ["P","P · 完整周期","相邻三次落脚按同侧、异侧、同侧组成一次周期。单开能找回更多长片，但会放过一部分合成异常。"],
+ ["MP","MP · 质量和周期","量化在完整周期基础上加入质量先验的变化。"],
+ ["E","E · 证据分级","保留明确支持，单列冲突与模型不确定。"],
+ ["ME","ME · 质量和分级","衡量无完整周期时增加质量先验的收益。"],
+ ["PE","PE · 周期和分级","用局部复核补充完整周期判断。"],
+ ["MPE","MPE · 首轮三项全开","这是三项开关实验的组合。后续还校验了接触时序与不同足底形状。"],
+ ["net","仅周期净冲量 · 失败对照","周期端点不变时，周期内的悬空或相反外力可以互相抵消。不能据此接回。"],
+ ["one","单周期检查","只用单个完整周期的拟合证据。"],
+ ["chain2","连续两个周期","两个连续周期一起拟合，仍校验短时冲突。"],
+ ["chain3","连续三个周期","三个连续周期一起拟合，连续覆盖区更少。"],
+ ["union","单周期及多周期合并","逐帧取可比周期的并集。"],
+ ["phase","多周期加相位检验","在时序上区分起落交界和明确离地内点。"],
+ ["phase_near","允许近地承力 · 失败对照","近地并不保证存在支撑，会放过部分匀速悬空。"],
+ ["bounded","加整段受力下界","六个质心先验共享的摩擦锥必要条件。"],
+ ["air","加明确离地检验","九种足底假设均支持离地时，检查自由期合力。"]
+]
+const input=new URLSearchParams(location.hash.slice(1))
+const names=Object.keys(data.takes), options=arms.map(a=>a[0])
+const active={"arm":options.includes(input.get("arm"))?input.get("arm"):"incomplete", fast:input.get("fast")==="1",
+name:names.includes(input.get("take"))?input.get("take"):names[0],frame:0,page:0,span:[0,60,180,900].includes(+input.get("span"))?+input.get("span"):0}
+const fmt=x=>x.toLocaleString("en-US"), dt=data.takes[names[0]].dt
+const seconds=v=>(dt*v).toFixed(2), diff=(n,f=fmt)=>(n>0?"+":n<0?"−":"")+f(Math.abs(n))
+const pair=(a,b)=>`[${a}, ${b})`,clamp=(n,left,right)=>Math.max(left,Math.min(right,n))
+const swatch=(color,text)=>`<span><i class="dot" style="--c:${color}"></i>${text}</span>`
+const simple=name=>name.replace("run","R").replace("_subject"," · S")
+const slice=(bits,n)=>{const b=atob(bits);return Uint8Array.from({length:n},(_,i)=>(b.charCodeAt(i>>3)>>(i%8))&1)}
+const option=(key,value,id)=>$(id).add(new Option(value,key))
+const details={};let records=[],start=0,end=0
+for(const [key,label] of arms)option(key,label,"arm")
+for(const name of names){
+ const t=data.takes[name]
+ t.stop=new Set(t.cuts)
+ for(const section of [t.arms,t.flags])for(const k of Object.keys(section))section[k]=slice(section[k],t.n)
+ t.bands=Uint8Array.from(t.bands,Number)
+ for(const id of ["actor","takeFilter"])option(name,name,id)
+}
+const current=()=>data.takes[active.name]
+function classify(t,arm,fast){
+ const raw=t.arms[arm],runs=[],big=new Uint8Array(t.n),y=new Uint8Array(t.n),source=new Uint8Array(t.n)
+ let since=-1,total=0,kept=0,longs=0,short=0,met=0,high=0
+ for(let i=0;i<=t.n;i++){
+   if(i<t.n){source[i]=+(!fast||t.bands[i]>=3);total+=source[i];y[i]=raw[i]*source[i];kept+=y[i]}
+   if(since>=0&&(!y[i]||t.stop.has(i))){
+     const n=i-since
+     runs.push([since,i])
+     if(n*t.dt<1)short++
+     if(n*t.dt>=2){big.fill(1,since,i);longs+=n;met++;for(let j=since;j<i;j++)high+=+(t.bands[j]>=3)}
+     since=-1
+   }
+   if(y[i]&&since===-1)since=i
+ }
+ return {runs,big,y,kept,total,longs,short,met,high,count:runs.length}
+}
+function buildStats(t){
+ const before=classify(t,"base",active.fast),after=classify(t,active.arm,active.fast)
+ let same=0,added=0,promoted=0,lost=0,split=0
+ for(let j=0;j<t.n;j++){
+   if(after.big[j]){
+     if(before.big[j])same++
+     else if(before.y[j])promoted++
+     else added++
+   }else if(before.big[j]){
+     if(after.y[j])split++
+     else lost++
+   }
+ }
+ return {before,after,summary:{same,added,promoted,lost,split}}
+}
+const num=(id,n,unit)=>$(id).innerHTML=fmt(n)+`<span class="subunit">${unit}</span>`
+function refresh(){
+ const {arm,fast}=active
+ $("all").setAttribute("aria-pressed",!fast)
+ $("fast").setAttribute("aria-pressed",fast)
+ $("arm").value=arm
+ const [_,title,method]=arms.find(x=>x[0]===arm)
+ $("armTitle").textContent=title
+ $("mode").textContent=fast?"每帧 ≥ 2 m/s · 复核用":"全部速度 · 复核用"
+ $("method").textContent=method+"　点击 M、P、E 可重组首轮对照。"
+ for(const b of document.querySelectorAll("[data-bit]"))b.setAttribute("aria-pressed",/^[MPE]+$/.test(arm)&&arm.includes(b.dataset.bit))
+ for(const name of names)details[name]=buildStats(data.takes[name])
+ const total=(g,k)=>Object.values(details).reduce((a,v)=>a+v[g][k],0)
+ const a=k=>total("after",k),b=k=>total("before",k),s=k=>total("summary",k)
+ num("long",seconds(a("longs")),"秒")
+ num("nLong",a("met"),"段")
+ num("clips",a("count"),"段")
+ num("kept",a("kept"),"帧")
+ $("longDelta").textContent=`相对 CJH ${diff(a("longs")-b("longs"),seconds)} 秒`
+ $("longCount").textContent=`基准 ${b("met")} 段`
+ $("short").textContent=`其中 ${fmt(a("short"))} 段不足一秒`
+ $("rate").textContent=`占 ${fmt(a("total"))} 帧的 ${(100*a("kept")/a("total")).toFixed(2)}%`
+ const parts=[["#b1c5d4","两版均满两秒","same"],["#74e0b5","原短片转长","promoted"],["#f7cb79","新增帧进长片","added"],["#ef9987","原长片转短","split"],["#fb7159","原长片失去","lost"]]
+ $("ribbon").innerHTML=parts.filter(([_,l,k])=>s(k)).map(([c,l,k])=>`<span style="background:${c};flex:${s(k)}"></span>`).join("")
+ $("changes").innerHTML=parts.map(([c,l,k])=>swatch(c,l+" "+fmt(s(k))+" 帧")).join("")
+ $("context").textContent=(fast?
+    "先按每帧速度重新分段，再要求每一段至少两秒。原始速度达标且满足连续时长的有 84 段，共 296.16 秒。":
+    `满两秒片段中的 ${seconds(a("high"))} 秒达到 2 m/s，允许快慢交替。要看持续快跑，请切换到“全程 ≥ 2 m/s”。`)
+ $("takes").innerHTML=names.map((k,i)=>{
+   const {before:x,after:y}=details[k],d=y.longs-x.longs
+   return `<tr data-actor="${k}"><td><button class="link" data-jump="${k}">${k}</button></td><td><span class="preview"><canvas data-name="${k}" aria-label="${k} 满两秒片段"></canvas></span></td><td>${seconds(x.longs)}</td><td class="compare">${seconds(y.longs)}</td><td class="${d<0?"loss":"pos"}">${diff(d,seconds)}</td><td>${fmt(y.count)}</td><td>${fmt(y.short)}</td><td>${fmt(y.kept)}</td></tr>`
+ }).join("")
+ for (const tag of document.querySelectorAll("[data-jump]")){
+    tag.onclick=()=>locate(tag.dataset.jump,first(tag.dataset.jump),0,true)
+ }
+ for(const c of document.querySelectorAll("canvas[data-name]")){
+    const name=c.dataset.name
+    c.onclick=e=>locate(name,Math.floor((e.clientX-c.getBoundingClientRect().left)/c.clientWidth*data.takes[name].n),180,true)
+ }
+ $("actorInfo").textContent=fast?"只计每帧均达到速度要求的长片。":"本表不区分慢行、停留或快跑。"
+ active.page=0
+ locate(active.name,active.frame,active.span)
+ rowList()
+}
+function first(name){
+ let insight=details[name].after.big.findIndex((v,i)=>v&&!details[name].before.big[i])
+ if(insight<0)insight=details[name].after.big.indexOf(1)
+ return Math.max(0,insight)
+}
+function locate(name,f,span,move=false){
+ active.name=name
+ const t=current()
+ active.frame=clamp(Math.round(f)||0,0,t.n-1)
+ active.span=span
+ $("actor").value=name
+ $("span").value=span
+ $("seek").max=$("frame").max=t.n-1
+ $("seek").value=$("frame").value=active.frame
+ $("shortId").textContent=`${name}　·　${fmt(t.n)} 帧`
+ $("notice").textContent="只导出实验索引，不含姿态或训练窗口。"
+ for(const row of document.querySelectorAll("[data-actor]"))row.classList.toggle("chosen",row.dataset.actor===name)
+ draw()
+ if(move)$("trace").scrollIntoView({block:"start"})
+}
+function surface(c){
+ const ratio=window.devicePixelRatio||1,rect=c.getBoundingClientRect()
+ c.width=Math.max(1,Math.round(ratio*rect.width));c.height=Math.max(1,Math.round(ratio*rect.height))
+ const ctx=c.getContext("2d");ctx.scale(ratio,ratio)
+ return [ctx,rect.width,rect.height]
+}
+const color=["#edf0f3","#c5d3dc","#8caabf","#5275b0","#304c8c","#152f66"]
+function draw(){
+ for(const c of document.querySelectorAll("canvas[data-name]")){
+   const [g,W,H]=surface(c),m=details[c.dataset.name].after.big
+   g.fillStyle="#138268"
+   m.forEach((v,i)=>{if(v)g.fillRect(i*W/m.length,1,W/m.length+.3,H-2)})
+ }
+ const t=current(),f=active.frame,[g,W]=surface($("track")),{before:x,after:y}=details[active.name],n=active.span||t.n
+ start=clamp(f-Math.floor(n/2),0,t.n-n)
+ end=start+n
+ const k=W/n
+ g.fillStyle="#edf1ef"
+ for(let c=0;c<6;c++)g.fillRect(0,6+c*30,W,18)
+ function bar(col,fn){
+   let last=null,left=start
+   for(let i=start;i<=end;i++){
+     let c=i<end?fn(i):null
+     if(c!==last){
+       if(last){g.fillStyle=last;g.fillRect((left-start)*k,6+col*30,Math.max(Math.min(1,k+.5),(i-left)*k),18)}
+       last=c;left=i
+     }
+   }
+ }
+ bar(0,i=>color[t.bands[i]])
+ bar(1,i=>t.flags.contact[i]?"#a6874b":null)
+ bar(2,i=>x.y[i]?"#638499":null)
+ bar(3,i=>y.y[i]?"#2f987b":null)
+ bar(4,i=>y.big[i]?"#08594a":null)
+ bar(5,i=>x.y[i]===y.y[i]?null:y.y[i]?"#189962":"#d06143")
+ g.fillStyle="#172c32"
+ for(const c of t.cuts)if(c>start&&c<end)g.fillRect(k*(c-start),2,1.3,175)
+ g.font="12px monospace"
+ const total=Math.max(2,Math.floor(W/84))
+ for(let i=0;i<=total;i++){
+    const ii=Math.round(i*(n-1)/total)
+    g.fillStyle="#8fa1a8";g.fillRect(ii*k,183,1,5)
+    g.fillStyle="#536774";g.textAlign=i===0?"left":i===total?"right":"center";g.fillText(String(ii+start),ii*k+(i===total?k:0),203)
+ }
+ const xx=(f+.5-start)*k
+ g.fillStyle="#fff";g.fillRect(xx-1.7,0,3.4,178)
+ g.fillStyle="#bb3522";g.fillRect(xx-.8,0,1.6,181)
+ g.beginPath();g.moveTo(xx-5,0);g.lineTo(xx,7);g.lineTo(xx+5,0);g.fill()
+ $("axisNote").innerHTML=swatch("#5275b0","速度色阶")+"　"+swatch("#2f987b","实验保留")+"　"+swatch("#189962","新增")+"　"+swatch("#d06143","转复核")+"　"+pair(start,end)
+ const role=(mask)=>mask.big[f]?"满两秒":mask.y[f]?"保留，未满两秒":"未计入"
+ const visible=y.runs.find(([a,b])=>a<=f&&f<b)
+ const types=["未观测","< 1.5 m/s","1.5 至 < 2 m/s","2 至 < 2.5 m/s","2.5 至 < 3 m/s","≥ 3 m/s"]
+ const home=t.clips.find(([a,b])=>a<=f&&f<b)
+ const msg=!home?"固定清单中无此帧":`固定清单 ${pair(...home)}，z 平移 ${(home[2]*1000).toFixed(1)} mm`
+ const flags=t.flags
+ const flagsText=[flags.contact[f]?"有推断接触":"无推断接触",flags.high[f]?"九种足底估计均离地超过 10 mm":"",flags.strong[f]?"离地合力疑点":"",flags.shared45[f]?"六先验同向需求超过 0.45 倍体重":"",flags.disputed[f]?"质心模型有分歧":"",flags.rejected[f]?"六先验均未通过":"",t.stop.has(f)?"本帧前有断边":""].filter(Boolean).join(" · ")
+ $("readout").innerHTML=`<div><h3>第 ${f} 帧　${(f*t.dt).toFixed(3)} s</h3><small>${types[t.bands[f]]} · ${flagsText}</small><small>${msg}</small></div><div><div class="flag"><b>CJH</b>　${role(x)}　→　<b>${active.arm}</b>　${role(y)}</div><div class="flag">${visible?"所选区间 "+pair(...visible)+"，共 "+seconds(visible[1]-visible[0])+" 秒":"当前位置不在所选区间"}${active.fast&&t.bands[f]<3?" · 未达速度要求":""}</div></div>`
+ $("prev").disabled=f===0;$("next").disabled=f===t.n-1
+}
+function setFrame(n){locate(active.name,n,active.span)}
+$("track").onclick=e=>setFrame(start+Math.floor((e.clientX-$("track").getBoundingClientRect().left)*(end-start)/$("track").clientWidth))
+$("track").onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();setFrame(active.frame+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?30:1))}}
+$("seek").oninput=e=>setFrame(+e.target.value)
+$("frame").onchange=e=>setFrame(+e.target.value)
+$("span").onchange=e=>locate(active.name,active.frame,+e.target.value)
+$("prev").onclick=()=>setFrame(active.frame-1)
+$("next").onclick=()=>setFrame(active.frame+1)
+$("actor").onchange=e=>locate(e.target.value,first(e.target.value),active.span)
+$("arm").onchange=e=>{active.arm=e.target.value;refresh()}
+$("fast").onclick=()=>{active.fast=true;refresh()}
+$("all").onclick=()=>{active.fast=false;refresh()}
+$("restore").onclick=()=>{active.arm="incomplete";refresh()}
+for(const b of document.querySelectorAll("[data-bit]"))b.onclick=()=>{
+ let s=/^[MPE]+$/.test(active.arm)?active.arm:""
+ let bit=b.dataset.bit
+ active.arm=Array.from("MPE").filter(k=>k===bit?!s.includes(k):s.includes(k)).join("")||"base"
+ refresh()
+}
+const meaning={
+ alternating:"交替落脚异常",below_edge:"边界低于面",bias:"持续水平偏移",buried:"低于地面",coherent:"同向受力",common:"共同受力下界",cone:"摩擦锥冲突",constant:"近恒定受力",depth:"过低",echo:"边缘受力",fit:"周期拟合",flat:"平面疑点",free_motion:"自由期差分",heel:"足跟高度",impact:"落地冲击",impulse:"短时受力",incline:"坡度变化",landing_delta:"落脚高差",lateral_height:"侧倾高差",low_clearance:"低净空",low_load:"低位载荷",missing:"观测缺失",moving_roll:"动态侧倾",open_end:"端点缺支撑",outside:"周期外",pair:"成对峰值",phase:"离地相位",pitch:"俯仰变动",posture:"姿势改变",proximity:"近地冲突",rigid:"刚性足底",risk:"局部受力",single:"孤立峰值",spin:"水平反向",stable_roll:"落脚侧倾",stationary:"静止状态",tensile:"负法向",terrain:"地形",triplet:"三点受力",unanchored:"独立无支撑",unassigned:"支撑未定",unsupported_force:"无支撑受力下界",weight:"竖向受力"
+}
+const outcome={blocked:"维持阻断",check_load:"受力待核",check_fit:"拟合待核",check_contact:"触点待核"}
+function eligible(seconds){return seconds*dt>=2?seconds:0}
+const size=7
+function rowList(){
+ const kind=$("risk").value,n=$("takeFilter").value
+ records=[]
+ for(const name of names){
+   if(n&&n!==name)continue
+   let t=data.takes[name],source=t.arms.settled
+   for(const [fast,a,b,route,tags] of t.gaps){
+     if(fast!==+active.fast)continue
+     if(kind==="load"&&!t.flags.strong.slice(a,b).some(Boolean))continue
+     if(kind==="inner"&&!t.flags.center.slice(a,b).some(Boolean))continue
+     if(kind==="clean"&&t.flags.contact.slice(a,b).some(Boolean))continue
+     if(kind==="open"&&route==="blocked")continue
+     if(kind==="closed"&&route!=="blocked")continue
+     let l=a,r=b
+     while(l>0&&!t.stop.has(l)&&source[l-1]&&(!fast||t.flags.fast[l-1]))l--
+     while(r<t.n&&!t.stop.has(r)&&source[r]&&(!fast||t.flags.fast[r]))r++
+     const bound=eligible(r-l)-eligible(a-l)-eligible(r-b)
+     records.push({name,a,b,l:a-l,r:r-b,route,tags,capacity:bound})
+   }
+ }
+ if($("sort").value==="impact")records.sort((a,b)=>b.capacity-a.capacity)
+ if($("sort").value==="size")records.sort((a,b)=>(b.b-b.a)-(a.b-a.a))
+ const first=active.page*size
+ const part=records.slice(first,first+size)
+ $("gapList").tBodies[0].innerHTML=part.map((r,i)=>`<tr><td><button class="link" data-gap="${i}">${simple(r.name)} · ${r.a}</button></td><td>${r.b-r.a}</td><td>${r.l} + ${r.r}</td><td>${seconds(r.capacity)} s</td><td class="cn">${outcome[r.route]}</td><td>${r.tags.split("+").filter(Boolean).map(z=>meaning[z]||z).join("、")||"多项限制"}</td></tr>`).join("")||'<tr><td colspan="6">未找到匹配的断口。</td></tr>'
+ $("qty").textContent=`${part.length?first+1:0}–${first+part.length} / ${fmt(records.length)} 处　共 ${fmt(records.reduce((a,b)=>a+b.b-b.a,0))} 帧`
+ $("back").disabled=first===0
+ $("forward").disabled=first+size>=records.length
+ for(const b of document.querySelectorAll("[data-gap]"))b.onclick=()=>{
+   const r=part[+b.dataset.gap];active.arm="settled";refresh()
+   locate(r.name,Math.floor((r.a+r.b-1)/2),r.b-r.a>=36?180:60,true)
+ }
+}
+$("back").onclick=()=>{active.page--;rowList()}
+$("forward").onclick=()=>{active.page++;rowList()}
+for(const k of ["sort","risk","takeFilter"])$(k).onchange=()=>{active.page=0;rowList()}
+function scheduled(){
+ const support=$("schedule").value,limit=+$("limit").value
+ const prior=$("prior")
+ prior.disabled=support==="half"||support==="anywhere"
+ const arm=support+(prior.disabled||!prior.value?"":"/"+prior.value)
+ if(prior.disabled)prior.value=""
+ let known=0,ruled=0,credit=0
+ const mm=v=>v.toFixed(Math.abs(v-limit)<.01?6:2)
+ const upper=Math.max(5,limit,...data.proposals.map(x=>x.bounds[arm][1]))*1.05
+ $("qTable").innerHTML=data.proposals.map((r,k)=>{
+     const [lo,hi]=r.bounds[arm],label=lo>limit?"超限":hi<=limit?"有解":"未定"
+     const col=lo>limit?"#c85d35":hi<=limit?"#00745a":"#8b7326"
+     known+=+(hi<=limit);ruled+=+(lo>limit);if(hi<=limit)credit+=r.target
+     return `<tr><td><button class="link" data-q="${k}">${simple(r.take)} ${pair(r.left,r.right)}</button></td><td>${r.checks.length}</td><td>${r.target} 帧</td><td>${mm(lo)} mm</td><td>${mm(hi)} mm</td><td><div class="bracket" style="--limit:${100*limit/upper}%;--a:${100*lo/upper}%;--d:${100*(hi-lo)/upper}%;--h:${col}"><i></i></div></td><td class="cn" style="color:${col}">${label}</td></tr>`
+ }).join("")
+ $("qSummary").textContent=`${known} 组有合力解，${ruled} 组超限，${11-known-ruled} 组未定。有解组最多对应 ${credit} 帧条件增量，未加入上方统计。竖线标出所选误差上限。`
+ for(const b of document.querySelectorAll("[data-q]"))b.onclick=()=>{
+   const r=data.proposals[+b.dataset.q];active.fast=true;active.arm="settled";refresh()
+   locate(r.take,r.checks[0][0],180,true)
+   $("notice").textContent=`第 ${r.id} 组，待查缺口 ${r.checks.map(x=>pair(...x)).join("、")}`
+ }
+}
+$("limit").onchange=$("schedule").onchange=$("prior").onchange=scheduled
+$("export").onclick=()=>{
+ const t=current(),rows=["source_sha256,take,arm,speed_mps_at_least,origin_start,origin_end_exclusive,frames,dt_s,duration_s,at_least_two_seconds,authority"]
+ for(const [a,b] of details[active.name].after.runs){
+   rows.push([t.sha256,active.name,active.arm,active.fast?"2":"",a,b,b-a,t.dt,((b-a)*t.dt).toFixed(6),+((b-a)*t.dt>=2),"review_only"].join(","))
+ }
+ const url=URL.createObjectURL(new Blob([rows.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}))
+ const node=document.createElement("a");node.href=url;node.download=active.name+"-"+active.arm+"-"+(active.fast?"fast":"all")+".csv"
+ node.click();setTimeout(()=>URL.revokeObjectURL(url),1500)
+ $("notice").textContent=`已生成 ${rows.length-1} 个源区间，仅供复核。`
+}
+$("share").onclick=async()=>{
+ const arg=new URLSearchParams({take:active.name,arm:active.arm,fast:+active.fast,frame:active.frame,span:active.span})
+ location.hash=arg.toString()
+ try{
+   await navigator.clipboard.writeText(location.href)
+   $("notice").textContent="已复制本机定位链接。"
+ }catch{
+   $("notice").textContent="地址栏已更新。可复制地址栏内容在本机重新定位。"
+ }
+}
+active.frame=+input.get("frame")||0
+refresh()
+scheduled()
+if(input.has("frame"))$("trace").scrollIntoView()
+else if(!input.has("take"))locate(active.name,first(active.name),active.span)
+let resizer
+window.onresize=()=>{clearTimeout(resizer);resizer=setTimeout(draw,55)}
+document.body.dataset.ready="true"
+</script>
+</body>
+</html>
