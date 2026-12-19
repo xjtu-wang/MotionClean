@@ -200,6 +200,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
     quality = []
     scene = []
     events = []
+    hints = []
     views = []
     errors = []
     elapsed = Counter()
@@ -246,6 +247,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
             continue
         quality.extend({**ref, **x} for x in r["quality"]["quality_intervals"])
         events.extend({**ref, **x} for x in r["quality"]["events"])
+        hints.extend({**ref, **x} for x in r["quality"]["hints"])
         for err in r["b_only_errors"]:
             errors.append(dict(ref, module="B_only", reason=err, status="failed"))
         elapsed.update(r["scene"]["time_s"])
@@ -258,6 +260,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
         ("quality_intervals", quality),
         ("scene_intervals", scene),
         ("quality_events", events),
+        ("quality_hints", hints),
         ("views", views),
         ("errors", errors),
         ("results", outputs),
@@ -270,6 +273,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
         unknown_duration=sum(m["duration_s"] is None for m in records),
         status=Counter(o["status"] for o in outputs),
         error_records=len(errors),
+        diagnostic_hints=Counter(h["reason"] for h in hints),
         quality_s={
             k: sum(
                 (r["end"] - r["start"]) * m["dt"]

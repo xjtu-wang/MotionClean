@@ -116,3 +116,35 @@ def test_metrics_match_once_and_no_label_fabrication():
     assert m["normal_lost_s"] == pytest.approx(0.05) and m["missed_s"] == 0
     out = routing_metrics([None, None], ["unassessed", "flat"], 0.1)
     assert out["R"] is None and out["F"] is None and out["pollution"] is None and out["U"] == 0.5
+
+
+def test_height_hints_are_diagnostic_and_translation_invariant(still):
+    f = features(still)
+    f["height"][:] = 0.03
+    f["height"][40:52] = 0.52
+    f["height"][60:65] = -0.1
+    f["hip"][90:105, 2] = 0.35
+    a = quality_scan(f)
+    assert not a["mask"].any()
+    assert {e["part"] for e in a["hints"]} == {"feet", "pelvis"}
+    assert len(a["hints"]) == 3 and not a["events"]
+    f["hip"][:, 2] += 100
+    f["height"] += 100
+    b = quality_scan(f)
+    assert [e["start"] for e in b["hints"]] == [40, 60, 90]
+    assert np.allclose([e["offset_m"] for e in a["hints"]], [e["offset_m"] for e in b["hints"]])
+    assert quality_scan(f, "A0")["hints"] == []
+
+
+def test_synchronized_leg_swing_is_not_an_isolated_flip(still):
+    from motionclean.quality_scan import Thresholds
+
+    with pytest.raises(ValueError):
+        Thresholds(jump_m=-1)
+    # Same peak per-joint speed. The coordinated control is never a confirmed corrupt cut.
+    joints = [i for i in still.human if still.names[i].startswith("Left") and still.nodes[i].channels]
+    assert len(joints) >= 2
+    still.local[70, joints[0]] = Rotation.from_euler("x", 2.3).as_quat()
+    assert quality_scan(features(still))["mask"][70] == 2
+    still.local[70, joints[1]] = Rotation.from_euler("x", 1.9).as_quat()
+    assert quality_scan(features(still))["mask"][70] == 1

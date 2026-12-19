@@ -27,6 +27,13 @@ class Thresholds:
     catchup_rad: float = 0.07
     drift_m: float = 0.065
     drift_s: float = 1.5
+    foot_high_hint_m: float = 0.15
+    foot_low_hint_m: float = 0.065
+    pelvis_low_hint_m: float = 0.43
+
+    def __post_init__(self):
+        if any(not np.isfinite(x) or x <= 0 for x in asdict(self).values()):
+            raise ValueError("expected finite positive quality thresholds")
 
 
 def angle_step(q):
@@ -189,6 +196,40 @@ def fit_calibration(records, min_takes=3):
             angle=float(np.clip(np.median([v["angle"] for v in rows.values()]) * 3, 0.45, 1.8)),
         )
     return result
+
+
+def height_hints(f, mask, thresholds):
+    """Report offsets from a local low envelope. No measured surface, no mask changes."""
+    hints = []
+    for a, b in ranges(f["valid"] & (mask != 2), f["frame"], f["time"], float(f["dt"])):
+        h = f["height"][a:b]
+        if np.isfinite(h).sum() < 5:
+            continue
+        base = float(np.nanquantile(h, 0.10))
+        hip = f["hip"][a:b, 2] - base
+        for part, kind, value, t in (
+            ("feet", "high_feet_or_flight", h - base, thresholds.foot_high_hint_m),
+            ("feet", "low_feet_or_level_change", base - h, thresholds.foot_low_hint_m),
+            ("pelvis", "low_root_or_floor_motion", -hip, -thresholds.pelvis_low_hint_m),
+        ):
+            for i, j in ranges(value > t):
+                peak = i + int(np.argmax(value[i:j]))
+                start, end = interval(f["frame"], a + i, a + j)
+                hints.append(
+                    dict(
+                        start=start,
+                        end=end,
+                        peak=int(f["frame"][a + peak]),
+                        part=part,
+                        reason=kind,
+                        low_envelope_m=base,
+                        offset_m=float(hip[peak] if part == "pelvis" else h[peak] - base),
+                        evidence=interval(f["frame"], a, b),
+                        measured_floor=False,
+                        authority="record",
+                    )
+                )
+    return sorted(hints, key=lambda r: r["start"])
 
 
 def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
@@ -407,6 +448,7 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
         mask=mask,
         quality_intervals=sorted(records, key=lambda r: r["start"]),
         events=events,
+        hints=height_hints(f, mask, t) if mode != "A0" else [],
         mode=mode,
         thresholds=asdict(t),
         calibration_group=str(f["group"]),
