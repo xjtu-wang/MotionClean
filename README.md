@@ -6,7 +6,7 @@ A 判断记录质量。B 单独判断交互、地形和给定假设下的平地�
 
 ## 完整换脚缺口的折中实验
 
-[四版对照](evidence/lafan/index.html#bridge) · [实验结果与风险](docs/heel-bridge.md) · [逐条指标](evidence/lafan/bridge/by_take.csv) · [逐缺口证据](evidence/lafan/bridge/episodes.csv) · [假接触反例](evidence/lafan/index.html#clearance)
+[四版对照](evidence/lafan/index.html#bridge) · [实验结果与风险](docs/heel-bridge.md) · [逐条指标](evidence/lafan/bridge/by_take.csv) · [逐缺口证据](evidence/lafan/bridge/episodes.csv) · [分预算复核清单](evidence/lafan/bridge-budget/selections.csv) · [假接触反例](evidence/lafan/index.html#clearance)
 
 77 条全量重算，共用空接触单向复核和仅合力条件。原始触点、严格虚拟跟、普通虚拟跟、折中方案的逐帧保留率分别为 **68.33%、68.63%、69.03%、68.79%**。折中版比严格版多保留 763 帧，少 600 个片段，严格满两秒的时长多 341.50 秒。步行保留 93.17%，从 779 段降到 567 段。
 
@@ -60,6 +60,7 @@ python scripts/audit_choices.py --check
 python scripts/build_results.py --check
 python scripts/check_lafan.py
 python scripts/check_bridge.py
+python scripts/bridge_budget.py --check
 python scripts/build_lafan.py --check
 python -m motionclean.study synthetic Motion-Curation-v3 runs/my-demo --workers 2
 ```

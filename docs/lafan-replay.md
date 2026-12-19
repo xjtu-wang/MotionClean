@@ -50,18 +50,21 @@ PY
 
 ## 查验已有结果
 
-本地 `.venv/bin/python scripts/check_lafan.py` 检查 66 张表、各自清单、定位区间散列、分组守恒和配对差分。`.venv/bin/python scripts/check_bridge.py` 另核 24 张折中方案对照表，复查整段接回、两秒覆盖、合成案例与逐次干预的分母。`.venv/bin/python scripts/build_lafan.py --check` 核对离线页面与汇总表的一致性。可用本机已有的 Chrome 执行 `node scripts/check_lafan.mjs` 做交互和窄屏回归。原 HOLD 的 38 张表和盲审包由 [另一组检查](reproduction.md)管理。
+本地 `.venv/bin/python scripts/check_lafan.py` 检查 66 张表、各自清单、定位区间散列、分组守恒和配对差分。`.venv/bin/python scripts/check_bridge.py` 另核 24 张折中方案对照表，复查整段接回、两秒覆盖、合成案例与逐次干预的分母。`.venv/bin/python scripts/bridge_budget.py --check` 根据相邻片段长度独立重建[复核预算表和选点表](../evidence/lafan/bridge-budget/)。`.venv/bin/python scripts/build_lafan.py --check` 核对离线页面与汇总表的一致性。可用本机已有的 Chrome 执行 `node scripts/check_lafan.mjs` 做交互和窄屏回归。原 HOLD 的 38 张表和盲审包由 [另一组检查](reproduction.md)管理。
 
-在 62 工程根运行下列命令，沿用上面的环境。第一项复核已发布的 1,101 个文件，展开压缩的判定向量、重建三组清洗索引、逐行核对两份训练适配输出。第二项还会从原 ZIP 在内存重算四次扫描和全部脚跟、力矩判定，用精确数组比较检查时序、缺测位置、切点和每个样本。复算过程中保持部署版本不变。第三项查验 `bridge-r1` 与三组报告的校验和，从原包重读趾点，按原切边和换面关系逐帧重建各父方案、接回区间和训练起点计数。三项均不写新数据集或覆盖旧结果。
+在 62 工程根运行下列命令，沿用上面的环境。第一项复核已发布的 1,101 个文件，展开压缩的判定向量、重建三组清洗索引、逐行核对两份训练适配输出。第二项还会从原 ZIP 在内存重算四次扫描和全部脚跟、力矩判定，用精确数组比较检查时序、缺测位置、切点和每个样本。复算过程中保持部署版本不变。第三项查验 `bridge-r1` 与三组报告的校验和，从原包重读趾点，按原切边和换面关系逐帧重建各父方案、接回区间和训练起点计数。第四项将各组预算选择放回各自严格跟掩码的内存副本，重新逐段核对满两秒的时长和片段数量。四项均不写新数据集或覆盖旧结果。
 
 ```bash
 L=/data1/wang_hu/dataset/lafan/lafan1.zip
 python scripts/check_lafan.py --runs runs/lafan
 python scripts/check_lafan.py --runs runs/lafan --archive "$L" --workers 2
 python scripts/check_bridge.py --runs runs/lafan --archive "$L"
+python scripts/bridge_budget.py --check --runs runs/lafan
 ```
 
 [整段接回的独立复核](../evidence/lafan/bridge_check.json)在 62 使用 `56ddf74` 完成。另核验了 184 项文件、1,490,016 个父方案逐帧判定、1,636 处候选及 600 处接回。每条录制的四个主方案和限长版均复算了原始时长、片段边界及两种训练起点，共 385 组。九帧非零干预均未越过原断边，其中 32 处超出原折中连续片段。
+
+复核预算脚本在 `74131a3` 上对 67 条有新增缺口的录制回放了 18 组独立选择和合计 2,185 个入选位置。同一位置会出现在不同的预算中。所有回放的新增帧、减少段数和满两秒覆盖增量均与[汇总](../evidence/lafan/bridge-budget/budgets.csv)一致，所有清单都保留未审状态。另以 40 组小样本逐一枚举所有组合，核对每档预算的最优解和随机期望。
 
 [原包回放回执](../evidence/lafan/source_replay.json)记录了在 62 上用 `9914e27` 独立回放的结果。两个工作进程耗时 288.30 秒。77 条全部通过，逐值比对了 18,942 个扫描数组、231 份边界、123,335 行视图和 16,478 组掩码，共 106,287,808 个配置与源帧的判定。重复对照只验证实现和记录的一致性，不提供新的接触或场景真值。
 
