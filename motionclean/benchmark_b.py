@@ -507,7 +507,7 @@ def _selection(folder, takes, seed, n_each=5):
                 token = stable_seed((meta["sha256"], j, pair, name, i), draw_seed)
                 draws.append(
                     dict(
-                        case_id=f"D{token:012X}"[:10],
+                        case_id=f"C{token:012X}"[:10],
                         id=meta["id"],
                         source=meta["source"],
                         family=meta["family"],
