@@ -44,6 +44,8 @@ ARMS = (
     "union_root",
     "dual",
     "dual_root",
+    "asymmetric",
+    "asymmetric_root",
 )
 TOLERANCES = (1.05e-6, 2e-5, 5e-5, 2e-4)
 
@@ -171,7 +173,25 @@ def signatures(m, details=None):
 
     tight, loose, wide, high = [events(rotation, theta) for theta in TOLERANCES]
     euler = events(raw, TOLERANCES[1])
-    dual = loose + high + euler + events(raw, TOLERANCES[3])
+    dual_so3 = loose + high
+    dual_euler = euler + events(raw, TOLERANCES[3])
+    dual = dual_so3 + dual_euler
+
+    def asymmetric(dq, items):
+        out = []
+        for (j, b), strong, supported in items:
+            # A smooth inflection can straddle a single apparently linear sample.
+            # Compare flanking curvatures in the same coordinates as the proposal.
+            if b == j + 1:
+                left = dq[j - 1] - dq[j - 2]
+                right = dq[b] - dq[b - 1]
+                denom = np.linalg.norm(left) + np.linalg.norm(right)
+                if np.linalg.norm(left + right) < 0.25 * denom:
+                    continue
+            out.append(((j, b), strong, supported))
+        return out
+
+    no_inflections = asymmetric(rotation, dual_so3) + asymmetric(raw, dual_euler)
     idx = {
         "reference": {x for x, _, _ in tight},
         "loose": {x for x, _, _ in loose},
@@ -184,6 +204,8 @@ def signatures(m, details=None):
         "union_root": {x for x, c, s in loose + euler if c and s},
         "dual": {x for x, c, _ in dual if c},
         "dual_root": {x for x, c, s in dual if c and s},
+        "asymmetric": {x for x, c, _ in no_inflections if c},
+        "asymmetric_root": {x for x, c, s in no_inflections if c and s},
     }
     return idx
 
@@ -312,6 +334,10 @@ def aggregate(records):
                 prior=sum(r["existing"] for r in column),
                 added=sum(r["exact"] and not r["existing"] for r in column),
                 unsafe_takes=sum(bool(r["unsafe_centers"]) for r in column),
+                at_least_cm=sum(r.get("peak_m", 0.0) >= 0.01 for r in column),
+                unsafe_at_least_cm=sum(
+                    bool(r["unsafe_centers"]) and r.get("peak_m", 0.0) >= 0.01 for r in column
+                ),
                 peak_median_m=np.median(peaks) if peaks else None,
                 peak_p95_m=np.quantile(peaks, 0.95) if peaks else None,
                 **{
@@ -352,6 +378,7 @@ def experiment(run, root, out, workers=1):
             root="parent-frame linear translation, curved flanks, non-stationary, <150 ms",
             controls="unmodified whole take, matched noisy subclip, and synthetic continuous source controls",
             caution="standalone diagnostic not conditional on other A events; exact timing does not prove erased data",
+            asymmetric="single-frame events suppressed if norm(L + R) < 0.25 (norm(L) + norm(R)) in the proposing representation",
             authority="record_only",
         ),
     )

@@ -32,6 +32,8 @@ def test_smooth_motion_can_match_both_channel_and_root_signatures(rate):
     m = sinusoid(rate)
     x = signatures(m)
     assert len(x["dual_root"]) == 7
+    assert not x["asymmetric_root"]
+    assert not x["asymmetric"]
     decision = {r["arm"]: r for r in score(m, None, x)}["dual_root"]
     assert decision["base_centers"] > 0 and decision["usable_centers"] == 0
     assert (
