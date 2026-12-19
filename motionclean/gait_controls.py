@@ -56,6 +56,7 @@ def sequence(
     pitch_heel=0.0,
     pitch_fraction=1.0,
     pitch_wave=0.0,
+    prevent_dip=False,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
@@ -164,6 +165,10 @@ def sequence(
             dz = pitch_heel * ((1 - g) * (k == 6) + g * (k + 2 == 6))
             angle = -np.arcsin(dz / 0.2)
             foot_z += dz
+        if prevent_dip:
+            if not align_toes or pitch_heel:
+                raise ValueError("tip constraint only applies to aligned terrain")
+            angle = np.maximum(angle, 0.0)
         sa, ca = np.sin(angle), np.cos(angle)
         heel.append(np.column_stack([y - 0.04, foot_z]))
         toe.append(np.column_stack([y - 0.04 + 0.20 * ca, foot_z + 0.20 * sa]))
@@ -200,6 +205,23 @@ def sequence(
         np.testing.assert_allclose(
             result.xyz[:, result.names.index(side + "Ankle_tip"), 1:], toe[j], atol=2e-9, rtol=0
         )
+    if prevent_dip:
+        keys = np.flatnonzero(q < 1e-6)
+        active = i[keys] % 2
+        seen = result.xyz[
+            keys,
+            np.array([result.names.index(side + "Ankle") for side in ("Left", "Right")])[active],
+            1:,
+        ]
+        tips = np.stack(toe, axis=1)[keys, active]
+        # Invert the two-dimensional rigid toe vector to recover the heel.
+        vec = tips - seen
+        unit = (0.16 * vec + 0.08 * np.column_stack([-vec[:, 1], vec[:, 0]])) / (0.16**2 + 0.08**2)
+        point = tips - 0.20 * unit
+        np.testing.assert_allclose(point, np.stack(heel, axis=1)[keys, active], atol=2e-9, rtol=0)
+        np.testing.assert_allclose(point[:, 1], z[keys], atol=2e-9, rtol=0)
+        if (tips[:, 1] < z[keys] - 1e-9).any():
+            raise ArithmeticError("support penetration")
     air = (q > 1e-6) & (q < 1 - 1e-6) & flight
     support = (i == 6) & (q < 1e-6)
     transition = ((i == 5) & (q > 1e-6)) | (i == 6)

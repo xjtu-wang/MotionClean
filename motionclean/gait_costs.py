@@ -13,6 +13,7 @@ from .run_gait_report import paired
 
 GROUPS = {
     "planar": (
+        "landing_delta",
         "terrain",
         "ankle",
         "incline",

@@ -92,6 +92,13 @@ def sensor(archive, name):
     return pitch_ratio(m)
 
 
+@lru_cache(21)
+def heights(archive, name):
+    from .gait_levels import relative
+
+    return relative(load(archive, catalog(archive)[name])[0])
+
+
 def evidence(archive, folder, panel, row):
     index = row["index"]
     stored = restore(folder / "measure" / f"{index:05d}.npz", row["measure"])
@@ -114,7 +121,11 @@ def read_truth(folder, row):
 
 
 def raw_output(t, s, d, info, ref, *, extended=False):
-    if extended == "air":
+    if extended == "level":
+        from .gait_levels import ARMS
+
+        methods, details, gap_arms, shown = ARMS, ARMS, ("landing",), "landing"
+    elif extended == "air":
         from .gait_air import ARMS
 
         methods, details, gap_arms, shown = ARMS, ARMS, ("air", "boundary"), "air"
@@ -179,7 +190,14 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = MAIN if extended else TRIALS
-    if extended == "air":
+    if extended == "level":
+        from .gait_levels import ARMS, protect, relative
+
+        methods = ARMS
+        key = row["info"][0].get("take")
+        offset = heights(archive, key) if c is None else relative(c.motion)
+        protect(t, s, w, d, available(parts, archive, key), offset)
+    elif extended == "air":
         from .gait_air import ARMS
         from .gait_air import evaluate as air_score
 
@@ -234,7 +252,11 @@ def evaluate(job):
 
 def aggregate(packs, panel, *, extended=False):
     methods = MAIN if extended else TRIALS
-    if extended == "air":
+    if extended == "level":
+        from .gait_levels import ARMS
+
+        methods = ARMS
+    elif extended == "air":
         from .gait_air import ARMS
 
         methods = ARMS

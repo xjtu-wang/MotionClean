@@ -76,13 +76,24 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = paired
         expected = sum(len(x[4]) for x in todo)
-    elif panel == "single" or panel.startswith("air-"):
+    elif panel == "contrast":
+        from .gait_confirm import ARMS, evaluate_control, trials
+
+        todo = list(trials())
+        evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
+        func = evaluate_control
+        expected = len(todo) * len(ARMS)
+    elif panel == "single" or panel.startswith(("air-", "level-")):
         from .gait_replay import MAIN, evaluate
 
-        frozen = panel.removeprefix("air-")
+        kind, _, frozen = panel.partition("-")
+        if not frozen:
+            kind, frozen = True, "single"
+        if kind == "level":
+            from .gait_levels import ARMS
         folder, receipt, rows = verified(archive, root, frozen)
         evidence = digest(folder / "checksums.json")
-        todo = [(archive, folder, frozen, row, True if panel == "single" else "air") for row in rows]
+        todo = [(archive, folder, frozen, row, kind) for row in rows]
         func = evaluate
         expected = receipt["cases"]
         if panel == "single":
@@ -108,7 +119,7 @@ def score(archive, root, panel, workers, start, stop):
         )
     )
     for i, result in enumerate(parallel(func, todo[start:end], workers), start):
-        if panel == "air-raw":
+        if panel.endswith("-raw"):
             cases = [dict(__table=k, **x) for k, v in result.items() for x in v]
         else:
             cases = result if panel == "target" else result["cases"]
@@ -153,7 +164,7 @@ def publish(dest, lines):
     receipt = None
     for receipt, piece in read_stream(lines):
         cases.extend(piece)
-    if receipt is not None and receipt["panel"] == "air-raw":
+    if receipt is not None and receipt["panel"].endswith("-raw"):
         from collections import defaultdict
 
         from .gait_replay import aggregate
@@ -163,14 +174,21 @@ def publish(dest, lines):
             pack[row.pop("__table")].append(row)
         if len(pack["by_take"]) != receipt["cases"] * len(receipt["arms"]):
             raise ValueError("missing raw table")
-        save(dest, aggregate([pack], "raw", extended="air"), receipt)
+        save(dest, aggregate([pack], "raw", extended=receipt["panel"].split("-")[0]), receipt)
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] == "air-ik":
+    if receipt["panel"] == "contrast":
+        from .gait_confirm import summarize
+
+        save(dest, summarize(cases), receipt)
+        return
+    if receipt["panel"].endswith("-ik"):
         from .gait_replay import aggregate
 
-        save(dest, aggregate([dict(cases=cases)], "ik", extended="air"), receipt)
+        save(
+            dest, aggregate([dict(cases=cases)], "ik", extended=receipt["panel"].split("-")[0]), receipt
+        )
         return
     data = dict(cases=cases)
     for key, cols in (("summary", ("mode",)), ("strata", ("group", "mode"))):
@@ -187,7 +205,19 @@ if __name__ == "__main__":
     host.add_argument(
         "--panel",
         required=True,
-        choices=("target", "single", "air-raw", "air-batch", "air-ik", "air-single"),
+        choices=(
+            "target",
+            "single",
+            "air-raw",
+            "air-batch",
+            "air-ik",
+            "air-single",
+            "level-raw",
+            "level-ik",
+            "level-batch",
+            "level-single",
+            "contrast",
+        ),
     )
     host.add_argument("--workers", type=int, default=2)
     host.add_argument("--start", type=int, default=0)
