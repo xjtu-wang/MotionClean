@@ -129,10 +129,14 @@ def noise_probe(m, sigmas=(0.0, 0.01, 0.025, 0.05, 0.1), seeds=(2026, 2027, 2028
             x = m.raw.copy()
             x[:, channels] += np.random.default_rng(seed).normal(0, sigma, (len(x), len(channels)))
             rel, q = pose_channels(from_raw(m, x))
+            unchanged = {}
             for skip in (0, 1, 3, 6):
                 for w in (1, 3, 5):
                     row = survey(rel, q, w, skip)
-                    common = (row["j"] >= 4) & (row["j"] < len(rel) - skip - 3)
+                    if not skip:
+                        unchanged[w] = row
+                    common = (row["j"] >= 6) & (row["j"] < len(rel) - skip - 5)
+                    clean = unchanged[w]["simple"][: len(common)]
                     result.append(
                         dict(
                             skip=skip,
@@ -144,6 +148,8 @@ def noise_probe(m, sigmas=(0.0, 0.01, 0.025, 0.05, 0.1), seeds=(2026, 2027, 2028
                             common_n=common.sum(),
                             simple=row["simple"].sum(),
                             simple_common=row["simple"][common].sum(),
+                            prior_same_location=(clean & common).sum(),
+                            simple_added=(common & row["simple"] & ~clean).sum(),
                             strict=row["strict"].sum(),
                             strict_common=row["strict"][common].sum(),
                             three_locations=row["j"][
@@ -152,6 +158,28 @@ def noise_probe(m, sigmas=(0.0, 0.01, 0.025, 0.05, 0.1), seeds=(2026, 2027, 2028
                         )
                     )
     return result
+
+
+def rate_probe(m):
+    """Same pre-gap source time and 4 source periods lost. Decimation only."""
+    rel, q = pose_channels(m)
+    positions = np.arange(40, 1090, 4)
+    out = []
+    for stride in (1, 2, 4):
+        for count in (0, 4 // stride):
+            r = survey(rel[::stride], q[::stride], skip=count)
+            j = np.searchsorted(r["j"], positions // stride + 1)
+            out.append(
+                dict(
+                    stride=stride,
+                    dt=m.dt * stride,
+                    skip_s=count * stride * m.dt,
+                    n=len(j),
+                    simple=r["simple"][j].sum(),
+                    strict=r["strict"][j].sum(),
+                )
+            )
+    return out
 
 
 if __name__ == "__main__":
@@ -174,5 +202,6 @@ if __name__ == "__main__":
             sha256=J1,
             scope="single_take_development_only",
             probes=noise_probe(load_source(args.root, meta)),
+            decimation=rate_probe(load_source(args.root, meta)),
         ),
     )
