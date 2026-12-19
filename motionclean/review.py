@@ -283,6 +283,19 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
     protocol = read(private / "protocol.json")
     if protocol["snapshot"] != digest(scan / "checksums.json"):
         raise ValueError("different source snapshot")
+    if protocol["keys"]["development"] != digest(private / "development_key.jsonl"):
+        raise ValueError("modified development mapping")
+    if read(private / "render_status.json")["development"]["index_sha256"] != digest(
+        folder / "development/index.jsonl"
+    ):
+        raise ValueError("changed development media")
+    if any(
+        c["split"] != "development"
+        or meta[c["id"]]["split"] != "development"
+        or meta[c["id"]]["sha256"] != c["sha256"]
+        for c in key
+    ):
+        raise ValueError("review has a non-development take or stale source")
     raw = {r["case_id"]: r for r in rows(folder / "development/index.jsonl")}
     final.mkdir(parents=True, exist_ok=False)
     ok = [r["case_id"] for r in key if raw[r["case_id"]]["render_status"] == "passed"]

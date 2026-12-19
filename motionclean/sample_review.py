@@ -315,6 +315,7 @@ def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100, extra_exclude
         dict(
             **environment(),
             snapshot=digest(scan / "checksums.json"),
+            keys={g: digest(private / (g + "_key.jsonl")) for g in ("development", "test")},
             dev_method="disjoint cells, no replacement, context may overlap",
             summary=summary,
             original_denominators=denom,
@@ -339,6 +340,7 @@ def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100, extra_exclude
         status[name] = dict(
             counts=Counter(r["render_status"] for r in media),
             seconds=sum(r.get("elapsed_s", 0) for r in media),
+            index_sha256=digest(folder / "index.jsonl"),
         )
     write(private / "render_status.json", status)
     print(status)

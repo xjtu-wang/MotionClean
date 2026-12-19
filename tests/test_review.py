@@ -7,7 +7,11 @@ from motionclean.sample_review import stratify, uniform_time
 
 
 def test_detail_mapping_both_frame_rates(tmp_path, original):
-    out = tmp_path / "CB00ABB"
+    from motionclean.core import lines
+    from motionclean.delivery import verify_batch
+    from motionclean.review import write_app
+
+    out = tmp_path / "CB00ABB123"
     entry = render_case(original, dict(case_id=out.name, start=90, end=210, peak=145), out)
     assert entry["overview_frames"] == list(range(90, 210, 4))
     assert entry["detail_frames"] == list(range(90, 210))
@@ -21,6 +25,15 @@ def test_detail_mapping_both_frame_rates(tmp_path, original):
         ReviewRenderer(original, 0, 4, "leaks-class")
     with pytest.raises(FileExistsError):
         render_case(original, dict(case_id=out.name, start=90, end=210, peak=145), out)
+    lines(tmp_path / "index.jsonl", [entry])
+    write_app(tmp_path, [entry], blind=True, prefix="", source="synthetic", info=[])
+    assert verify_batch(tmp_path, True)[1]["decoded_frames"] == 150
+    (tmp_path / "private.txt").write_text("exclude this")
+    with pytest.raises(ValueError, match="unexpected or missing"):
+        verify_batch(tmp_path, True)
+    (out / "frame-0.png").write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="image content"):
+        verify_batch(tmp_path, True)
 
 
 def test_shortage_redistribution_and_time_weights():

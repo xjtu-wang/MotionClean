@@ -9,6 +9,11 @@ from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+if __package__:
+    from .hold_objects import check_server
+else:
+    from hold_objects import check_server
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Motion-Curation-v3"))
 import prepare_open_data as data
 
@@ -17,10 +22,44 @@ SIZE = 7259126563
 CHUNK = 64 << 20
 
 
-def fetch(root, workers):
+def fetch(root, workers, proxy):
+    check_server(root, "kuopio", proxy)
     root.mkdir(parents=True, exist_ok=True)
     for name in ("readme.txt", "info_participants.xlsx"):
-        data.get_file(root, data.BASE + name + "?download=1", True)
+        target = root / name
+        if target.exists():
+            data.check_payload(target, name)
+            continue
+        part = root / (name + ".part")
+        subprocess.run(
+            [
+                "curl",
+                "-q",
+                "-fsSL",
+                "--proxy",
+                proxy,
+                "--noproxy",
+                "",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "120",
+                "--retry",
+                "2",
+                "-C",
+                "-",
+                "-o",
+                str(part),
+                data.BASE + name + "?download=1",
+            ],
+            check=True,
+        )
+        data.check_payload(part, name)
+        part.rename(target)
     target = root / NAME
     if target.exists():
         data.check_payload(target, NAME)
@@ -48,6 +87,10 @@ def fetch(root, workers):
                     "curl",
                     "-q",
                     "-fsSL",
+                    "--proxy",
+                    proxy,
+                    "--noproxy",
+                    "",
                     "--proto",
                     "=https",
                     "--proto-redir",
@@ -96,6 +139,7 @@ def fetch(root, workers):
 if __name__ == "__main__":
     p = ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
+    p.add_argument("--fetch-via", required=True)
     p.add_argument("--workers", type=int, choices=(1, 2, 3), default=2)
     args = p.parse_args()
-    fetch(args.root, args.workers)
+    fetch(args.root, args.workers, args.fetch_via)

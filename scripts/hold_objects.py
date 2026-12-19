@@ -17,8 +17,24 @@ PREFIX = "data/bvh/100_percent_scale/"
 REMOTE = "https://github.com/rai-opensource/hold.git"
 
 
+def check_server(root, name, proxy):
+    """The acquisition entrypoints are confined to the requested host and loopback proxy."""
+    if (
+        not proxy
+        or not re.fullmatch(r"http://127\.0\.0\.1:\d+", proxy)
+        or not 0 < int(proxy.rsplit(":", 1)[1]) < 65536
+    ):
+        raise ValueError("use a loopback server Mihomo proxy")
+    if (
+        Path.cwd().resolve() != Path("/data1/wang_hu/MotionClean")
+        or root.resolve() != Path("/data1/wang_hu/dataset") / name
+        or "172.16.77.62" not in sp.check_output(["hostname", "-I"], text=True).split()
+    ):
+        raise ValueError("downloads only on 62 in the dedicated dataset directory")
+
+
 def git(root, *args, input=None):
-    return sp.check_output(["git", "-C", str(root), *args], input=input)
+    return sp.check_output(["git", "-C", str(root), "-c", "protocol.allow=never", *args], input=input)
 
 
 def manifest(root):
@@ -86,6 +102,10 @@ def hydrate(root, r, proxy):
                     os.environ,
                     HTTPS_PROXY=proxy,
                     HTTP_PROXY=proxy,
+                    no_proxy="",
+                    NO_PROXY="",
+                    https_proxy=proxy,
+                    http_proxy=proxy,
                     GIT_TERMINAL_PROMPT="0",
                     GIT_LFS_SKIP_SMUDGE="0",
                     GIT_CONFIG_COUNT="4",
@@ -153,6 +173,10 @@ def hydrate(root, r, proxy):
                 os.environ,
                 HTTPS_PROXY=proxy,
                 HTTP_PROXY=proxy,
+                no_proxy="",
+                NO_PROXY="",
+                https_proxy=proxy,
+                http_proxy=proxy,
                 GIT_TERMINAL_PROMPT="0",
                 GIT_LFS_SKIP_SMUDGE="0",
             ),
@@ -171,9 +195,11 @@ def main():
     p.add_argument("--workers", type=int, default=5, choices=range(1, 9))
     p.add_argument("--output", type=Path, required=True)
     args = p.parse_args()
-    if args.fetch_via and not re.fullmatch(r"http://127\.0\.0\.1:\d+", args.fetch_via):
-        p.error("use a loopback server proxy")
     root = args.root.resolve()
+    if args.fetch_via:
+        check_server(root, "hold", args.fetch_via)
+    if args.output.exists():
+        raise FileExistsError(args.output)
     items = sorted(manifest(root), key=lambda r: r["bytes"])
     print("originals", len(items), sum(r["bytes"] for r in items), flush=True)
 
