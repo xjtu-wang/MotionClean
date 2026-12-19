@@ -77,8 +77,11 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel in ("speed", "register", "stance-raw"):
-        if panel == "stance-raw":
+    if panel in ("speed", "register", "stance-raw", "clock-raw"):
+        if panel == "clock-raw":
+            from .gait_clock import SCHEDULES as ARMS
+            from .gait_clock import run
+        elif panel == "stance-raw":
             from .gait_stance import ARMS, run
         elif panel == "register":
             from .gait_register import ARMS, run
@@ -115,8 +118,11 @@ def score(archive, root, panel, workers, start, stop):
         "stance",
         "reach",
         "change",
+        "clock",
     ):
-        if panel == "change":
+        if panel == "clock":
+            from .gait_clock import ARMS, measure, trials
+        elif panel == "change":
             from .gait_change import ARMS, measure, trials
         elif panel == "reach":
             from .gait_reach import ARMS, measure, trials
@@ -261,6 +267,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "clock-raw":
+            from .gait_clock import raw_summary
+
+            save(dest, raw_summary(pack), receipt)
+            return
         if receipt["panel"] == "stance-raw":
             from .gait_stance import raw_summary
 
@@ -293,8 +304,11 @@ def publish(dest, lines):
         "stance",
         "reach",
         "change",
+        "clock",
     ):
-        if receipt["panel"] == "change":
+        if receipt["panel"] == "clock":
+            from .gait_clock import summarize
+        elif receipt["panel"] == "change":
             from .gait_change import summarize
         elif receipt["panel"] == "reach":
             from .gait_reach import summarize
@@ -390,6 +404,8 @@ if __name__ == "__main__":
             "reach-raw",
             "change",
             "change-raw",
+            "clock",
+            "clock-raw",
             "change-batch",
             "change-single",
             "change-ik",
