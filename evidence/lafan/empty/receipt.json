@@ -1,0 +1,31 @@
+{
+  "comparisons": 4851,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "05b9db9b8031f8c0a2b6ad3242a881bd58f438db",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "frames": 496672,
+  "inputs": {
+    "check-empty-r1": "330cf0f91f5dab675c3856b5b1bb5df36ce35c809f9c48a23431f6fe479d13cf",
+    "guard-empty-r1": "78a2f00f0b7d29547987770b59f7a94df6d235bc07b05fb670f1d2395abf5504",
+    "local-r2": "6936a8036323ee8425d85264fc889dc8bc8921d278abde6cdb142196d1ec767a",
+    "probes-r1": "d82449ff9f87d1ec4abbe4b77caf358e473cf14de430ae7d719793643ef77962",
+    "transfer-r1": "26afd7252e1e7143556414663110445ed3fd29b9033f590021128f54a3da24ae",
+    "wrench-r1": "1ac9d015a0683fe3d77210b91fd3adae39210f68ef787a9c88af51340281727b"
+  },
+  "paired_stress": 290,
+  "takes": 77,
+  "wall_s": 149.801189847989,
+  "workers": 2
+}
