@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动作复核 · C001</title>
+<style>
+body{margin:0 auto;max-width:1140px;background:#101820;color:#eff5f7;padding:4vw;font:16px/1.7 system-ui,sans-serif}
+h1{font-size:clamp(22px,4vw,34px);margin:.2em 0}h2{font-size:18px;font-weight:500}small,summary,a{color:#76ddcb}p{color:#c1d1db}
+video,img{width:100%;border-radius:8px}section{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+details{margin:24px 0;border-top:1px solid #3d525b;padding:16px 0}summary{cursor:pointer;font-weight:bold}
+nav{display:flex;gap:10px;flex-wrap:wrap}nav a{background:#1d303b;padding:6px 15px;border-radius:4px}
+@media(max-width:820px){section{grid-template-columns:1fr}}
+</style>
+<small>视频复核示例　 /　 C001　 /　 合成数据</small>
+<h1>三视角动作检查</h1>
+<p>请先独立判断动作记录是否连续、是否有物体交互证据、平地能否解释支撑。可暂时保留未知。两段回放来自同一段 120 Hz 骨架，源帧区间为 [90, 210)。</p>
+<section><div><h2>原速 · 30 fps 抽帧</h2><video controls loop muted playsinline src="normal.mp4"></video></div>
+<div><h2>慢放 · 每个源帧都保留</h2><video controls loop muted playsinline src="synthetic-review.mp4"></video></div></section>
+<h2>源帧近看</h2>
+<nav>
+<a href="detail_01.png" target="detail">143</a><a href="detail_02.png" target="detail">144</a><a href="detail_03.png" target="detail">145</a><a href="detail_04.png" target="detail">146</a><a href="detail_05.png" target="detail">147</a>
+</nav>
+<p>切换原始帧号，检查两个脚尖及根节点的世界位置。金色水平线是该合成样例的已知地面。</p>
+<iframe name="detail" title="关键帧" style="border:0;width:100%;aspect-ratio:1440/657" src="detail_02.png"></iframe>
+<details><summary>展开观察、反证与合成答案</summary>
+<p>Y/Z 和斜视图中，全身在第 145 帧同时横移，前后两帧双脚位置一致。X/Z 视图看不见沿 Y 的位移，原速抽帧也未包含该帧。</p>
+<p>反例包括相机突然跟随、真实滑步、单关节误跟踪。三视角采用同一固定坐标。用原始 FK 复核两脚及根节点的共同位移，局部关节仍平滑。注入记录确认了 0.27 m 的单帧脉冲。质量应标记为局部损坏，先保护求导边界，不能将该帧解释成额外外力或地形变化。</p>
+<p>该例仅验证工作流。真实坐姿的接触物和承重需要独立证据。</p>
+</details>
+<a href="synthetic-review.json">慢放帧映射</a>　<a href="normal.json">原速帧映射</a>　<a href="human_review.csv">空白精审记录表</a>
+</html>
