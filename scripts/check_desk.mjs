@@ -50,6 +50,10 @@ try{
  await until('document.getElementById("video")?.readyState >= 3')
  assert.equal(await ev('el("video").poster'),"")
  assert.equal(await ev('el("clock").textContent==="源帧 "+current().overview_frames[0]'),true)
+ await ev("el('video').play()")
+ await until("el('video').currentTime>0.18")
+ await ev("el('video').pause();el('video').currentTime=0")
+ await until('el("clock").textContent==="源帧 "+current().overview_frames[0]')
  const info=await ev('({code:current().case_id,cases:cases.length,hidden:el("reveal").open,width:el("video").videoWidth,source:el("range").innerText})')
  assert.equal(info.width,1200);assert.equal(info.hidden,false)
  for(const [width,height] of [[1440,1000],[390,900]]){
@@ -90,6 +94,8 @@ try{
  if(await ev('!!current().evidence')){
    await ev("el('reveal').open=true")
    await until("el('revealed').querySelector('img')?.naturalWidth===1200")
+   await ev("el('revealed').querySelector('video').play()")
+   await until("el('revealed').querySelector('video').currentTime>0.2")
  }
  assert.deepEqual(errors,[])
  console.log(JSON.stringify({page,info,checks:'playback detail keyframes keyboard form export import evidence desktop mobile',errors}))

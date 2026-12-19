@@ -25,10 +25,21 @@ W, H = 1200, 544
 
 @lru_cache(maxsize=8)
 def font(size, bold=False):
-    try:
-        return ImageFont.truetype("DejaVuSans" + ("-Bold" if bold else "") + ".ttf", size)
-    except OSError:
-        return ImageFont.load_default(size=size)
+    # Pillow's bundled typeface is pinned by uv.lock. System fallback varies across hosts.
+    return ImageFont.load_default(size=size + int(bold))
+
+
+def renderer_environment():
+    return dict(
+        font=font(14).getname(),
+        dimensions=[W, H],
+        fps=30,
+        codec="libx264",
+        **{
+            name: subprocess.check_output([name, "-version"], text=True).splitlines()[0]
+            for name in ("ffmpeg", "ffprobe")
+        },
+    )
 
 
 def projection(yaw, pitch):

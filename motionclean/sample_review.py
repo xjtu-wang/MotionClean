@@ -13,7 +13,7 @@ import numpy as np
 from .core import digest, interval, lines, ranges, read, stable_seed, write
 from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .pipeline import verify_snapshot
-from .render import render_case
+from .render import render_case, renderer_environment
 
 QUOTA = {"severe": 30, "near": 25, "disagreement": 20, "random_pass": 15, "rare": 10}
 
@@ -315,6 +315,7 @@ def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100, extra_exclude
         dict(
             **environment(),
             snapshot=digest(scan / "checksums.json"),
+            renderer=renderer_environment(),
             keys={g: digest(private / (g + "_key.jsonl")) for g in ("development", "test")},
             dev_method="disjoint cells, no replacement, context may overlap",
             summary=summary,
