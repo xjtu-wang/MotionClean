@@ -1,0 +1,13 @@
+experiment,status,scope,prerequisite_or_evidence
+offline,passed,synthetic,offline.log
+ingest_boundaries,ready,synthetic,pytest
+quality_injections,ready,synthetic,pytest
+support_3d,ready,synthetic,pytest
+hold_scan,missing_data,real_motion,HOLD LFS download in progress
+real_fault_rate,insufficient_labels,real_motion,independent timed human labels
+support_counterfactual,insufficient_labels,real_motion,measured external forces or matched independent evidence
+kuopio_sensor,missing_data,real_sensor,verified archive and static and swing checks
+robot_adapter,ready,synthetic,pytest
+robot_retarget,missing_data,robot,robot and retargeter absent
+paired_policy,missing_data,robot,no trainer or policy or independently labeled test set
+human_blind,insufficient_labels,human,no completed independent ballots

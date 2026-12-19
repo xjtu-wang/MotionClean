@@ -1,0 +1,21 @@
+{
+  "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+  "cloud": "xjtu-wang/MotionClean",
+  "initial_cloud_refs": [],
+  "scope": "Motion-Curation-v3/",
+  "raw_reader": "render_review.py:read_bvh, fk (single-root BVH)",
+  "acquisition": "prepare_open_data.py (two public sources)",
+  "regression": ["check_dynamic_support.py", "verify_offline.py"],
+  "synthetic": "synthetic.bvh (360 frames, deliberate root impulse, excluded from real corpus)",
+  "initial_real_data": [],
+  "retargeter": null,
+  "robot_model": null,
+  "simulator": null,
+  "train_entrypoint": null,
+  "policy_checkpoint": null,
+  "verified_human_labels": null,
+  "server_workspace": "/data1/wang_hu/MotionClean",
+  "data_root": "/data1/wang_hu/dataset",
+  "dataset_allowlist": ["hold/data/bvh/100_percent_scale (non-mirrored)", "kuopio (Zenodo 10559504, mocap C3D, metadata, participants 01-17)"],
+  "decision": "Research indexes only. No default training changes. Split by original take for HOLD and subject for Kuopio."
+}

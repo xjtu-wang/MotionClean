@@ -1,0 +1,18 @@
+30 Hz rear_static        projection_inside=False loaded_feasible=False flight_feasible=False midpoint_CoP_m=-0.200000
+30 Hz rear_dynamic       projection_inside=False loaded_feasible=True flight_feasible=False midpoint_CoP_m=0.000227
+30 Hz center_accel       projection_inside=True loaded_feasible=False flight_feasible=False midpoint_CoP_m=-0.200000
+30 Hz angular_momentum   projection_inside=True loaded_feasible=True flight_feasible=False midpoint_CoP_m=0.000000
+30 Hz flight             projection_inside=True loaded_feasible=False flight_feasible=True midpoint_CoP_m=nan
+60 Hz rear_static        projection_inside=False loaded_feasible=False flight_feasible=False midpoint_CoP_m=-0.200000
+60 Hz rear_dynamic       projection_inside=False loaded_feasible=True flight_feasible=False midpoint_CoP_m=0.000057
+60 Hz center_accel       projection_inside=True loaded_feasible=False flight_feasible=False midpoint_CoP_m=-0.200000
+60 Hz angular_momentum   projection_inside=True loaded_feasible=True flight_feasible=False midpoint_CoP_m=0.000000
+60 Hz flight             projection_inside=True loaded_feasible=False flight_feasible=True midpoint_CoP_m=nan
+120 Hz rear_static        projection_inside=False loaded_feasible=False flight_feasible=False midpoint_CoP_m=-0.200000
+120 Hz rear_dynamic       projection_inside=False loaded_feasible=True flight_feasible=False midpoint_CoP_m=0.000014
+120 Hz center_accel       projection_inside=True loaded_feasible=False flight_feasible=False midpoint_CoP_m=-0.200000
+120 Hz angular_momentum   projection_inside=True loaded_feasible=True flight_feasible=False midpoint_CoP_m=0.000000
+120 Hz flight             projection_inside=True loaded_feasible=False flight_feasible=True midpoint_CoP_m=nan
+BVH headers OK 1 commit c54640754f0ef45431caf31ac3efaf4959b74766
+Checked mock.zip 1afc0b7060a0ac07485dd9546f477ffc
+PASS: dynamics, download guards, FK, original-frame mapping, H.264 frame counts

@@ -1,0 +1,23 @@
+[project]
+name = "motionclean"
+version = "0.1.0"
+description = "Reversible motion curation and auditable human review"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "numpy>=1.26,<2.3",
+    "scipy>=1.13,<1.16",
+    "pillow>=10,<13",
+    "osqp>=1.0,<2",
+    "ezc3d>=1.5,<2",
+    "openpyxl>=3.1,<4"
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 105
