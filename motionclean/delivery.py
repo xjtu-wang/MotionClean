@@ -26,6 +26,7 @@ PUBLIC = {
     "views",
     "keys",
     "overview_frames",
+    "extended_frames",
     "detail_frames",
     "scale_px_m",
     "detail_scale_px_m",
@@ -66,9 +67,14 @@ def validate_movie(folder, name, case):
     require(set(meta) == MAP and meta["case_id"] == case["case_id"], "bad map fields")
     a, b = meta["start"], meta["end"]
     dt = case["dt"]
-    require(case["start"] <= a < b <= case["end"] and meta["source_dt"] == dt, "clock or range mismatch")
+    covers = (
+        a <= case["start"] < case["end"] <= b
+        if name == "extended"
+        else case["start"] <= a < b <= case["end"]
+    )
+    require(covers and meta["source_dt"] == dt, "clock or range mismatch")
     source = np.arange(a, b)
-    slow = name != "overview"
+    slow = name not in ("overview", "extended")
     expected = source[video_indices(source * dt, slow)].tolist()
     require(
         meta["source_frames"] == expected
@@ -102,7 +108,7 @@ def validate_case(job):
     raw = Path(uid) if blind else Path("raw") / uid
     allowed = []
     count = Counter(cases=1)
-    for name in ("overview", "detail"):
+    for name in ["overview", "detail"] + (["extended"] if case["extended_frames"] else []):
         count["decoded_frames"] += validate_movie(folder / raw, name, case)
         count["videos"] += 1
         allowed.extend([raw / (name + s) for s in [".mp4", ".json"]])

@@ -292,7 +292,7 @@ class ReviewRenderer:
         ids = video_indices(self.m.time[lo:hi], slow) + lo
         if slow and not np.array_equal(np.unique(ids), np.arange(lo, hi)):
             raise ValueError("missing detail frame")
-        mode = "DETAIL" if slow else "OVERVIEW"
+        mode = name.upper()
         movie(path, (self.render(j, mode, overlay) for j in ids), len(ids))
         frames = self.m.frames[ids].tolist()
         times = self.m.time[ids].tolist()
@@ -327,6 +327,18 @@ def render_case(m, case, folder):
     # The short window has its own fixed framing. A long sprint must not shrink every key image.
     close = ReviewRenderer(m, lo, hi, case["case_id"])
     detail = close.movie(folder, "detail", lo, hi, True)
+    # Provide neutral long context for approach/recovery and drift without consulting an alarm.
+    extended = []
+    for r, s in m.pieces():
+        if not (r <= a < b <= s):
+            continue
+        length = min(s - r, round(24 / m.dt))
+        if (length - (b - a)) * m.dt >= 2.5:
+            u = max(r, min(j - length // 2, s - length))
+            u = min(a, max(u, b - length))
+            long = ReviewRenderer(m, u, u + length, case["case_id"])
+            extended = long.movie(folder, "extended", u, u + length)["source_frames"]
+        break
     keys = []
     for idx, i in enumerate(range(j - 2, j + 3)):
         path = folder / f"frame-{idx}.png"
@@ -341,6 +353,7 @@ def render_case(m, case, folder):
         keys=keys,
         overview_frames=context["source_frames"],
         detail_frames=detail["source_frames"],
+        extended_frames=extended,
         scale_px_m=camera.camera.scale,
         detail_scale_px_m=close.camera.scale,
         render_status="passed",

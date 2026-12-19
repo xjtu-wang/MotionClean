@@ -45,7 +45,7 @@ T_TEXT = {"single_plane": "单平面", "multiple_levels": "多高度", "slope": 
 
 
 def write_app(folder, media, *, blind, prefix, source, info):
-    title = "独立盲审" if blind else "动作精审"
+    title = "独立盲审" if blind else ("合成样例" if source.lower() == "synthetic" else "动作精审")
     package_id = hashlib.sha256(encode([blind, media]).encode()).hexdigest()[:14]
     data = dict(
         title=title,
@@ -250,6 +250,7 @@ def _evidence(job):
         views=raw["views"],
         mapping=f"raw/{case}/detail.json",
         overview_mapping=f"raw/{case}/overview.json",
+        extended_mapping=f"raw/{case}/extended.json" if raw.get("extended_frames") else None,
         config_sha256=digest(scan / "params.json"),
         prediction=current,
         previous_prediction=earlier,
@@ -333,7 +334,21 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
     with (final / "cases.csv").open("x", encoding="utf-8-sig", newline="") as stream:
         out = csv.writer(stream)
         out.writerow(
-            ["case_id", "priority", "start", "end", "overview", "detail", "mapping", "evidence"]
+            [
+                "case_id",
+                "priority",
+                "start",
+                "end",
+                "peak",
+                "player",
+                "overview",
+                "detail",
+                "mapping",
+                "extended",
+                "center_image",
+                "hypothesis",
+                "evidence",
+            ]
         )
         for review, row in joined:
             k = row["case_id"]
@@ -349,7 +364,12 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
                     PRIORITY[review["rank"]],
                     review["start"],
                     review["end"],
+                    review["peak"],
+                    f"index.html#{k}",
                     *paths,
+                    f"raw/{k}/extended.mp4" if row.get("extended_frames") else "",
+                    f"raw/{k}/frame-2.png" if k in notes else "",
+                    f"overlays/{k}/hypothesis.mp4" if image.exists() else "",
                     str(image.relative_to(final)) if image.exists() else "",
                 ]
             )
@@ -360,9 +380,11 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
         if r["render_status"] == "passed"
     )
     minutes = (cost + len(public) * 45) / 60
+    extra = sum(len(r.get("extended_frames", [])) for r in public) / 30
     stats = protocol["summary"]
     info = [
         f"样本覆盖 {protocol['total_originals']} 条原始记录，已知时长 {summary['source_seconds_known']:.1f} 秒。精审 {len(public)} 例，预估 {minutes:.0f} 分钟，按每例看两段视频并记录 45 秒估算。",
+        f"长概览最多覆盖 24 秒。全部播放另需 {extra / 60:.1f} 分钟。切换视图时注意标尺变化，各自的相机固定。",
         "开发集先抽随机通过和排除对照，再按剩余的互斥时间段分层。前后画面可以重叠。以下为各阶段入样数和候选数，不代表总体故障率。",
         "　".join(f"{k} {v}/{stats['available'][k]}" for k, v in stats["drawn"].items())
         + f"。不足名额调配 {stats['redistributed']} 个，未补足 {stats.get('unfilled', 0)} 个。",
@@ -380,6 +402,7 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
             estimated_review_min=minutes,
             counts=Counter(PRIORITY[r["rank"]] for r, _ in joined),
             player_seconds=cost,
+            optional_extended_seconds=extra,
             overlay_seconds=sum(r.get("elapsed_s", 0) for r, _ in joined),
             authority="review",
             prior=previous,

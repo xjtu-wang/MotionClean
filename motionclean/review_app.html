@@ -97,13 +97,13 @@ details[open] summary{padding-bottom:6px}
   <div id="error" role="alert" hidden></div>
   <div class="viewer" id="viewer">
     <div class="tabs"><button id="overview" aria-pressed="true">原速</button><button id="detail" aria-pressed="false">逐源帧慢放</button>
-    <button id="key" aria-pressed="false">关键帧</button><span id="clock"></span></div>
+    <button id="key" aria-pressed="false">关键帧</button><button id="extended" hidden aria-pressed="false">长概览</button><span id="clock"></span></div>
     <video playsinline controls muted loop preload="auto" id="video" aria-label="固定世界坐标三视角回放"></video>
     <img id="image" hidden alt="原始骨架关键帧">
   </div>
   <div class="keyrow" id="keys" aria-label="连续五个源帧"></div>
   <div class="flex space meta"><span class="small">点击放大 · ← → 切帧 · J / K 切换片段</span>
-    <div class="flex"><a id="overviewMap" target="_blank">原速帧表</a><a id="detailMap" target="_blank">慢放帧表</a></div>
+    <div class="flex"><a id="overviewMap" target="_blank">原速帧表</a><a id="detailMap" target="_blank">慢放帧表</a><a id="extendedMap" hidden target="_blank">长概览帧表</a></div>
   </div>
   <p class="small">固定相机，三视图共用比例尺。紫点表示人体根，绿色为左侧，橙色为右侧。画面未假设地面或物体形状。</p>
   <details class="sectionSep" id="reveal" hidden><summary>查看算法证据、替代解释与复核记录</summary><div id="revealed"></div></details>
@@ -187,7 +187,7 @@ function setMode(mode,k=2){
  const c=current();if(c.render_status!=='passed')return
  const v=el('video'),root=files(c)
  playMode=mode;frameIndex=k;v.pause()
- for(const type of ['overview','detail','key'])el(type).setAttribute('aria-pressed',String(type===mode))
+ for(const type of ['overview','detail','key','extended'])el(type).setAttribute('aria-pressed',String(type===mode))
  el('image').hidden=mode!=='key';v.hidden=mode==='key'
  if(mode==='key'){
    el('image').src=root+c.keys[k].file;text('clock','源帧 '+c.keys[k].frame)
@@ -207,10 +207,11 @@ function show(i){
  text('anchor',ok?'裁决针对中间源帧 '+c.keys[2].frame+'，前后画面用于判断上下文。':'缺少可用画面，请保留未评估。')
  el('error').hidden=ok;el('viewer').hidden=!ok
  el('overviewMap').hidden=el('detailMap').hidden=!ok
+ el('extended').hidden=el('extendedMap').hidden=!ok||!c.extended_frames?.length
  el('reveal').hidden=!c.evidence||!ok
  if(ok){
   text('range','源帧 ['+c.start+', '+c.end+')　·　'+(1/c.dt).toFixed(3)+' Hz　·　'+((c.end-c.start)*c.dt).toFixed(2)+' 秒')
-  for(const kind of ['overview','detail'])el(kind+'Map').href=root+kind+'.json'
+  for(const kind of ['overview','detail','extended'])el(kind+'Map').href=root+kind+'.json'
   c.keys.forEach((x,k)=>{
     const b=node('button',''),img=node('img','');img.alt='源帧 '+x.frame;img.src=root+x.file
     b.append(img,node('span',x.frame));b.onclick=()=>setMode('key',k);el('keys').append(b)
@@ -265,7 +266,7 @@ el('verdict').onsubmit=e=>{
 el('note').oninput=()=>draft()
 el('search').oninput=queue;el('filter').onchange=queue
 el('prev').onclick=()=>show(index-1);el('next').onclick=()=>show(index+1)
-for(const mode of ['overview','detail','key'])el(mode).onclick=()=>setMode(mode)
+for(const mode of ['overview','detail','key','extended'])el(mode).onclick=()=>setMode(mode)
 el('load').onclick=()=>el('file').click()
 el('file').onchange=async()=>{
  try{

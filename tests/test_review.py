@@ -206,6 +206,10 @@ def test_sealed_synthetic_assessment(tmp_path, fixture_path, original, monkeypat
     lines(blind / "index.jsonl", [render_case(original, case, blind / case["case_id"])])
     write(private / "render_status.json", dict(blind=dict(index_sha256=digest(blind / "index.jsonl"))))
     blind_app(batch)
+    from motionclean.delivery import verify_batch
+
+    assert verify_batch(blind, True)[1]["videos"] == 3
+    assert read(blind / case["case_id"] / "extended.json")["source_frames"] == list(range(0, 360, 4))
     vote = dict(
         case_id=case["case_id"],
         recorded=True,
