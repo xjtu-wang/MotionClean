@@ -89,6 +89,33 @@ def changed(panel, kind, value):
     )
 
 
+def whole_motion(job):
+    """Fit full translation on the specified periodic synthetic contact schedule."""
+    from motionclean.gait_controls import sequence
+    from motionclean.gait_moments import solve
+
+    _, _, _, hz, phase, kw = job
+    trial = build(job)
+    original = sequence("gravity", fps=hz, phase=phase, **kw)
+    stalled = sequence("stall", fps=hz, phase=phase, **kw)
+    n = len(original.motion.frames)
+    step = hz * kw["stride"] / 30
+    stance = step - hz * kw["airtime"] / 30
+    # Intersect the analytical support span with each inter-sample cell.
+    if stance < 1 or step - stance < 1:
+        raise ValueError("contact calendar needs separate stance and flight cells")
+    t = np.arange(n - 1)
+    start = phase + step * np.floor((t + 1 - phase) / step) - t
+    windows = np.clip(np.stack((start, start + stance), axis=1), 0, 1)
+    report = {}
+    for case, control in (("gravity", original), ("modified", trial), ("stall", stalled)):
+        for key in ("toe", "heel", "air"):
+            np.testing.assert_allclose(getattr(control, key), getattr(trial, key), atol=1e-8, rtol=0)
+        value = solve(com_prior(control.motion)[None], 1 / hz, windows)
+        report[case] = dict(lower_mm=round(1e3 * value.lower, 6), upper_mm=round(1e3 * value.upper, 6))
+    return report
+
+
 def check():
     g.provenance("run-gait-end-ik")
     rows = g.table("run-gait-end-ik/cases")
@@ -98,6 +125,7 @@ def check():
     frames = 0
     fresh = 0
     new_full = 0
+    timings = {}
     for row, job in zip(rows, controls(), strict=True):
         panel, kind, value, hz, phase, _ = job
         g.need(
@@ -115,7 +143,14 @@ def check():
         count[panel + "/" + kind] += 1
         frames += n
         fresh += int(row["incomplete_gain"])
-        new_full += int(not int(row["original_full"]))
+        if not int(row["original_full"]):
+            new_full += 1
+            triple = whole_motion(job)
+            g.need(triple["gravity"]["upper_mm"] < 1e-5, "gravity control")
+            g.need(
+                triple["modified"]["upper_mm"] < 3 < triple["stall"]["lower_mm"], "position sensitivity"
+            )
+            timings[panel + "/" + kind] = triple
         core = False
         for i, mask in enumerate([c.air, c.air & (height > 0.003 + 1e-9)]):
             for a, b in ranges(mask):
@@ -125,7 +160,9 @@ def check():
         core_count += int(core)
     g.need(sum(count.values()) == 62 and frames == 456, "missing retained challenge")
     g.need(worst[0] < 0.003 and core_count > 0, "position budget")
+    g.need(new_full == len(timings) == 2, "changed set of newly accepted controls")
     return dict(
+        full_recording_reference_only=timings,
         whole_by_family=dict(count),
         samples=frames,
         new_samples=fresh,
@@ -167,11 +204,15 @@ def inspect_control(args):
     g.need(target.sum() == int(row["frames"]) > 0, "empty or mismatched target")
     conflict = s.flags["rejected"] | s.flags["unassigned"] | s.flags["disagree"]
     records = {}
+    parents = {}
     for key, x in (("original", base), ("incomplete", final), ("cycle_all", strict)):
         for symmetric in (False, True):
             name = "symmetric_" + key if symmetric else key
             y = remove_unanchored(x & ~conflict, t.contact, cuts) if symmetric else x
             z = sp.long(y, cuts, m.dt)
+            if key == "original":
+                parents[symmetric] = (y, z)
+            ref, ref_long = parents[symmetric]
             if name in ("original", "incomplete"):
                 for suffix, value in (
                     ("kept", y[target].sum()),
@@ -186,6 +227,13 @@ def inspect_control(args):
                 long=int(z[target].sum()),
                 complete=int(y[target].all()),
                 complete_long=int(z[target].all()),
+                exposed_long=int(z[target].any()),
+                gained=int((target & y & ~ref).sum()),
+                lost=int((target & ref & ~y).sum()),
+                new_long=int((target & z & ~ref_long).sum()),
+                lost_long=int((target & ref_long & ~z).sum()),
+                entered_long=int((target & z).any() and not (target & ref_long).any()),
+                new_whole_long=int(z[target].all() and not ref_long[target].all()),
             )
     return label, records, int(row["incomplete_full"])
 
@@ -210,6 +258,14 @@ def symmetric_controls(workers):
                     result["perturbed_full_subset"][k].update(r)
     for label, n in (("low", 60), ("flight", 12), ("perturbed", 1032), ("perturbed_full_subset", 62)):
         g.need(result[label]["original"]["cases"] == n, "incomplete control set")
+        for name, r in result[label].items():
+            baseline = result[label][
+                "symmetric_original" if name.startswith("symmetric_") else "original"
+            ]
+            g.need(
+                r["long"] == baseline["long"] + r["new_long"] - r["lost_long"], "long position balance"
+            )
+            g.need(r["raw"] == baseline["raw"] + r["gained"] - r["lost"], "raw position balance")
     return result
 
 
