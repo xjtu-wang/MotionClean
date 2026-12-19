@@ -11,7 +11,7 @@ import numpy as np
 
 from .ablate import _decision
 from .benchmark_a import desc
-from .build_views import center_mask, flat_mask
+from .build_views import flat_mask
 from .compare import window_cost
 from .controls import synthetic_controls
 from .core import digest, interval, lines, ranges, read, rows, stable_seed, write
@@ -24,6 +24,7 @@ from .rawclean import layers
 from .scene_controls import control_rows
 from .scene_scan import B_ABLATIONS, B_VARIANTS, SceneConfig, classify, scene_scan
 from .score_a import verify
+from .training import center_mask
 
 VARIANTS = B_VARIANTS + B_ABLATIONS
 

@@ -8,7 +8,7 @@ import pytest
 
 from motionclean import contact_review
 from motionclean import fast_audit as fa
-from motionclean.build_views import Windows, flat_mask
+from motionclean.build_views import flat_mask
 from motionclean.core import digest, read, rows
 from motionclean.ingest import forward
 from motionclean.inventory import inventory
@@ -16,6 +16,7 @@ from motionclean.pipeline import scan, verify_snapshot
 from motionclean.quality_scan import features, quality_scan
 from motionclean.scene_controls import control_motion
 from motionclean.scene_scan import SceneConfig, classify, scene_scan
+from motionclean.training import Windows
 
 
 def ledger(fps=60):

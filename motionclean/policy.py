@@ -9,11 +9,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .build_views import Windows
 from .core import digest, lines, read, rows, stable_seed, write
 from .inventory import environment, frozen
 from .pipeline import verify_snapshot
 from .robot_eval import missing
+from .training import Windows, adapt, starts
 
 ARMS = {"minimum": "minimum", "A": "quality_pool", "B": "b_only", "AB": "flat_candidate"}
 METRICS = (
@@ -64,7 +64,11 @@ def _draw(records, budget, seed):
 
 def robot_increment(views, records, robot_sha256):
     """Recompute valid centers after externally adjudicated robot cuts. Never edit the parent pool."""
-    eligible = [r for r in views if r["view"] == "flat_candidate" and r["split"] == "development"]
+    eligible = [
+        r if "windows" in r else next(adapt([r]))
+        for r in views
+        if r["view"] == "flat_candidate" and r["split"] == "development"
+    ]
     index = defaultdict(list)
     keys = {(v["take"], v["sha256"]) for v in eligible}
     contract = None
@@ -93,7 +97,9 @@ def robot_increment(views, records, robot_sha256):
             if r["decision"] != "viable":
                 continue
             a, b = max(r["start"], v["start"]), min(r["end"], v["end"])
-            center = w.centers(a, b)
+            if a >= b:
+                continue
+            center = starts(a, b, w, v.get("sampling_mode", "strict"))
             if center:
                 result.append(
                     dict(
@@ -103,6 +109,7 @@ def robot_increment(views, records, robot_sha256):
                         end=b,
                         t_start_s=v["t_start_s"] + (a - v["start"]) * v["dt"],
                         t_end_s=v["t_start_s"] + (b - v["start"]) * v["dt"],
+                        shorter_than_three=b - a < 3,
                         center_start=center[0],
                         center_end=center[1],
                         robot_sha256=robot_sha256,
@@ -113,6 +120,7 @@ def robot_increment(views, records, robot_sha256):
 
 
 def cohorts(views, seed, robot_views=None):
+    views = [r if "center_start" in r else next(adapt([r])) for r in views]
     full = {
         name: [
             r
@@ -278,7 +286,7 @@ def plan(run, tag, out, config, seeds=(11, 29, 47)):
     inventory = frozen(run)
     scan = run / "scans" / tag
     verify_snapshot(scan)
-    views = list(rows(scan / "views.jsonl"))
+    views = list(adapt(rows(scan / "views.jsonl")))
     out.mkdir(exist_ok=False, parents=True)
     checks = validate_preflight(config)
     seed = read(run / "protocol.json")["seed"]

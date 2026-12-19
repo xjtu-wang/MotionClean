@@ -3,10 +3,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from motionclean.build_views import Windows, build_views, validate_indexes
+from motionclean.build_views import build_views, validate_indexes
 from motionclean.ingest import forward, parse_channels, skeleton
 from motionclean.quality_scan import features, intact_features, quality_scan
 from motionclean.scene_scan import scene_scan
+from motionclean.training import Windows, adapt
 
 
 def meta(m):
@@ -53,13 +54,19 @@ def test_permanent_offset_cuts_without_dropping_frames(original, axis, mode):
         for k in ("plane", "grounded", "dynamic", "acc", "support", "span_height"):
             np.testing.assert_allclose(sf[k][a:b], bs[k], equal_nan=True)
     views = build_views(meta(m), sf)
-    assert [(v["center_start"], v["center_end"]) for v in views if v["view"] == "quality_pool"] == [
+    assert [(v["start"], v["end"]) for v in views if v["view"] == "quality_pool"] == [
+        (0, 180),
+        (180, 360),
+    ]
+    assert [
+        (v["center_start"], v["center_end"]) for v in adapt(views) if v["view"] == "quality_pool"
+    ] == [
         (45, 105),
         (225, 285),
     ]
     assert not any(r["view"] != "minimum" and r["start"] < 180 < r["end"] for r in views)
     row = next(r for r in views if r["view"] == "quality_pool")
-    invalid = dict(row, start=0, end=360, center_end=285, source_span=[0, 360])
+    invalid = dict(row, start=0, end=360, source_span=[0, 360])
     with pytest.raises(ValueError, match="crosses"):
         validate_indexes([invalid], [meta(m)], sf)
 
@@ -82,7 +89,7 @@ def test_separate_core_events_and_invalid_frame(original, still):
 
 
 def test_independent_control_and_plane_change(still):
-    from motionclean.build_views import center_mask
+    from motionclean.training import center_mask
 
     f, _ = scene_scan(still, np.zeros(360, np.int8))
     f.update(support=np.full(360, 2), terrain=np.ones(360), plane=np.zeros(360))

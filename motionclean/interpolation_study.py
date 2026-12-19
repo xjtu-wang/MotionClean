@@ -16,7 +16,6 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from .benchmark_a import desc
-from .build_views import Windows
 from .compare import strata
 from .core import digest, interval, lines, ranges, stable_seed, write
 from .counterfactual import from_raw
@@ -28,6 +27,7 @@ from .quality_controls import CASES, EXTRA, _template, continuous
 from .quality_scan import rotation_increment
 from .scene_controls import _motion
 from .tempo_study import SKIPS, noisy, rotation_columns, sample
+from .training import Windows
 
 SEED = 7927
 SIGMAS = (0.0, 0.0001, 0.001, 0.05)

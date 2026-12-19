@@ -9,13 +9,13 @@ from pathlib import Path
 import numpy as np
 
 from .ablate import SENSITIVITY
-from .build_views import Windows
 from .compare import clusters
 from .core import digest, read, rows, write
 from .evaluate import center_cost, match_events
 from .inventory import environment
 from .public_results import table
 from .score_a import GROUPS, verify
+from .training import Windows
 
 
 def _costs(key, events, control, limits, dt):

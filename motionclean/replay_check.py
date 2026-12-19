@@ -13,17 +13,19 @@ from time import perf_counter
 
 import numpy as np
 
-from .build_views import Windows, build_views, flat_mask
+from .build_views import build_views, flat_mask
 from .core import digest, edge_mask, encode, lines, read, write
 from .inventory import environment, frozen, load_source, parallel
 from .pipeline import verify_snapshot
 from .quality_scan import MODES, Thresholds, features, quality_scan
 from .rawclean import raw_scan
 from .scene_scan import SceneConfig, classify, scene_intervals, scene_scan
+from .training import Windows, adapt, archival_views
 
 
 def audit_centers(f, records, independent):
     """Check every possible center using cumulative counts instead of interval erosion."""
+    records = [r if "center_start" in r else next(adapt([r])) for r in records]
     frame = f["frame"]
     dt = float(f["dt"])
     w = Windows.from_seconds(dt)
@@ -86,6 +88,8 @@ def fresh(meta, motion, params, cal):
     control, _ = scene_scan(motion, np.zeros_like(q), config)
     control.update(classify(control, config, params["variant"]))
     views = build_views(meta, primary, b_only=control)
+    if params.get("index_version", 1) < 2:
+        views = list(archival_views(views))
     centers = audit_centers(primary, views, control)
     return a, scene, views, centers
 

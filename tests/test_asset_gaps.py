@@ -9,13 +9,14 @@ from scipy.spatial.transform import Rotation
 from motionclean import asset_gaps as ag
 from motionclean import contact_review
 from motionclean.asset_study import _centers
-from motionclean.build_views import Windows, flat_mask
+from motionclean.build_views import flat_mask
 from motionclean.core import digest, read, rows
 from motionclean.geometry import body_sites
 from motionclean.inventory import inventory
 from motionclean.pipeline import scan, verify_snapshot
 from motionclean.scene_controls import control_motion, with_box
 from motionclean.scene_scan import SceneConfig, classify, scene_scan
+from motionclean.training import Windows
 
 
 def add(m, at):

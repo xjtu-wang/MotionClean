@@ -3,10 +3,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from motionclean.build_views import Windows, build_views, unique_seconds, validate_indexes
+from motionclean.build_views import build_views, unique_seconds, validate_indexes
 from motionclean.geometry import infer_terrain
 from motionclean.quality_scan import features, quality_scan
 from motionclean.scene_scan import SceneConfig, classify, replay_dynamics, scene_intervals, scene_scan
+from motionclean.training import Windows, adapt
 
 
 def run(m):
@@ -85,7 +86,7 @@ def test_reversible_views_and_family_closure(original):
     f["interaction_bits"][140:160] = 1
     f["terrain"][127:180] = 2
     w = Windows(2, 5, 3)
-    records = build_views(meta, f, w)
+    records = list(adapt(build_views(meta, f), w))
     assert validate_indexes(records, [meta])
     assert unique_seconds([r for r in records if r["view"] == "quality_pool"]) == pytest.approx(
         359 * original.dt

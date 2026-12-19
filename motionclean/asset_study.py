@@ -18,7 +18,7 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d
 
 from .benchmark_a import desc
-from .build_views import Windows, center_mask, flat_mask
+from .build_views import flat_mask
 from .compare import paired_ci, strata
 from .core import digest, interval, lines, ranges, read, stable_seed, write
 from .counterfactual import hide_props, overlap_control
@@ -28,6 +28,7 @@ from .kinematics import landmark_ids, norm
 from .pipeline import verify_snapshot
 from .risk_audit import exposure
 from .scene_scan import SceneConfig, _spans, classify
+from .training import Windows, center_mask
 
 BUDGETS = (0.0, 0.01, 0.025, 0.05, 0.10, 0.20, 0.50, 1.0)
 SEED = 18459

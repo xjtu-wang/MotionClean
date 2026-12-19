@@ -122,7 +122,13 @@ def test_cut_only_invalidates_geometry_and_b_only_is_independent(tmp_path, fixtu
     a = scan(root, run, "a", mode="A0", variant="G")
     b = scan(root, run, "b", mode="A1", previous="a", variant="G")
     assert a["views"]["b_only"] == b["views"]["b_only"]
-    assert b["views"]["quality_pool"]["sample_center_seconds"] == pytest.approx(1.0)
+    assert "sample_center_seconds" not in b["views"]["quality_pool"]
+    assert b["views"]["quality_pool"]["seconds"] == pytest.approx(3.0)
+    assert b["views"]["quality_pool"]["intervals"] == 2
+    from motionclean.training import adapt, center_seconds
+
+    clips = [v for v in rows(run / "scans/b/views.jsonl") if v["view"] == "quality_pool"]
+    assert center_seconds(adapt(clips)) == pytest.approx(1.0)
     assert not next(rows(run / "scans/b/results.jsonl"))["reused_geometry"]
     mask = load_arrays(next((run / "scans/b/cache").glob("*.b.npz")))["cut_edges"]
     assert np.flatnonzero(mask).tolist() == [180]

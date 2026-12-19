@@ -3,31 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import asdict, dataclass
 
 import numpy as np
 
 from .core import count, edge_mask, interval, ranges
-
-
-@dataclass(frozen=True)
-class Windows:
-    history: int = 30
-    future: int = 60
-    derivative: int = 12
-
-    def __post_init__(self):
-        if min(self.history, self.future, self.derivative) < 0:
-            raise ValueError("negative dependency")
-
-    @classmethod
-    def from_seconds(cls, dt, history=0.25, future=0.50, derivative=0.12):
-        return cls(*(int(np.ceil(v / dt - 1e-9)) for v in (history, future, derivative)))
-
-    def centers(self, a, b):
-        left = a + self.history + self.derivative
-        right = b - self.future - self.derivative
-        return (left, right) if left < right else None
 
 
 def _level_ranges(mask, f):
@@ -51,32 +30,13 @@ def flat_mask(f):
     )
 
 
-def center_mask(f, selected, windows=None, *, constant_plane=False):
-    """Source-aligned unique sample centers for an arbitrary frame mask."""
-    dt = float(f["dt"])
-    windows = windows or Windows.from_seconds(dt)
-    out = np.zeros(len(f["frame"]), bool)
-    pieces = (
-        _level_ranges(selected, f)
-        if constant_plane
-        else ranges(selected, f["frame"], f["time"], dt, f.get("cut_edges"))
-    )
-    for a, b in pieces:
-        ids = windows.centers(a, b)
-        if ids:
-            out[slice(*ids)] = True
-    return out
-
-
-def build_views(meta, f, windows=None, context_s=2.0, b_only=None):
+def build_views(meta, f, *, context_s=2.0, b_only=None):
     """Candidates allow unmeasured loads only as a documented review dependency."""
     dt = float(f["dt"])
-    windows = windows or Windows.from_seconds(dt)
     result = []
 
-    def emit(view, a, b, *, offset=0.0, core=None, reason=None, trainable_center=True, cache=None):
+    def emit(view, a, b, *, offset=0.0, core=None, reason=None, cache=None):
         start, end = interval(f["frame"], a, b)
-        centers = windows.centers(start, end) if trainable_center else None
         result.append(
             dict(
                 source=meta["source"],
@@ -99,14 +59,10 @@ def build_views(meta, f, windows=None, context_s=2.0, b_only=None):
                 end=end,
                 t_start_s=float(f["time"][a]),
                 t_end_s=float(f["time"][b - 1] + dt),
-                center_start=None if not centers else centers[0],
-                center_end=None if not centers else centers[1],
-                windows=asdict(windows),
-                guard=[windows.derivative, windows.derivative],
                 core=core,
                 translation_z_m=offset,
                 inverse_z_m=-offset,
-                status="candidate" if centers or not trainable_center else "context_only",
+                status="candidate",
                 authority="review",
                 reason=reason,
             )
@@ -157,7 +113,6 @@ def build_views(meta, f, windows=None, context_s=2.0, b_only=None):
                     min(b, right + radius),
                     core=interval(f["frame"], left, right),
                     reason="scene_assets_required",
-                    trainable_center=False,
                     cache=f,
                 )
     review = (
@@ -172,17 +127,15 @@ def build_views(meta, f, windows=None, context_s=2.0, b_only=None):
         )
     )
     for a, b in ranges(review, f["frame"], f["time"], dt, cuts):
-        emit("review", a, b, reason="ambiguous_evidence", trainable_center=False)
+        emit("review", a, b, reason="ambiguous_evidence")
     validate_indexes(result, [meta], f, control)
     return result
 
 
-def unique_seconds(records, centers=False):
+def unique_seconds(records):
     by_take = defaultdict(list)
     for r in records:
-        a, b = (r["center_start"], r["center_end"]) if centers else (r["start"], r["end"])
-        if a is not None:
-            by_take[(r["source"], r["parent_take"], r["dt"])].append((a, b))
+        by_take[(r["source"], r["parent_take"], r["dt"])].append((r["start"], r["end"]))
     return sum(count(x) * dt for (_, _, dt), x in by_take.items())
 
 
@@ -241,14 +194,6 @@ def validate_indexes(records, inventory, cache=None, b_only=None):
                 src = b_only if r["view"] == "b_only" and b_only is not None else cache
                 if not np.allclose(src["plane"][a:b], -r["translation_z_m"], rtol=0, atol=1e-9):
                     raise ValueError("not a constant source level")
-        w = Windows(**r["windows"])
-        center = (
-            w.centers(r["start"], r["end"])
-            if r["view"] in ("minimum", "quality_pool", "flat_candidate", "b_only")
-            else None
-        )
-        if (r["center_start"], r["center_end"]) != (center or (None, None)):
-            raise ValueError("dependency window crosses a cut")
         if r["inverse_z_m"] != -r["translation_z_m"] or r["authority"] != "review":
             raise ValueError("irreversible or unapproved")
     return True

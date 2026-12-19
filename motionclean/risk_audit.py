@@ -13,13 +13,14 @@ from time import perf_counter
 
 import numpy as np
 
-from .build_views import Windows, center_mask, flat_mask
+from .build_views import flat_mask
 from .compare import strata
 from .core import digest, interval, lines, ranges, read, rows, write
 from .inventory import environment, frozen, load_arrays, parallel
 from .pipeline import verify_snapshot
 from .rawclean import layers
 from .score_a import verify
+from .training import Windows, center_mask
 
 
 def exposure(centers, condition, windows):

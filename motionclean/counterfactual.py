@@ -10,7 +10,7 @@ import numpy as np
 from scipy.optimize import lsq_linear
 from scipy.spatial.transform import Rotation
 
-from .build_views import Windows, build_views, center_mask, flat_mask
+from .build_views import build_views, flat_mask
 from .core import write
 from .dynamics import Contact, G, solve_frame, wrench_matrix, wrench_target
 from .geometry import body_sites, prop_geometry
@@ -18,6 +18,7 @@ from .ingest import forward
 from .inventory import environment, frozen, load_source
 from .quality_scan import features, quality_scan
 from .scene_scan import classify, scene_scan
+from .training import Windows, adapt, center_mask
 
 J1 = "a899d5f41b9fde38954df8361ec219200f1830581152a589b5c093e29c8263c9"
 
@@ -96,7 +97,7 @@ def overlap_control(original, changed, core, unknown, dt):
 
 def _counts(meta, m, f, variant="G+D+V"):
     z = {**f, **classify(f, variant=variant), "valid": m.valid}
-    flat = [r for r in build_views(meta, z) if r["view"] == "flat_candidate"]
+    flat = [r for r in adapt(build_views(meta, z)) if r["view"] == "flat_candidate"]
     bits = z["interaction_bits"]
     push = bits & 4 != 0
     d = dict(

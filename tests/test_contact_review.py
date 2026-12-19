@@ -6,11 +6,12 @@ import numpy as np
 import pytest
 
 from motionclean import contact_review as cr
-from motionclean.build_views import Windows, flat_mask
+from motionclean.build_views import flat_mask
 from motionclean.core import digest, encode, read, rows
 from motionclean.inventory import inventory
 from motionclean.pipeline import scan, verify_snapshot
 from motionclean.scene_scan import SceneConfig, classify, scene_scan
+from motionclean.training import Windows
 
 
 def observed(tr):

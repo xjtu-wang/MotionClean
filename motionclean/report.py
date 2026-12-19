@@ -59,8 +59,6 @@ def coverage(meta, views):
             if row[k + "_s"] > known + 1e-6:
                 raise ValueError("duration exceeds frozen denominator")
             row[k + "_fraction"] = row[k + "_s"] / known if known else None
-            if k in ("minimum", "quality_pool", "b_only", "flat_candidate"):
-                row[k + "_center_s"] = unique_seconds(items, True)
         yield row
 
 

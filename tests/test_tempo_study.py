@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 from scipy.ndimage import median_filter
 
-from motionclean.build_views import Windows
 from motionclean.quality_scan import rotation_increment
 from motionclean.tempo import pose_channels, survey
 from motionclean.tempo_study import (
@@ -18,6 +17,7 @@ from motionclean.tempo_study import (
     use_scale3,
     votes,
 )
+from motionclean.training import Windows
 
 
 def test_positions_have_equal_coverage_and_no_cross_group_inference(original):

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from motionclean.build_views import build_views, center_mask, flat_mask
+from motionclean.build_views import build_views, flat_mask
 from motionclean.core import encode
 from motionclean.geometry import INTERACTIONS, infer_terrain, signed_box_distance
 from motionclean.scene_controls import CASES, control_motion, control_rows, with_box
@@ -21,6 +21,7 @@ from motionclean.scene_scan import (
     scene_intervals,
     scene_scan,
 )
+from motionclean.training import center_mask
 
 
 def _scan(m, **kwargs):
@@ -306,7 +307,9 @@ def test_platform_context_and_constant_height_candidates_coexist():
     assert len(terrain) == 1 and len(high) == 1
     a, b = terrain[0]["core"]
     assert a <= high[0]["start"] < high[0]["end"] <= b
-    assert high[0]["center_start"] is not None
+    from motionclean.training import adapt
+
+    assert "center_start" not in high[0] and next(adapt(high))["center_start"] is not None
     assert high[0]["translation_z_m"] == pytest.approx(-0.18)
 
 

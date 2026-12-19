@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from .benchmark_a import desc
-from .build_views import Windows, center_mask, flat_mask
+from .build_views import flat_mask
 from .compare import strata
 from .contact_ablation import RATES, _markers, infer
 from .contact_review import FAST_M_S, PAIRS, _checked, _jobs, diagnose, gait
@@ -24,6 +24,7 @@ from .geometry import TERRAINS
 from .inventory import environment, load_arrays, parallel
 from .risk_audit import exposure
 from .scene_scan import SceneConfig, classify
+from .training import Windows, center_mask
 
 ARMS = ("native", "A1", *PAIRS.values(), *PAIRS)
 GROUPS = ("A", "cut", "level", "G", "policy", "v4", "V", "D")

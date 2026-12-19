@@ -13,10 +13,11 @@ from motionclean.benchmark_b import (
     missing_guard,
     survival,
 )
-from motionclean.build_views import Windows, center_mask, flat_mask
+from motionclean.build_views import flat_mask
 from motionclean.counterfactual import overlap_control
 from motionclean.scene_controls import control_motion
 from motionclean.scene_scan import SceneConfig, scene_scan
+from motionclean.training import Windows, center_mask
 
 
 def test_two_independent_length_gates_and_semantic_veto(clean):

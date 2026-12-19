@@ -14,7 +14,6 @@ from time import perf_counter
 import numpy as np
 
 from .benchmark_a import desc
-from .build_views import Windows
 from .compare import strata
 from .core import digest, interval, lines, stable_seed, write
 from .counterfactual import from_raw
@@ -22,6 +21,7 @@ from .inventory import environment, frozen, load_source, parallel
 from .kinematics import norm
 from .quality_scan import rotation_increment
 from .tempo import pose_channels, survey
+from .training import Windows
 
 ARMS = ("vote", "strict", "scale3", "scale5", "multi", "noise")
 SIGMAS = (0.0, 0.025, 0.05, 0.1)

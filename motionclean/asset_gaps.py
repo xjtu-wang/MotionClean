@@ -17,7 +17,7 @@ import numpy as np
 
 from .asset_study import _centers, _replay
 from .benchmark_a import desc
-from .build_views import Windows, _level_ranges
+from .build_views import _level_ranges
 from .compare import strata
 from .contact_review import _checked, _jobs
 from .core import digest, encode, interval, lines, ranges, read, write
@@ -26,6 +26,7 @@ from .inventory import environment, load_arrays, load_source, parallel
 from .risk_audit import exposure
 from .scene_controls import control_motion, with_box
 from .scene_scan import SceneConfig, _spans, classify, scene_scan
+from .training import Windows
 
 SPEEDS = (3, 6)
 LENGTHS = (1, 30, 120)

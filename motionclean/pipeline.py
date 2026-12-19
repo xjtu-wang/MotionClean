@@ -121,7 +121,7 @@ def _scan_one(item):
             except (ValueError, OSError, RuntimeError, FloatingPointError) as exc:
                 b_errors.append(str(exc))
                 b_only = {**bf, "support": np.zeros_like(bf["support"])}
-        windows = build_views(meta, bf, b_only=b_only)
+        views = build_views(meta, bf, b_only=b_only)
         _save(out / "cache" / (uid + ".b.npz"), bf)
         elapsed = perf_counter() - t0
         result = dict(
@@ -130,7 +130,7 @@ def _scan_one(item):
             sha256=meta["sha256"],
             quality=a,
             scene=evidence,
-            views=windows,
+            views=views,
             reused_geometry=reuse,
             elapsed_s=elapsed,
             a_time_s=ta,
@@ -235,6 +235,7 @@ def scan(
             **environment(),
             mode=mode,
             geometry_version=GEOMETRY_VERSION,
+            index_version=2,
             variant=variant,
             thresholds=asdict(levels),
             scene=asdict(config),
@@ -349,7 +350,7 @@ def scan(
                 takes=len({r["parent_take"] for r in v}),
                 intervals=len(v),
                 seconds=unique_seconds(v),
-                sample_center_seconds=unique_seconds(v, True),
+                single_frame_intervals=sum(r["end"] - r["start"] == 1 for r in v),
             )
             for k, v in by_view.items()
         },

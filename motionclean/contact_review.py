@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .build_views import Windows, center_mask, flat_mask
+from .build_views import flat_mask
 from .compare import strata
 from .contact_ablation import CASES as SCRIPTED
 from .contact_ablation import RATES, _markers, infer, make_trace
@@ -28,6 +28,7 @@ from .risk_audit import exposure
 from .scene_controls import CASES as FK
 from .scene_controls import control_motion
 from .scene_scan import SceneConfig, classify, scene_scan
+from .training import Windows, center_mask
 
 PAIRS = {"G+D": "G", "G+D+V": "G+V", "fusion": "fusion-no-D"}
 LOW_CASES = ("prone_still", "prone_sweep", "prone_clear")

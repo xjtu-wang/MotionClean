@@ -15,11 +15,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .build_views import center_mask, flat_mask
+from .build_views import flat_mask
 from .dynamics import Contact, G, human_segments, solve_frame
 from .geometry import INTERACTIONS, body_sites
 from .ingest import Node, forward, load_bvh
 from .scene_scan import B_ABLATIONS, B_VARIANTS, classify, scene_scan
+from .training import center_mask
 
 CASES = (
     "rear_seat",

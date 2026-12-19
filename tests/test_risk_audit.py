@@ -1,11 +1,11 @@
 import numpy as np
 import pytest
 
-from motionclean.build_views import Windows, center_mask
 from motionclean.quality_scan import features
 from motionclean.risk_audit import exposure, flags, slip_policy
 from motionclean.scene_controls import control_motion
 from motionclean.scene_scan import scene_scan
+from motionclean.training import Windows, center_mask
 
 
 def test_exposure_counts_complete_windows():

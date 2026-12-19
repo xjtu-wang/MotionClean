@@ -10,10 +10,10 @@ from collections import defaultdict
 
 import numpy as np
 
-from .build_views import Windows, center_mask
 from .core import ranges, stable_seed
 from .evaluate import center_cost, event_metrics, match_events
 from .rawclean import layers
+from .training import Windows, center_mask
 
 
 def window_cost(

@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from motionclean.benchmark_a import METHODS, _challenge, intervention_window, observations
-from motionclean.build_views import Windows
 from motionclean.compare import event_score, events_cost, paired_ci
+from motionclean.training import Windows
 
 
 def record(j, action="invalidate", part="RightKnee"):

@@ -15,7 +15,7 @@ from time import perf_counter
 import numpy as np
 
 from .benchmark_a import METHODS, _challenge, intervention_window, observations
-from .build_views import center_mask, flat_mask
+from .build_views import flat_mask
 from .compare import event_score, events_cost
 from .core import digest, lines, write
 from .counterfactual import J1
@@ -24,6 +24,7 @@ from .inventory import environment, frozen, load_source, parallel
 from .rawclean import layers
 from .scene_controls import CASES, _motion, _template, control_motion
 from .scene_scan import classify, scene_scan
+from .training import center_mask
 
 EXTRA = ("smooth_reach", "constant_rate", "fast_kick", "repeat_dance", "time_warp", "rest")
 SENTINELS = ("A0", "A1-pre-restart", "A1", "A3", "rawclean", "fusion", "fusion-rotation", "fusion-root")

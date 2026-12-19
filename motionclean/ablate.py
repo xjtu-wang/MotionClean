@@ -11,7 +11,7 @@ from time import perf_counter
 import numpy as np
 from scipy.ndimage import maximum_filter1d
 
-from .build_views import Windows, flat_mask
+from .build_views import flat_mask
 from .controls import synthetic_controls
 from .core import digest, interval, lines, ranges, read, stable_seed, write
 from .evaluate import FAULTS, center_cost, event_metrics, inject, routing_metrics
@@ -19,6 +19,7 @@ from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .pipeline import verify_snapshot
 from .quality_scan import MODES, Thresholds, features, quality_scan
 from .scene_scan import VARIANTS, SceneConfig, classify, replay_dynamics, scene_features
+from .training import Windows
 
 SENSITIVITY = ((0.025, 0.65), (0.05, 0.5), (0.10, 0.35))
 
