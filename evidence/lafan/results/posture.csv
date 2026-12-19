@@ -1,0 +1,10 @@
+take,kind,start,end,hypothesis,frames,relative_level_mm,measured,no_result,above,foot,palm,knee,kept
+walk3_subject1,ground_sit,5512,5552,global,40,136.548,40,0,0,40,0,0,0
+walk3_subject1,ground_sit,5512,5552,approach,40,0.0,40,0,33,0,7,0,
+walk3_subject1,ground_sit,5512,5552,local,40,1.08,5,35,5,0,0,0,0
+walk3_subject3,crawl,5485,5635,global,150,53.833,150,0,0,150,57,12,0
+walk3_subject3,crawl,5485,5635,approach,150,0.0,150,0,0,39,150,75,
+walk3_subject3,crawl,5485,5635,local,150,,0,150,0,0,0,0,0
+walk3_subject4,ground_lie,6293,6322,global,29,177.621,29,0,0,29,5,17,0
+walk3_subject4,ground_lie,6293,6322,approach,29,0.0,29,0,29,0,0,0,
+walk3_subject4,ground_lie,6293,6322,local,29,,0,29,0,0,0,0,0

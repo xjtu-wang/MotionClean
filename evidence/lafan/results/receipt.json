@@ -1,0 +1,81 @@
+{
+  "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "clean_index": {
+    "b_only": 14240,
+    "flat_candidate": 14584,
+    "minimum": 77,
+    "quality_pool": 817
+  },
+  "counts": {
+    "cuts": 101,
+    "document": 442919,
+    "elevated": 5652,
+    "frames": 496672,
+    "gained": 51190,
+    "global_b": 290793,
+    "global_clips": 14179,
+    "global_empty": 14,
+    "global_kept": 307616,
+    "invalid": 2,
+    "legacy_kinematic": 37382,
+    "legacy_semantic": 0,
+    "legacy_short": 1456,
+    "local_b": 344123,
+    "local_clips": 14584,
+    "local_empty": 0,
+    "local_kept": 343559,
+    "lost": 15247,
+    "net": 35943,
+    "new_elevated": 58,
+    "quality": 495729,
+    "raw_a": 481757,
+    "raw_pass": 486210,
+    "raw_short": 4453,
+    "review": 941,
+    "shared": 292369,
+    "takes": 77,
+    "valid": 496672
+  },
+  "dt": 0.033333,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "dd7d0fa14ecbc3b5ae883b5ca471a098c82a16c5",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "inputs": {
+    "global": {
+      "code": "9417e85e3ee5ec6ac1767477e152003ce655fe0f",
+      "manifest": "9ef84d41a76be323d97ecce865b1ec9dd64cab62ad87e1ae0d0f396c2da43e47"
+    },
+    "local": {
+      "code": "d21fa4e172bfc864ab211625e1289157feed0326",
+      "manifest": "6936a8036323ee8425d85264fc889dc8bc8921d278abde6cdb142196d1ec767a"
+    },
+    "probes": {
+      "code": "6d9fc166093339ee35cf0ff1d4048d95ed1af8d4",
+      "manifest": "d82449ff9f87d1ec4abbe4b77caf358e473cf14de430ae7d719793643ef77962"
+    }
+  },
+  "references": {
+    "anchors.csv": "104e53fc881b6048793d14e8ca531e03ad07025486530ff38d033f833dd9d634",
+    "corrections.csv": "777c9a7e76622ef586134a99e744ae48b3fe65c27bdc69c009827c4c567e50bc",
+    "extension.csv": "98b0d6ae4e5ae298f98be760c3c14820371b4b2e9d408ed5a2761abc0f281fc2"
+  },
+  "source_replays": {
+    "eligible": 453820,
+    "frames": 496672,
+    "takes": 77,
+    "verified": 77,
+    "wall_s": 50.317368170944974
+  }
+}

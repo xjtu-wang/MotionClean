@@ -1,0 +1,9 @@
+candidate,frames,gained,kind,original,split,strict_centers,strict_touch,takes,with_reference
+0,51,0,crate_change,0,calibration,0,0,4,2
+0,77,0,crate_mixed,0,calibration,0,0,4,1
+2020,2295,0,crate_top,2020,calibration,1540,1540,4,4
+0,128,0,crate_union,0,calibration,0,0,4,3
+0,411,0,crate_change,0,development,0,0,10,6
+0,230,0,crate_mixed,0,development,0,0,10,4
+4742,5477,0,crate_top,4768,development,3565,3624,10,10
+0,641,0,crate_union,0,development,0,0,10,10
