@@ -575,7 +575,7 @@ def _jobs(run, tag):
     params = read(_checked(scan / "params.json", checksum.get("params.json")))
     if params["mode"] != "A1" or digest(run / "freeze.json") != params["source_freeze"]:
         raise ValueError("requires the paired A1 scan on the same source freeze")
-    cfg = SceneConfig(**params["scene"])
+    cfg = SceneConfig.from_snapshot(params["scene"])
     work = []
     missing = []
     seen = set()

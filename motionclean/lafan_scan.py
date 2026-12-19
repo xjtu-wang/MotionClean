@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 
 from .benchmark_b import legacy
-from .build_views import flat_mask
-from .core import digest, lines, read, write
+from .build_views import build_views, flat_mask
+from .core import digest, lines, read, rows, write
 from .inventory import environment, parallel
 from .lafan import ARCHIVE_SHA256, load, members
+from .local_terrain import FIELDS
 from .rawclean import layers, raw_scan
 from .scene_scan import SceneConfig, classify, scene_scan
 
@@ -79,7 +80,9 @@ def analyze(m, cfg):
     if cuts.any() or (quality == 2).any():
         control, _ = scene_scan(m, np.zeros_like(quality), cfg)
         control.update(classify(control, cfg, variant="fusion"))
-    arrays.update({k: f[k] for k in EVIDENCE})
+    arrays.update({k: f[k] for k in EVIDENCE + FIELDS if k in f})
+    alt = classify(f, replace(cfg, posture_review=False), variant="fusion")
+    arrays["no_posture_veto"] = valid & flat_mask({**f, **alt})
     arrays.update(
         b_only=m.valid & flat_mask(control), b_plane=control["plane"], b_cut=control["cut_edges"]
     )
@@ -92,6 +95,18 @@ def _one(job):
     src, member, dest, cfg = job
     m, meta = load(src, member)
     arrays, a, f, control = analyze(m, cfg)
+    clips = build_views(meta, f, b_only=control)
+    lines(dest / "indexes" / (m.take + ".jsonl"), clips)
+    write(
+        dest / "boundaries" / (m.take + ".json"),
+        dict(
+            take=m.take,
+            sha256=m.sha256,
+            **{
+                k: a[k] for k in ("invalid_frames", "cut_edges", "review_intervals", "quality_intervals")
+            },
+        ),
+    )
     with (dest / "masks" / (m.take + ".npz")).open("xb") as fp:
         np.savez_compressed(fp, **arrays)
     return dict(
@@ -115,14 +130,16 @@ def scan(src, dest, cfg, workers=1):
         raise ValueError("use one to four workers")
     inputs = members(src)
     dest.mkdir(parents=True, exist_ok=False)
-    (dest / "masks").mkdir()
+    for folder in ("masks", "indexes", "boundaries"):
+        (dest / folder).mkdir()
     write(
         dest / "params.json",
         dict(
             archive_sha256=ARCHIVE_SHA256,
             scene=asdict(cfg),
             environment=environment(),
-            hands="missing_object_channels",
+            objects="missing_object_channels",
+            index_version=2,
             split="external_audit",
             workers=workers,
         ),
@@ -135,6 +152,9 @@ def scan(src, dest, cfg, workers=1):
     if sum(x["frames"] for x in data) != 496672 or not all(x["dt"] == 0.033333 for x in data):
         raise ValueError("incorrect source denominator")
     lines(dest / "takes.jsonl", data)
+    lines(
+        dest / "views.jsonl", (v for r in data for v in rows(dest / "indexes" / (r["take"] + ".jsonl")))
+    )
     report = dict(
         takes=len(data),
         frames=sum(x["frames"] for x in data),
@@ -165,5 +185,6 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--terrain-mode", choices=("global", "local"), default="local")
     args = parser.parse_args()
-    scan(args.archive, args.dest, SceneConfig(), args.workers)
+    scan(args.archive, args.dest, SceneConfig(terrain_mode=args.terrain_mode), args.workers)

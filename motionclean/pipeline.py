@@ -81,6 +81,7 @@ def _scan_one(item):
                         "smooth_s",
                         "transition_s",
                         "min_sole_up",
+                        "terrain_mode",
                     )
                 )
             )
@@ -185,7 +186,7 @@ def _scan_one(item):
     return uid, result["status"], result.get("reason", "")
 
 
-GEOMETRY_VERSION = 3
+GEOMETRY_VERSION = 4
 
 
 def scan(

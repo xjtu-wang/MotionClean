@@ -552,7 +552,7 @@ def benchmark(run, root, tag, candidate, a_data, out, workers=1):
         or config["scene"] != other["scene"]
     ):
         raise ValueError("expected matched A1 + G+D+V and fused A/B caches")
-    cfg = SceneConfig(**config["scene"])
+    cfg = SceneConfig.from_snapshot(config["scene"])
     out.mkdir(parents=True, exist_ok=False)
     (out / "takes").mkdir()
     seed = read(run / "protocol.json")["seed"]

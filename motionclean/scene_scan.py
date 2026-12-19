@@ -23,6 +23,7 @@ from .geometry import (
 )
 from .hoi_v4 import legacy_features
 from .kinematics import parabola
+from .local_terrain import FIELDS, local_planes
 
 SUPPORT = ("unassessed", "uncertain", "compatible", "dependent")
 VARIANTS = ("S", "G", "G+D", "G+V", "G+D+V")
@@ -56,9 +57,18 @@ class SceneConfig:
     transition_s: float = 0.38
     min_sole_up: float = 2**-0.5
 
+    terrain_mode: str = "local"
+    posture_review: bool = True
+
+    @classmethod
+    def from_snapshot(cls, params):
+        return cls(**{"terrain_mode": "global", **params})
+
     def __post_init__(self):
+        if self.terrain_mode not in ("local", "global") or type(self.posture_review) is not bool:
+            raise ValueError("invalid terrain mode")
         if (
-            not all(np.isfinite(v) for v in vars(self).values())
+            not all(np.isfinite(v) for k, v in vars(self).items() if k != "terrain_mode")
             or self.friction < 0
             or self.dynamic_limit <= 0
             or min(self.bridge_s, self.transition_s) < 0
@@ -177,6 +187,9 @@ def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None):
         "unconfirmed_lift",
     ):
         cache[key] = np.zeros(n, bool)
+    if config.terrain_mode == "local":
+        for key in FIELDS:
+            cache[key] = np.zeros(n, bool)
     contacts = []
     fits = []
     v_seconds = 0.0
@@ -208,8 +221,15 @@ def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None):
         cache["speed"][sl] = speed
         cache["active"][sl] = active
         mark_level_candidates(m, events, config.min_sole_up)
-        fit = infer_terrain(events, config.tolerance)
-        plane, terrain, edge = _plane(sites[sl], active, feet, fit, t, config)
+        if config.terrain_mode == "global":
+            fit = infer_terrain(events, config.tolerance)
+            plane, terrain, edge = _plane(sites[sl], active, feet, fit, t, config)
+        else:
+            plane, terrain, edge, fit, details = local_planes(
+                m, sl, events, sites[sl], active, names, kinds, sides, config
+            )
+            for field, values in details.items():
+                cache[field][sl] = values
         cache["plane"][sl], cache["terrain"][sl], cache["edge"][sl] = plane, terrain, edge
         guard = max(1, round(0.072 / m.dt))
         if b - a > 2 * guard:
@@ -223,8 +243,12 @@ def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None):
                 left, right = np.searchsorted(m.frames, e["unconfirmed_range"])
                 cache["unconfirmed_lift"][left:right] = True
                 cache["terrain"][left:right] = TERRAINS.index("unknown")
-            if fit["levels"]:
-                level = min(fit["levels"], key=lambda z: abs(z - e["position"][2]))
+            levels = fit["levels"]
+            if config.terrain_mode == "local":
+                i, j = np.searchsorted(m.frames, [e["start"], e["end"]])
+                levels = np.unique(cache["plane"][i:j][cache["terrain"][i:j] == 1])
+            if len(levels):
+                level = min(levels, key=lambda z: abs(z - e["position"][2]))
                 if abs(level - e["position"][2]) <= config.tolerance:
                     e["surface"] = "horizontal_candidate"
                     e["level_m"] = level
@@ -607,6 +631,8 @@ def classify(f, config=SceneConfig(), variant="G+D+V", trigger=None):
             # Contact and load policy stays separate from scene interaction.
             nonfoot = grounded[:, ~feet].any(1)
             policy[sl] = nonfoot | legacy[sl]
+            if "low_knee" in f and config.posture_review:
+                policy[sl] |= f["low_knee"][sl] | f["low_pelvis"][sl]
             status[nonfoot & ~grounded[:, feet].any(1)] = 1
             support[sl] = status
     if variant not in VARIANTS:
@@ -665,6 +691,9 @@ def scene_intervals(f, assets):
         f["v_enabled"],
         f["v4_review"],
     ]
+    extra = [key for key in FIELDS if key in f]
+    if extra:
+        keys = np.column_stack([keys] + [f[key] for key in extra])
     cuts = (np.diff(np.nan_to_num(keys, nan=-9999.0), axis=0) != 0).any(1) | (np.diff(f["frame"]) != 1)
     edges = np.r_[0, np.flatnonzero(cuts) + 1, n]
     for a, b in zip(edges, edges[1:]):
@@ -685,6 +714,14 @@ def scene_intervals(f, assets):
             reason = "interrupted_prop_contact"
         elif f["asset_review"][a]:
             reason = "prop_evidence_conflict_or_missing"
+        elif "mixed_support" in f and f["mixed_support"][a]:
+            reason = "mixed_support_heights"
+        elif "low_pelvis" in f and f["low_pelvis"][a] and f["policy_review"][a]:
+            reason = "low_pelvis_support_unresolved"
+        elif "low_knee" in f and f["low_knee"][a] and f["policy_review"][a]:
+            reason = "low_knee_support_unresolved"
+        elif "level_drift" in f and f["level_drift"][a]:
+            reason = "local_slope_or_drift"
         elif f["v4_review"][a]:
             reason = "legacy_support_hint"
         elif f["policy_review"][a]:
@@ -732,6 +769,7 @@ def scene_intervals(f, assets):
                 dynamic_n=len(measured),
                 force_residual_p95=float(np.quantile(measured, 0.95)) if len(measured) else None,
                 moment_residual=None,
+                **({"local_evidence": [k for k in extra if f[k][a]]} if extra else {}),
             )
         )
         if b < n and f["frame"][b] > end:

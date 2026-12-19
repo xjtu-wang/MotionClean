@@ -78,7 +78,7 @@ def fresh(meta, motion, params, cal):
         a, _ = raw_scan(motion, mode, cal, thresholds=th)
     q = a.pop("mask")
     cuts = edge_mask(motion.frames, a["cut_edges"])
-    config = SceneConfig(**params["scene"])
+    config = SceneConfig.from_snapshot(params["scene"])
     primary, evidence = scene_scan(motion, q, config, cut_edges=cuts)
     primary.update(classify(primary, config, params["variant"]))
     primary["valid"] = motion.valid

@@ -398,7 +398,7 @@ def experiment(run, root, tag, out, workers=1):
         or cfg["source_freeze"] != digest(run / "freeze.json")
     ):
         raise ValueError("requires matched A1 and G+D+V source")
-    args = SceneConfig(**cfg["scene"])
+    args = SceneConfig.from_snapshot(cfg["scene"])
     out.mkdir(parents=True, exist_ok=False)
     write(
         out / "protocol.json",

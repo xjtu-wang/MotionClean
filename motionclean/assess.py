@@ -69,7 +69,7 @@ def compare_human(data):
 def assess(run, tag, review, ballot, out, references=None):
     scan = run / "scans" / tag
     verify_snapshot(scan)
-    config = SceneConfig(**read(scan / "params.json")["scene"])
+    config = SceneConfig.from_snapshot(read(scan / "params.json")["scene"])
     private = review / "evaluation_only"
     protocol = read(private / "protocol.json")
     spec = read(review / "blind/batch.json")

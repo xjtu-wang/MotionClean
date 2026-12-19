@@ -332,7 +332,7 @@ def _scene(job):
     uid = m["id"]
     f = load_arrays(scan / "cache" / (uid + ".b.npz"))
     costs, cost_sources = module_costs(chain, uid, m["sha256"])
-    cfg = SceneConfig(**read(scan / "params.json")["scene"])
+    cfg = SceneConfig.from_snapshot(read(scan / "params.json")["scene"])
     q = f["quality"]
     g = classify(f, cfg, "G")
     s = classify(f, cfg, "S")
