@@ -54,10 +54,16 @@ def sequence(
     low_gap=None,
     align_toes=False,
     pitch_heel=0.0,
+    pitch_fraction=1.0,
+    pitch_wave=0.0,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
         raise ValueError("invalid timing")
+    if not (0 <= pitch_fraction <= 1 and abs(pitch_wave) <= 0.05) or (
+        not align_toes and (pitch_fraction != 1 or pitch_wave != 0)
+    ):
+        raise ValueError("pitch perturbations require the aligned geometry")
     m, mass, fixed = _body(fps)
     if repeats > 1:
         m = _motion(m, m.nodes, np.tile(m.raw, (repeats, 1)), fps)
@@ -149,6 +155,8 @@ def sequence(
             angle = (1 - g) * np.arcsin((top - ground(k)) / 0.20) + g * np.arcsin(
                 (top - ground(k + 2)) / 0.20
             )
+            if pitch_fraction != 1 or pitch_wave != 0:
+                angle = np.arcsin(np.sin(angle) * pitch_fraction) + pitch_wave * np.sin(6 * np.pi * t)
         if pitch_heel:
             if kind != "gravity" or align_toes or abs(pitch_heel) > 0.08:
                 raise ValueError("heel only on flat ground")
