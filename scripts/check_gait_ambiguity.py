@@ -227,6 +227,7 @@ def inspect_control(args):
                 long=int(z[target].sum()),
                 complete=int(y[target].all()),
                 complete_long=int(z[target].all()),
+                exposed=int(y[target].any()),
                 exposed_long=int(z[target].any()),
                 gained=int((target & y & ~ref).sum()),
                 lost=int((target & ref & ~y).sum()),

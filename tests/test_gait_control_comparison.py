@@ -31,5 +31,8 @@ def test_independent_full_translation_estimate_retains_light_load_within_budget(
 def test_low_flight_is_lost_when_unknown_is_treated_as_a_veto():
     row = next(r for r in jobs() if r[2] == "low" and r[1][-1]["low_gap"] == 0.003)
     _, data, _ = inspect_control(row)
+    for example in data.values():
+        assert example["complete"] <= example["exposed"] <= example["cases"]
+        assert example["complete_long"] <= example["exposed_long"] <= example["exposed"]
     assert data["cycle_all"]["complete_long"] == 1
     assert data["symmetric_cycle_all"]["complete_long"] == 0
