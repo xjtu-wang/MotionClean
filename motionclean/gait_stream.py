@@ -76,6 +76,13 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = paired
         expected = sum(len(x[4]) for x in todo)
+    elif panel == "sole":
+        from .gait_sole import ARMS, measure, trials
+
+        todo = list(trials())
+        evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
+        func = measure
+        expected = len(todo) * len(ARMS)
     elif panel in ("contrast", "edge-contrast"):
         from functools import partial
 
@@ -185,6 +192,11 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
+    if receipt["panel"] == "sole":
+        from .gait_sole import summarize
+
+        save(dest, summarize(cases), receipt)
+        return
     if receipt["panel"] in ("contrast", "edge-contrast"):
         from .gait_confirm import summarize
 
@@ -214,6 +226,7 @@ if __name__ == "__main__":
         required=True,
         choices=(
             "target",
+            "sole",
             "single",
             "air-raw",
             "air-batch",
