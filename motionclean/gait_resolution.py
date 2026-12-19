@@ -217,6 +217,83 @@ def slopes(t):
     return score
 
 
+def excursions(t, q):
+    """Examine every clearance interval before inferring a contact side.
+
+    Differentiate several kinds of uncertainty. Peak counting is independent
+    of the sign, axis, signed mean and the model that fitted the stride.
+    An apparent launch/landing sample alone may straddle a real impulse.
+    """
+    keys = (
+        "uniform",
+        "pulses",
+        "interior",
+        "both",
+        "isolated",
+        "strong",
+        "weak",
+        "elevated",
+        "low_power",
+        "edge",
+        "inner",
+    )
+    out = {k: np.zeros(len(q), bool) for k in keys}
+    dt = t.f["dt"]
+    dwell = max(2, int(np.ceil(0.04999 / dt)))
+    active = (t.low > 0.002) & np.isfinite(q).all(1)
+    for a, b in ranges(active, cut_edges=t.cuts):
+        if b - a < 2:
+            continue
+        h = t.low[a:b]
+        c = t.contact[a:b]
+        f = q[a:b]
+        z = f[:, 2]
+        amp = norm(f)
+        m = slice(a, b)
+        clear = (h > 0.010) & ~c
+        if b - a >= dwell and (~c).any():
+            # Verify liftoff on either side even when the proposed contact
+            # schedule retained a flank of this small excursion.
+            direction = (z > 0.18).all() or (z < -0.18).all()
+            smooth = np.ptp(z) < 0.24 or np.ptp(h) < 0.004
+            out["uniform"][m] = direction and smooth
+            out["low_power"][m] = direction
+        for i, j in ranges(clear):
+            peak = amp[i:j]
+            sl = slice(a + i, a + j)
+            if len(peak) < 2:
+                continue
+            if (peak > 0.28).sum() >= 2:
+                out["both"][sl] = True
+                if (peak[1:-1] > 0.28).any():
+                    out["interior"][sl] = True
+            if (peak > 0.45).sum() >= 2:
+                out["strong"][sl] = True
+            if len(peak) > 2 and np.max(peak[1:-1]) > 0.5:
+                out["isolated"][sl] = True
+            if np.min(peak) > 0.18:
+                out["weak"][sl] = True
+            # One unreliable sampling cell at either edge is kept apart
+            # from forces in the interior. A large alternating sequence
+            # raises a warning even with a zero integrated impulse.
+            supported = (z[i:j] >= 0) & (norm(f[i:j, :2]) <= 0.6 * z[i:j] + 0.14)
+            impulse = (peak > 0.28) & ~supported
+            if impulse.sum() >= 2:
+                out["edge"][sl] = True
+            above = t.low_min[a + i : a + j] > 0.002
+            if (above & (peak > 0.28)).sum() >= 2:
+                out["elevated"][sl] = True
+            if len(peak) > 2 and (peak[1:-1] > 0.28).any():
+                out["inner"][sl] = True
+            if (
+                ((peak > 0.28).sum() >= 2 and (peak[1:-1] > 0.28).any())
+                or np.min(peak) > 0.18
+                or impulse.sum() >= 2
+            ):
+                out["pulses"][sl] = True
+    return out
+
+
 def decide(t, s, w):
     """Factorize gates for exact leave-one-out and joint costs.
 
@@ -302,10 +379,35 @@ def decide(t, s, w):
         evidence,
     )
     put("proposal", stance, {"outside": late["outside"]})
+    x = excursions(t, q)
+    source = dict(stance, low_load=obs["flat"] | x["uniform"])
+    put("surface", source, evidence)
+    for k in (
+        "pulses",
+        "interior",
+        "both",
+        "isolated",
+        "strong",
+        "weak",
+        "elevated",
+        "low_power",
+        "edge",
+        "inner",
+    ):
+        put("test_" + k, dict(source, forces=x[k]), evidence)
+    observed = dict(source, intermittent=x["pulses"])
+    put("observed", observed, evidence)
+    put("observed_near", observed, dict(evidence, unassigned=f["unassigned"] & ~near["close"]))
+    put("observed_noprior", {}, dict(evidence, admission=combined(observed, n)))
+    put("observed_upper", observed, {"outside": late["outside"]})
+    put("observed_no_near", observed, late)
+    put("observed_strict", observed, dict(evidence, models=f["rejected"] | f["disagree"]))
+    put("observed_weak", observed, post)
+    put("observed_incline", dict(observed, incline=w["rising"]), evidence)
     return Decisions(
         stance,
         evidence,
-        dict(q=q, grade=grade),
+        dict(q=q, grade=grade, **x),
         masks,
-        dict(phase=(base_flags, late), resolved=(stance, evidence)),
+        dict(phase=(base_flags, late), resolved=(stance, evidence), observed=(observed, evidence)),
     )
