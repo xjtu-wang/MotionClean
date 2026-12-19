@@ -164,6 +164,10 @@ def point_flags(t):
             "spin",
             "quiet",
             "naive",
+            "sustained",
+            "phase",
+            "entire",
+            "coherent",
         )
     }
     ok = np.isfinite(t.com).all(1) & t.f["valid"] & (t.f["quality"] == 0)
@@ -226,8 +230,29 @@ def point_flags(t):
             # with no observed support (or both feet clearly lifted), and
             # agreement in all three components. Do not rely on q_z alone.
             unsupported = (~t.contact[sl] | (h > 0.010)) & hit
+            out["sustained"][sl] |= repeated(
+                (v > 0.18) & (h > 0.010) & ~t.contact[sl], max(2, int(np.ceil(0.04999 / dt)))
+            )
             stable = unsupported[1:] & unsupported[:-1] & (norm(np.diff(q, axis=0)) < 0.08)
+            out["coherent"][sl] |= np.r_[False, stable] | np.r_[stable, False]
             out["normal"][sl] |= np.r_[False, stable] | np.r_[stable, False] | repeated(unsupported, 3)
+        # Weak but sustained evidence must survive run length and sign
+        # tests in one *observed* flight. Preserve the original 3-point
+        # values for the separate peak screen below.
+        free_span = (~t.contact[sl]) & np.isfinite(h)
+        consecutive = max(2, int(np.ceil(0.04999 / dt)))
+        for i, j in ranges(free_span):
+            if j - i < consecutive:
+                continue
+            high = h[i:j] > 0.010
+            if not repeated(high, consecutive).any():
+                continue
+            dz = z[i:j][high]
+            for key, share in (("phase", 0.75), ("entire", 1.0)):
+                if max(np.sum(dz > 0.18), np.sum(dz < -0.18)) >= share * len(dz):
+                    out[key][a + i + 1 : a + j + 1] = True
+        for key in ("phase", "entire"):
+            out[key][sl] |= repeated(out["naive"][sl] & free_span, max(3, round(0.09 / dt)))
         out["spin"][sl] = repeated(significant & raised, 2)
         out["quiet"][sl] = repeated(cruise & raised, dwell) & ~t.contact[sl]
         out["single"][sl] = (h > 0.010) & (z > 0.80)
@@ -420,6 +445,19 @@ def variants(m, t, s, *, multi=False):
         group_fit = fit | joint[2] | joint[3]
         w["union_fit"] = group_fit
         case("union", group_fit & remain)
+        extra = around(t, w["sustained"])
+        case("signed", group_fit & remain, suspect | extra, danger | extra)
+        phase_static = w["terrain"] | w["steady"] | w["blind"] | w["pulse"] | around(t, w["spin"])
+        by_phase = phase_static | around(t, w["phase"] | w["coherent"])
+        w["by_phase"] = by_phase
+        case("phase", group_fit & remain, by_phase | unverified, by_phase)
+        case("phase_one", fit & remain, by_phase | unverified, by_phase)
+        case("phase_near", group_fit, by_phase | unverified, by_phase)
+        case("phase_direct", group_fit & remain, by_phase, by_phase)
+        entire = phase_static | around(t, w["entire"])
+        case("entire", group_fit & remain, entire | unverified, entire)
+        case("signed_add", group_fit & remain, suspect | extra, danger)
+        case("signed_no_heel", group_fit & remain, by_toe | unverified | extra, by_toe | extra)
         case(
             "union_ref",
             (

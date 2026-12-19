@@ -74,15 +74,24 @@ def generate(job):
         stall = sequence("stall", fps=hz, phase=p, **kw)
         # Both horizontal and vertical speeds match on the flanks.
         return retarget(g, stall.target + value * (g.target - stall.target))
-    if panel == "rotate":
+    if panel in ("rotate", "vary"):
         g = sequence("gravity", fps=hz, phase=p, **kw)
         j = np.flatnonzero(g.air)
         phi = np.arange(len(j)) * 2 * np.pi / 3
-        q = value * np.column_stack((np.sin(phi), np.cos(phi)))
+        q = np.zeros((len(j), 3))
+        if panel == "rotate":
+            q[:, :2] = value * np.column_stack((np.sin(phi), np.cos(phi)))
+        else:
+            index = np.arange(len(j))
+            q[:, 2] = 0.35 + 0.095 * (-1.0) ** index
+            if kind == "bow":
+                q[:, 2] = value * np.sin(np.pi * (index + 1) / (len(j) + 1))
+            if kind == "tilt":
+                q[:, :2] = value * np.column_stack([np.cos(index * 0.8), np.sin(index * 0.8)])
         D = np.diff(np.eye(len(j) + 2), n=2, axis=0)[:, 1:-1]
         delta = np.linalg.solve(D, q * G / hz**2)
         target = g.target.copy()
-        target[j, 0] += delta[:, 1]
+        target[j] += delta[:, 1:]
         x = np.zeros(len(target))
         x[j] = delta[:, 0]
         return retarget(g, target, x)
@@ -93,6 +102,9 @@ def generate(job):
 
 
 def grid():
+    for n, low in product((3, 4, 5, 6), (0.021, 0.045)):
+        for kind, value in (("alternating", 0.35), ("bow", 0.45), ("tilt", 0.22)):
+            yield "vary", kind, value, 30, 0.0, dict(stride=11, airtime=n, low_gap=low)
     yield from ik_grid()
     for hz, p in product((30, 60, 120), (0.0, 0.24, 0.5, 0.8)):
         opts = dict(stride=11, airtime=5, low_gap=0.021, clearance=0.09)
