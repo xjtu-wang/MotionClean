@@ -10,7 +10,7 @@ import numpy as np
 from scipy.optimize import lsq_linear
 from scipy.spatial.transform import Rotation
 
-from .build_views import build_views
+from .build_views import Windows, build_views, center_mask, flat_mask
 from .core import write
 from .dynamics import Contact, G, solve_frame, wrench_matrix, wrench_target
 from .geometry import body_sites, prop_geometry
@@ -58,6 +58,10 @@ def box_edits(m):
     x = m.raw.copy()
     x[301, col] = np.nan
     yield "prop_nan301", from_raw(m, x)
+    for index in (198, 779, slice(202, 988, 9)):
+        x = m.raw.copy()
+        x[index, col] = np.nan
+        yield ("gaps9" if isinstance(index, slice) else f"prop_nan{index}"), from_raw(m, x)
     sub = m.select(slice(350, 410))
     x = np.repeat(m.raw[350:351], 60, axis=0)
     fixed = from_raw(sub, x)
@@ -67,6 +71,27 @@ def box_edits(m):
     x[:, col + 2] = 0.508
     x[:, col + 3 : col + 6] = 0
     yield "tangential", from_raw(sub, x)
+
+
+def overlap_control(original, changed, core, unknown, dt):
+    """A new center can be outside the original proposal but depend on its interior."""
+    w = Windows.from_seconds(dt)
+    new = changed & ~original
+    j = np.flatnonzero(new)
+    a = j - w.history - w.derivative
+    b = j + w.future + w.derivative + 1
+    if np.any(a < 0) or np.any(b > len(core)):
+        raise ValueError("center lacks source context")
+    sums = np.r_[0, np.cumsum(core, dtype=int)]
+    count = sums[b] - sums[a]
+    return dict(
+        gained_n=int(new.sum()),
+        gained_unknown_n=int((new & unknown).sum()),
+        gained_center_in_original_core=int((new & core).sum()),
+        gained_window_touches_original_core=int((count > 0).sum()),
+        max_overlap_frames=int(count.max(initial=0)),
+        gained_window_overlap_s=float((count > 0).sum() * dt),
+    )
 
 
 def _counts(meta, m, f, variant="G+D+V"):
@@ -111,11 +136,26 @@ def probe(m):
     baseline = None
     for key, changed in box_edits(m):
         a = quality_scan(features(changed))
-        f, _ = scene_scan(changed, a["mask"])
+        f, _ = scene_scan(changed, a["mask"], cut_edges=a["cut_edges"])
         d = _counts(meta, changed, f)
         if key == "original":
             baseline = f
         if key != "tangential":
+
+            def flat_centers(cache):
+                return center_mask(
+                    cache,
+                    (cache["quality"] == 0) & cache["valid"] & flat_mask(cache),
+                    constant_plane=True,
+                )
+
+            d["window_comparison"] = overlap_control(
+                flat_centers(baseline),
+                flat_centers(f),
+                baseline["interaction_bits"] != 0,
+                ~f["interaction_observed"] & (f["interaction_bits"] == 0),
+                m.dt,
+            )
             d["human_changed"] = np.sum(
                 ~np.isclose(m.xyz[:, m.human], changed.xyz[:, changed.human]).all((1, 2))
             )
@@ -169,6 +209,7 @@ def solver_controls():
                 min=y.min(0),
                 max=y.max(0),
                 angle22_5=y[45],
+                circular_max_error=float(np.abs(y[:, 0] - (amp - 0.6) / np.hypot(1, 0.6)).max()),
                 different_side_of_014=np.sum((y[:, 0] > 0.14) != (y[:, 1] > 0.14)),
                 circular=(amp - 0.6) / np.hypot(1, 0.6),
             )
