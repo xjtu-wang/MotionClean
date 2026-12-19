@@ -96,6 +96,37 @@ def hits(t, stops, *, limit=0.016, stable=True):
     return edge, mismatch
 
 
+def ankle_shifts(m, t, stops, *, limit=0.016):
+    """Use raw ankle-to-toe heights to flag local changes if a heel is unobserved.
+
+    A tilt and a step can have the same toes. Do not synthesize a contact
+    or estimate an absolute floor from a missing heel.
+    """
+    z = np.zeros(len(t.keep), bool)
+    dt = float(t.f["dt"])
+    site = []
+    for side in ("Left", "Right"):
+        key = side + "Foot" if side + "Foot" in m.names else side + "Ankle"
+        site.append(m.names.index(key))
+    groups = {1: [], 2: []}
+    for p in stops:
+        a, b = p.start, p.end
+        v = m.xyz[a:b, site[p.side - 1], 2] - p.height
+        if (b - a) * dt < 0.06 or not np.isfinite(v).all() or np.ptp(v) > 0.015:
+            continue
+        absent = not np.isfinite(t.z[a:b, p.side + 1]).all()
+        groups[p.side].append((p, float(np.median(v)), absent))
+    valid = t.f["valid"] & (t.f["quality"] == 0)
+    for seq in groups.values():
+        for (p, h, missing), (r, u, other) in zip(seq, seq[1:]):
+            if not (missing or other) or abs(h - u) <= limit or (r.start - p.start) * dt > 1.45:
+                continue
+            if t.f["cut_edges"][p.start + 1 : r.end].any() or not valid[p.start : r.end].all():
+                continue
+            z[p.start : r.end] = True
+    return z
+
+
 def incline(t, stops):
     """Repeated same-direction height gain on each side within a local walk."""
     z = np.zeros(len(t.side), bool)
@@ -122,7 +153,18 @@ def point_flags(t):
     dt = float(t.f["dt"])
     out = {
         k: np.zeros(n, bool)
-        for k in ("bias", "pair", "steady", "weight", "single", "buried", "normal", "spin", "quiet")
+        for k in (
+            "bias",
+            "pair",
+            "steady",
+            "weight",
+            "single",
+            "buried",
+            "normal",
+            "spin",
+            "quiet",
+            "naive",
+        )
     }
     ok = np.isfinite(t.com).all(1) & t.f["valid"] & (t.f["quality"] == 0)
     for a, b in ranges(ok, cut_edges=t.cuts):
@@ -179,7 +221,13 @@ def point_flags(t):
             v = sign * z
             hit = (v > 0.14) & raised
             coherent = hit[1:] & hit[:-1] & (np.abs(np.diff(v)) < 0.08)
-            out["normal"][sl] |= np.r_[False, coherent] | np.r_[coherent, False]
+            out["naive"][sl] |= np.r_[False, coherent] | np.r_[coherent, False]
+            # A steady loaded foot is expected in stance. Require a pair
+            # with no observed support (or both feet clearly lifted), and
+            # agreement in all three components. Do not rely on q_z alone.
+            unsupported = (~t.contact[sl] | (h > 0.010)) & hit
+            stable = unsupported[1:] & unsupported[:-1] & (norm(np.diff(q, axis=0)) < 0.08)
+            out["normal"][sl] |= np.r_[False, stable] | np.r_[stable, False] | repeated(unsupported, 3)
         out["spin"][sl] = repeated(significant & raised, 2)
         out["quiet"][sl] = repeated(cruise & raised, dwell) & ~t.contact[sl]
         out["single"][sl] = (h > 0.010) & (z > 0.80)
@@ -187,13 +235,18 @@ def point_flags(t):
     return out
 
 
-def support_guard(t, s, flags):
+def support_guard(t, s, flags, m=None):
     stops = foot_stops(t)
     heel, heel_extra = hits(t, stops)
     heel_loose, _ = hits(t, stops, stable=False)
     rising = incline(t, stops)
+    if m is not None:
+        absent = ankle_shifts(m, t, stops)
+    else:
+        absent = np.zeros(len(t.keep), bool)
     local = point_flags(t)
-    terrain = flags["geometry"] | flags["isolated"] | heel | rising
+    blind = (~np.isfinite(t.z).all(1) | ~np.isfinite(t.low)) & ~t.contact
+    terrain = flags["geometry"] | flags["isolated"] | heel | rising | absent
     repeated_force = local["bias"] | local["pair"]
     direct = local["steady"] | local["weight"]
     return dict(
@@ -201,6 +254,8 @@ def support_guard(t, s, flags):
         heel=heel,
         heel_extra=heel_extra,
         heel_loose=heel_loose,
+        missing=absent,
+        blind=blind,
         rising=rising,
         terrain=terrain,
         pulse=around(t, repeated_force),
@@ -304,12 +359,12 @@ def variants(m, t, s, *, multi=False):
     old, flags, _ = acquire(t, s)
     base = old["base"]
     f = s.flags
-    w = support_guard(t, s, flags)
+    w = support_guard(t, s, flags, m)
     observed = f["seen"]
     fit = agreement(s.periods, VOTES, len(base))
     remain = ~f["unassigned"]
-    kinematic = w["level"] | w["rising"]
-    measured = w["local_force"] | w["steady"]
+    kinematic = w["level"] | w["rising"] | w["missing"]
+    measured = w["local_force"] | w["steady"] | w["blind"]
     danger = kinematic | w["heel"] | measured
     unverified = f["risk"] | w["single"] | w["weight"]
     suspect = danger | unverified
@@ -324,6 +379,8 @@ def variants(m, t, s, *, multi=False):
     case("guard", np.zeros_like(base))
     case("one", fit & remain)
     case("near", fit)
+    without_ankle = w["level"] | w["rising"] | w["heel"] | measured
+    case("no_ankle", fit & remain, without_ankle | unverified, without_ankle)
     case("direct", fit & remain, danger)
     case("estimate", fit & remain, suspect, suspect)
     case("review", observed, danger)
@@ -333,16 +390,19 @@ def variants(m, t, s, *, multi=False):
     case(
         "no_normal",
         fit & remain,
-        w["terrain"] | w["pulse"] | w["steady"] | unverified,
-        w["terrain"] | w["pulse"] | w["steady"],
+        w["terrain"] | w["pulse"] | w["steady"] | w["blind"] | around(t, w["spin"]) | unverified,
+        w["terrain"] | w["pulse"] | w["steady"] | w["blind"] | around(t, w["spin"]),
     )
     case(
         "no_grade",
         fit & remain,
-        (w["level"] | w["heel"] | measured | unverified),
-        (w["level"] | w["heel"] | measured),
+        (w["level"] | w["heel"] | w["missing"] | measured | unverified),
+        (w["level"] | w["heel"] | w["missing"] | measured),
     )
-    case("no_tip", fit & remain, w["level"] | w["rising"] | w["heel"] | unverified, w["terrain"])
+    no_force = w["terrain"] | w["blind"]
+    case("no_tip", fit & remain, no_force | unverified, no_force)
+    coarse = danger | around(t, w["naive"])
+    case("all_normal", fit & remain, coarse | unverified, coarse)
     case("steady_margin", fit & remain, suspect | w["drift"], danger | w["drift"])
     case("pulse_all", fit & remain, suspect | flags["audit_pulses"], danger | flags["audit_pulses"])
     case("weight", fit & remain, suspect | flags["hover"])
