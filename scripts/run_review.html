@@ -59,7 +59,37 @@ video{width:100%;aspect-ratio:1280/736;display:block;border-radius:7px}
 .legend{display:inline-flex;gap:11px;align-items:center}
 .legend b{background:var(--bad);width:12px;height:8px;display:inline-block}
 .legend b:first-child{background:var(--ok);height:12px}
-#registry{margin-top:16px}
+#compare,#registry{margin-top:16px}
+#compare{border-top:3px solid var(--ok)}
+.checks{display:flex;flex-wrap:wrap;gap:7px}
+.checks label{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;background:var(--bg);border:1px solid var(--line);border-radius:7px;font-size:14px;cursor:pointer}
+.checks input{accent-color:var(--ok);width:16px;height:16px;margin:0}
+.checks label:has(:checked){color:var(--pick);background:var(--highlight);border-color:var(--pick)}
+#comparison{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:16px 0}
+.metric{border-left:2px solid var(--line);padding-left:12px;display:grid;gap:2px}
+.metric strong{font-size:clamp(18px,2vw,27px);font-weight:650;line-height:1.3}
+.metric span{font-size:14px;color:var(--muted)}
+#compare .filters{margin:12px 0 9px}
+#guide{font-size:13px;color:var(--muted);margin-top:12px}
+#frameComparison{font-size:14px;min-height:23px;display:flex;flex-wrap:wrap;column-gap:10px;align-items:center;padding:4px}
+#frameComparison em{font-weight:650;font-style:normal}
+#frameComparison em[data-pass=true]{color:var(--ok)}
+#frameComparison em[data-pass=false]{color:var(--bad)}
+#frameComparison a{color:var(--blue)}
+#compare td:last-child,#compare th:last-child{text-align:left}
+#compare .scroll th:nth-child(4),#compare .scroll td:nth-child(4){text-align:left}
+#compare td button{text-align:left}
+#switches{margin-top:5px}
+#scanRows tr.sel{background:var(--highlight)}
+#scanRows td:nth-child(3){text-align:right}
+#scanNav{margin-top:8px}
+@media(max-width:730px){
+ #comparison{grid-template-columns:repeat(2,1fr);gap:14px 6px}
+ #compare select{max-width:100%}
+ .checks label{min-height:42px}
+ #compare .filters select{width:100%;min-height:40px}
+ .metric{padding-left:8px}
+}
 .filters{margin:12px 0;display:flex;align-items:end;flex-wrap:wrap;gap:8px}
 .filters select{font-size:14px}
 #count{font-weight:600;font-size:14px}
@@ -97,6 +127,7 @@ body{font-size:14px}#registry select{width:100%}.ticks{font-size:11px}#descripti
 <video hidden id="movie" muted playsinline preload="auto" aria-label="原始 BVH 动作慢放，画面标注每帧判断和依据"></video>
 <div hidden id="plain"><strong id="eventTitle"></strong><p id="stats"></p><p id="why" class="muted"></p><p class="muted" id="available"></p></div>
 <p id="description" aria-live="polite"><span id="frame" class="num"></span> &nbsp; <span id="current"></span></p>
+<div id="frameComparison"></div>
 <div id="bar"><input id="position" type="range" min="0" step="1" aria-label="逐帧查看判定"></div>
 <div class="row split ticks"><span id="first"></span><span class="legend"><b></b>保留<b></b>筛出</span><span id="last"></span></div>
 <div class="row" id="control">
@@ -106,8 +137,32 @@ body{font-size:14px}#registry select{width:100%}.ticks{font-size:11px}#descripti
 </section>
 <aside class="panel" aria-label="13 个样例"><h2>按场景查找</h2><p class="muted" id="tip">点选后停在核查帧，深色区对应本例。</p><div id="playlist"></div></aside>
 </div>
+<section class="panel" id="compare" aria-labelledby="comparisonTitle">
+<div class="row split"><div><p class="eyebrow">同一批原帧 &nbsp; / &nbsp; 28,960 帧</p><h2 id="comparisonTitle">逐项查看换脚复核的影响</h2></div>
+<div id="switches" class="checks">
+<label><input type="checkbox" id="c" checked>C 质心误差</label>
+<label><input type="checkbox" id="j" checked>J 联合起落</label>
+<label><input type="checkbox" id="h" checked>H 高度复核</label>
+</div></div>
+<div id="comparison" aria-live="polite"></div>
+<p id="ledgerMsg" class="muted"></p>
+<div class="filters">
+<select id="listMode" aria-label="换脚对照范围">
+<option value="joined">本次接通的原断口</option><option value="all">全部 1,691 个原断口</option>
+<option value="remaining">未接通的原断口</option><option value="final">三项合用后的 1,676 个断口</option>
+</select>
+<select id="causes" aria-label="该范围的断口首因"></select>
+<select id="who" aria-label="换脚对照的录制"><option value="">全部录制</option></select>
+<span id="found" class="muted" aria-live="polite"></span>
+</div>
+<div class="scroll">
+<table aria-label="换脚断口复核"><thead><tr><th>查看源帧</th><th>录制</th><th>长度</th><th id="lead">原首因</th><th>选中方案</th><th id="rmstitle">重建误差 · 基线 → 联合</th></tr></thead>
+<tbody id="scanRows"></tbody></table></div>
+<div class="row split" id="scanNav"><span class="muted">点击源帧定位到上方原判定。部分位置有慢放。</span><div class="row"><button id="prevGap">上一页</button><span class="num" id="gapPage"></span><button id="nextGap">下一页</button></div></div>
+<p id="guide">三项均关闭时使用 1,695 段的换脚基线。C 假设每轴质心误差为 0.5 毫米，J 同时检验起落时点、弧线和受力，H 单独标记疑似换面。首因按所选清单统计，多项可能同时触发。表内均方根误差与帧数按整次换脚计算，同一次换脚可能包含多个断口。观察到的接通均需要核实。</p>
+</section>
 <section class="panel" id="registry">
-<div class="row split"><h2>断点记录</h2><span id="count" aria-live="polite"></span></div>
+<div class="row split"><h2>折中脚跟方案的原始断点</h2><span id="count" aria-live="polite"></span></div>
 <div class="filters">
 <select id="take" aria-label="录制"><option value="">全部录制</option></select>
 <select id="reason" aria-label="断点所含首因"><option value="">全部筛出原因</option></select>
@@ -119,7 +174,7 @@ body{font-size:14px}#registry select{width:100%}.ticks{font-size:11px}#descripti
 </div>
 <div class="row split" id="paging"><span class="muted">点断点编号查看。多种原因可落在同一个缺口的不同帧。</span><div class="row"><button id="prevPage">上一页</button><span class="num" id="page"></span><button id="nextPage">下一页</button></div></div>
 </section>
-<footer>原始帧号从 0 开始，范围含起点、不含终点。左右键逐帧切换。某帧同时触发多项规则时只列最先阻断的一项。足底来自脚尖与估计跟点，接触和质心都没有测力真值。区间不含训练窗口裁剪。</footer>
+<footer>原始帧号从 0 开始，范围含起点、不含终点。左右键逐帧切换。某帧同时触发多项规则时只列最先阻断的一项。上方色带和慢放沿用原折中脚跟判定，下一行显示换脚方案。足底来自脚尖与估计跟点，接触和质心都没有测力真值。区间不含训练窗口裁剪。</footer>
 </main>
 <script>
 const model=/*RUN_DATA*/;
@@ -128,7 +183,7 @@ const el=id=>document.getElementById(id);
 const video=el('movie'),position=el('position'),bands=el('bar');
 const words=['保留','无接触，所需合力超限','有触点，合力仍超限','受相邻帧的冲突影响','附近没有识别到支撑','动作质量复核','切边或区间边缘保护','地形变化或平面未定'];
 const short=['保留','无接触超限','有触点超限','邻帧影响','缺邻近支撑','质量复核','边缘保护','地形'];
-const reasons=['','没有测到支撑时，合力检查要求质心接近自由落体。贴地的足点若移动过快，也可能不被识别为接触。','已经识别到支撑，但在当前法向和摩擦约束下仍有较大合力残差。','这帧受到相邻抽查点的冲突影响。单看这帧自己的数值可能正常。','当前帧附近找不到可以连接的支撑或完整腾空证据。','先检查原始关节运动、抖动和旋转异常。','靠近切点或有效区间边缘，求导所需的邻帧不足。','当前的局部地面估计无法支持单一平面判定。'];
+const reasons=['','没有识别到支撑时，合力检查要求质心接近自由落体。贴地的足点若移动过快，也可能不被识别为接触。','已经识别到支撑，但在当前法向和摩擦约束下仍有较大合力残差。','这帧受到相邻抽查点的冲突影响。单看这帧自己的数值可能正常。','当前帧附近找不到可以连接的支撑或完整腾空证据。','先检查原始关节运动、抖动和旋转异常。','靠近切点或有效区间边缘，求导所需的邻帧不足。','当前的局部地面估计无法支持单一平面判定。'];
 const pad=n=>String(n).padStart(2,'0');
 const {chapters,names,gaps,source}=model;
 let active=-1,gapNo=-1,start=0,count=0,first=0,last=0,take=0,current=-1,focus=0,endPlayback=0;
@@ -149,6 +204,7 @@ function at(frame,seek=true){
  }
  if(f===current)return;
  current=f;
+ frameComparison();
  const why=Number(source[take][current]);
  const old=bands.querySelector('.here');
  if(old)old.classList.remove('here');
@@ -295,6 +351,108 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();at(current+(e.key==='ArrowLeft'?-1:1))
  }
 });
+const audit=model.compare, maskData=audit.frames.map(s=>atob(s)), fmt=x=>x.toLocaleString('zh-CN');
+const causals={shape:'重建误差',impulse:'冲量不符',shape_and_impulse:'轨迹和冲量不符',supported:'有触点时合力超限',quality:'质量复核',cut:'切边',spread:'邻帧冲突',ineligible:'换脚条件不足',prior:'足高或位移',flank:'起落前后被拦',core:'离地弧线偏差',rms:'高点逐帧力误差',net:'高点平均力偏差',nearby:'缺邻近支撑',terrain:'地面未定',H:'高度变化',force:'整段力误差',flight:'离地力误差',timing:'两种时点判断不一致',trajectory:'起落轨迹误差',unloaded_net:'离地平均力偏差',local:'局部受力'};
+let method=7,shown=[],gapPage=0;
+const gapLength=6;
+function frameComparison(){
+ if(current<0)return;
+ const byte=maskData[take].charCodeAt(current);
+ const target=el('frameComparison');
+ target.replaceChildren();
+ for(const k of new Set([0,method])){
+  const pass=!!(byte>>k&1),node=document.createElement('em');
+  node.textContent=(k===0?'换脚基线':audit.methods[k])+' · '+(pass?'保留':'筛出');
+  node.dataset.pass=String(pass);target.append(node)
+ }
+ const link=document.createElement('a');
+ link.href='#compare';link.textContent='换脚对照';target.append(link);
+}
+function showMetrics(){
+ method=Number(el('c').checked)+2*el('j').checked+4*el('h').checked;
+ const s=audit.summary[method],b=audit.summary[0];
+ const metrics=[
+   ['平地保留',(s.kept/289.6).toFixed(2)+'%',fmt(s.kept)+' 帧'],
+   ['连续片段',fmt(s.clips)+' 段','接通 '+s.joined+' 处'],
+   ['不足一秒',fmt(s.short)+' 段','基线 '+fmt(b.short)+' 段'],
+   ['满两秒的累计时长',(s.two_seconds*.033333).toFixed(2)+' 秒','基线 '+(b.two_seconds*.033333).toFixed(2)+' 秒']
+ ];
+ el('comparison').replaceChildren();
+ for(const [title,value,extra] of metrics){
+   const part=document.createElement('div');part.className='metric';
+   for(const [tag,label] of [['span',title],['strong',value],['small',extra]]){
+     const item=document.createElement(tag);item.textContent=label;part.append(item)
+   }
+   el('comparison').append(part)
+ }
+ el('ledgerMsg').textContent=(method?audit.methods[method]:'换脚基线')+' 相对换脚基线多保留 '+s.gain+' 帧，另有 '+s.loss+' 帧转入复核。只计算原断口两端重新连在一起的次数。';
+ frameComparison()
+}
+function compareRows(){
+ const mode=el('listMode').value;
+ const final=mode==='final',which=el('who').value,sel=el('causes'),prev=sel.value;
+ el('lead').textContent=final?'合用后首因':'原首因';
+ const group=audit.rows[final?'CJH':'base'].filter(r=>{
+   if(which!==''&&r[0]!==Number(which))return false;
+   const pass=!!(r[4]>>method&1);
+   return mode==='joined'?pass:mode==='remaining'?!pass:true
+ });
+ const totals=new Map();
+ group.forEach(r=>totals.set(r[3],1+(totals.get(r[3])||0)));
+ sel.replaceChildren(new Option('全部首因',''));
+ for(const [k,n] of [...totals.entries()].sort((a,b)=>b[1]-a[1])){
+   sel.add(new Option(causals[k]+' · '+fmt(n),k))
+ }
+ if(totals.has(prev))sel.value=prev;
+ shown=group.filter(r=>!sel.value||r[3]===sel.value);
+ gapPage=0;
+ drawCompare()
+}
+function drawCompare(){
+ const rows=el('scanRows');rows.replaceChildren();
+ el('found').textContent=fmt(shown.length)+' 处';
+ const total=Math.ceil(shown.length/gapLength);
+ el('gapPage').textContent=(total?gapPage+1:0)+' / '+total;
+ el('prevGap').disabled=gapPage===0;
+ el('nextGap').disabled=gapPage+1>=total;
+ const useJoint=!!(method&2);
+ el('rmstitle').textContent=useJoint?'重建误差 · 基线 → 联合':'基线重建误差';
+ for(const [t,a,b,cause,passing,parent,ids] of shown.slice(gapPage*gapLength,(gapPage+1)*gapLength)){
+   const row=rows.insertRow(),btn=document.createElement('button');
+   btn.className='num';btn.textContent='['+a+', '+b+')';
+   btn.setAttribute('aria-label',names[t]+' 第 '+a+' 至 '+(b-1)+' 帧');
+   btn.onclick=()=>{choose(parent);at(a);drawCompare()};
+   row.insertCell().append(btn);
+   if(t===take&&current>=a&&current<b)row.className='sel';
+   const evidence=ids.map(id=>{
+     const [l,r,free,high,rms,joint]=audit.events[id];
+     return rms.toFixed(2)+(useJoint?' → '+joint.toFixed(2):'')+' mm · '+(useJoint?'推断无支撑 '+free:'足高超 10 mm '+high)+' / '+(r-l)+' 帧'
+   });
+   for(const value of [names[t],(b-a)+' 帧',causals[cause],(passing>>method&1)?'接通':'未接通',evidence.join('，')||'无对应换脚']){
+     row.insertCell().textContent=value
+   }
+ }
+ if(!shown.length){
+   const c=rows.insertRow().insertCell();c.colSpan=6;c.textContent='本次选择没有对应断口。'
+ }
+}
+names.forEach((n,i)=>el('who').add(new Option(n,String(i))));
+for(const id of ['c','j','h'])el(id).onchange=()=>{
+ if(el('listMode').value==='final')el('listMode').value='remaining';
+ el('causes').value='';showMetrics();compareRows()
+};
+el('listMode').onchange=()=>{
+ if(el('listMode').value==='final'){
+   for(const id of ['c','j','h'])el(id).checked=true;
+   showMetrics()
+ }
+ el('causes').value=''; compareRows()
+};
+for(const id of ['causes','who'])el(id).onchange=compareRows;
+el('prevGap').onclick=()=>{gapPage--;drawCompare()};
+el('nextGap').onclick=()=>{gapPage++;drawCompare()};
+showMetrics();compareRows();
+
 positionRows();
 if(model.video){
  video.src=model.video;

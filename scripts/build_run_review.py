@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import subprocess
 from pathlib import Path
 
 if __package__:
+    from .check_joint import ARMS, decode
     from .check_lafan import ROOT, digest, need, table, verify
 else:
+    from check_joint import ARMS, decode
     from check_lafan import ROOT, digest, need, table, verify
 
 PROJECT = ROOT.parents[1]
@@ -33,6 +36,53 @@ CHAPTERS = (
     (2148, 59, 2177, [665], "原始切边的两侧保护"),
 )
 CODES = "keep empty supported spread nearby quality guard terrain".split()
+
+
+def comparison(names, gaps):
+    """Pack eight frame decisions in one byte, preserving the original clip references."""
+    masks = decode()
+    bits = []
+    for name in names:
+        decision = masks[name][0]
+        packed = bytes(
+            sum(v << i for i, v in enumerate(entry))
+            for entry in zip(*(decision[k] for k in ARMS), strict=True)
+        )
+        bits.append(base64.b64encode(packed).decode("ascii"))
+    data = {}
+    events = {}
+    for e in table("run-joint/events"):
+        events[e["take"], e["start"]] = len(data)
+        data[len(data)] = [
+            int(e["start"]),
+            int(e["end"]),
+            int(e["free"]),
+            int(e["high"]),
+            float(e["fitted_rms_mm"]),
+            float(e["joint_rms_mm"]),
+        ]
+    ledgers = {arm: [] for arm in ("base", "CJH")}
+    for r in table("run-joint/gaps"):
+        i = names.index(r["take"])
+        a, b = int(r["start"]), int(r["end"])
+        parent = next(j + 1 for j, g in enumerate(gaps) if g[0] == i and g[2] > a and g[1] < b)
+        linked = [events[r["take"], u] for u in r["events"].split(",") if u]
+        ok = sum(int(r[k + "_joined"]) << j for j, k in enumerate(ARMS))
+        ledgers[r["arm"]].append([i, a, b, r["cause"], ok, parent, linked])
+    summaries = [
+        {k: int(r[k]) for k in ("clips", "short", "kept", "joined", "gain", "loss", "two_seconds")}
+        for arm in ARMS
+        for r in table("run-joint/summary")
+        if r["family"] == "run" and r["arm"] == arm
+    ]
+    need(
+        len(summaries) == 8
+        and all(
+            sum(r[4] >> j & 1 for r in ledgers["base"]) == s["joined"] for j, s in enumerate(summaries)
+        ),
+        "comparative ledger",
+    )
+    return dict(methods=ARMS, frames=bits, summary=summaries, rows=ledgers, events=list(data.values()))
 
 
 def payload(local):
@@ -80,6 +130,7 @@ def payload(local):
         source=["".join(r) for r in source],
         gaps=gaps,
         video=VIDEO if local else "",
+        compare=comparison(names, gaps),
     )
 
 

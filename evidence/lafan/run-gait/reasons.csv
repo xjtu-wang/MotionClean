@@ -1,0 +1,13 @@
+cause,gaps,frames,base_joined,M_joined,P_joined,MP_joined,E_joined,ME_joined,PE_joined,MPE_joined
+connected,293,669,0,3,293,293,0,3,293,293
+no_air_or_roll,116,257,0,0,104,104,0,0,0,0
+load_or_reversal,346,1212,0,0,0,0,0,0,0,0
+local_reject,516,1663,0,0,0,0,0,0,0,0
+local_split,169,477,0,0,51,42,0,0,51,0
+quality,52,175,0,0,0,0,0,0,0,0
+no_cycle,106,330,0,0,0,0,0,0,0,0
+fit,48,120,0,0,1,0,0,0,1,0
+height,6,22,0,0,0,0,0,0,0,0
+gate,17,315,0,0,0,0,0,0,0,0
+H,2,12,0,0,0,0,0,0,0,0
+cut,5,60,0,0,0,0,0,0,0,0
