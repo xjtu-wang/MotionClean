@@ -233,7 +233,7 @@ def protect(t, s, w, d, tracks, offset):
     return d
 
 
-def fresh(m):
+def fresh(m, *, scene_probe=None):
     """End-to-end measurement on motion alone, with no reference fields."""
     from .gait_bank import capture, inputs
     from .gait_consistency import assess
@@ -241,7 +241,7 @@ def fresh(m):
     from .run_flight import trace
     from .run_gait import plan
 
-    motion = trace(m)
+    motion = trace(m, scene_probe=scene_probe)
     schedule = plan(m, motion)
     measurements, _ = capture(m, motion, schedule)
     data = inputs(measurements)

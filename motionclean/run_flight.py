@@ -117,10 +117,13 @@ def dynamics_support(com, f, cuts, occupied):
     return radius, d3, mixed & f["derivative_ok"]
 
 
-def trace(m, frozen=None):
+def trace(m, frozen=None, *, scene_probe=None):
     quality, _ = raw_scan(m, "fusion")
     mask, cuts = layers(m.frames, quality["events"])
-    f, _ = scene_scan(m, mask, CONFIG, cut_edges=cuts)
+    if scene_probe is None:
+        f, _ = scene_scan(m, mask, CONFIG, cut_edges=cuts)
+    else:
+        f = scene_probe(m, mask, CONFIG, cuts)
     f.update(classify(f, CONFIG, "fusion"))
     x = force_inputs(m, f)
     x.update(propose(x)[0])

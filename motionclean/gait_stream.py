@@ -77,17 +77,23 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel in ("speed", "register"):
-        if panel == "register":
+    if panel in ("speed", "register", "stance-raw"):
+        if panel == "stance-raw":
+            from .gait_stance import ARMS, run
+        elif panel == "register":
             from .gait_register import ARMS, run
         else:
             from .gait_speed import ARMS, run
 
         folder, _, rows = verified(archive, root, "raw")
         evidence = digest(folder / "checksums.json")
-        todo = [(archive, root, folder, row) for row in rows if row["info"][0]["family"] == "run"]
+        todo = [
+            (archive, root, folder, row)
+            for row in rows
+            if panel == "stance-raw" or row["info"][0]["family"] == "run"
+        ]
         func = run
-        expected = 4
+        expected = 21 if panel == "stance-raw" else 4
     elif panel in ("target", "rim-target"):
         from functools import partial
 
@@ -98,8 +104,10 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint", "model", "rigid"):
-        if panel == "rigid":
+    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint", "model", "rigid", "stance"):
+        if panel == "stance":
+            from .gait_stance import ARMS, measure, trials
+        elif panel == "rigid":
             from .gait_rigid import ARMS, measure, trials
         elif panel == "model":
             from .gait_mass_controls import ARMS, measure, trials
@@ -236,6 +244,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "stance-raw":
+            from .gait_stance import raw_summary
+
+            save(dest, raw_summary(pack), receipt)
+            return
         if receipt["panel"] == "register":
             from .gait_register import summarize
 
@@ -252,8 +265,19 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance", "joint", "model", "rigid"):
-        if receipt["panel"] == "rigid":
+    if receipt["panel"] in (
+        "sole",
+        "rim-sole",
+        "pivot",
+        "clearance",
+        "joint",
+        "model",
+        "rigid",
+        "stance",
+    ):
+        if receipt["panel"] == "stance":
+            from .gait_stance import summarize
+        elif receipt["panel"] == "rigid":
             from .gait_rigid import summarize
         elif receipt["panel"] == "model":
             from .gait_mass_controls import summarize
@@ -337,6 +361,8 @@ if __name__ == "__main__":
             "rigid-single",
             "register",
             "speed",
+            "stance",
+            "stance-raw",
             "pivot-ik",
             "pivot-batch",
             "pivot-single",

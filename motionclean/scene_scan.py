@@ -128,7 +128,7 @@ def _plane(pts, active, feet, fit, t, config):
     return plane, terrain, edge
 
 
-def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None):
+def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None, *, velocity_probe=None):
     start = perf_counter()
     n = len(m.time)
     quality_mask = np.asarray(quality_mask)
@@ -212,7 +212,11 @@ def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None):
                 )
             )
             continue
-        cache["site_velocity"][sl] = velocity(sites[sl], t)
+        vectors = velocity(sites[sl], t)
+        if velocity_probe is not None:
+            # Diagnostic replays only. Each call sees one intact span.
+            vectors = velocity_probe(sites[sl], t, kinds, vectors)
+        cache["site_velocity"][sl] = vectors
         speed, active, events = contact_events(
             sites[sl],
             names,

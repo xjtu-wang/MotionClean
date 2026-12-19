@@ -59,6 +59,7 @@ def sequence(
     prevent_dip=False,
     com_height=0.88,
     gap_profile=None,
+    running_slope=False,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
@@ -95,6 +96,8 @@ def sequence(
         return np.zeros_like(k, dtype=float) + origin
 
     prev, z, next_z = ground(i - 1), ground(i), ground(i + 1)
+    if running_slope and kind not in ("gravity", "box", "stair", "curb"):
+        raise ValueError("continuous running grade requires explicit geometry")
     vy0 = (z - prev) / T - 0.5 * G * T
     vy1 = (next_z - z) / T + 0.5 * G * T
     flight = (i == 5) if kind != "hover" else np.ones_like(i, bool)
@@ -112,6 +115,13 @@ def sequence(
         + S * u * (1 - u) * ((1 - u) * vy0 - u * vy1)
         + factor * 0.5 * G * T**2 * q * (1 - q)
     )
+    if running_slope:
+        # Use the same support and flying times on either side of a
+        # step. Change the climbing velocity only while supported.
+        left = (z - prev) / h
+        right = (next_z - z) / h
+        grade = z + S * ((u - 0.5) * left + 0.5 * u * u * (right - left)) + q * T * right
+        center_z = com_height + grade + S * u * (1 - u) * (-0.5 * G * T) + 0.5 * G * T * T * q * (1 - q)
     center_y = speed * (t - S / 2)
     if kind == "lateral":
         center_y -= flight * rise * 0.5 * G * T**2 * q * (1 - q)

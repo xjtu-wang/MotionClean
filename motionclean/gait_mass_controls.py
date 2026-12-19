@@ -120,8 +120,8 @@ def reconstruct(spec):
     )
 
 
-def detect(m):
-    t, s, d = fresh(m)
+def detect(m, *, scene_probe=None):
+    t, s, d = fresh(m, scene_probe=scene_probe)
     obs = axes(m)
     decide(t, s, d, obs.offset)
     apply(t, s, d, obs)
