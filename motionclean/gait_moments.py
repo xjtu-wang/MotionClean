@@ -39,10 +39,15 @@ class Bounds:
 def cells(windows, refine, outer):
     """Positive weights of the affine kernel at the ends or center of a cell."""
     a, b = windows.T
-    interval = np.flatnonzero(b > a)
-    idx = np.repeat(interval, refine)
-    width = (b[idx] - a[idx]) / refine
-    begin = a[idx] + np.tile(np.arange(refine), len(interval)) * width
+    # Use a common grid on each sampling interval. A half-contact must not
+    # get twice as much time resolution as a full contact. Otherwise even
+    # a larger permitted calendar could appear to need a larger correction.
+    grid = np.arange(refine + 1) / refine
+    left = np.maximum(a[:, None], grid[:-1])
+    right = np.minimum(b[:, None], grid[1:])
+    idx, subdivision = np.nonzero(right > left)
+    begin = left[idx, subdivision]
+    width = right[idx, subdivision] - begin
     if outer:
         # For an arbitrary force history on [a,b], each endpoint
         # receives the integrals of its barycentric weight times f.
@@ -69,7 +74,7 @@ def geometry(n, facets):
     return matrix, xy
 
 
-def _program(q, periods, *, outer, mu, cap, facets, refine):
+def _program(q, periods, *, outer, mu, cap, facets, refine, active):
     n = q.shape[1] + 2
     force, width = cells(periods, refine, outer)
     nf = 3 * len(width)
@@ -90,6 +95,8 @@ def _program(q, periods, *, outer, mu, cap, facets, refine):
         ],
         format="csr",
     )
+    if not active.all():
+        equality = equality[np.r_[np.repeat(active, 3), True]]
     rhs = np.zeros(equality.shape[0])
     rhs[-1] = 1.0
     mu_poly = mu if outer else mu * math.cos(math.pi / facets)
@@ -147,11 +154,13 @@ def _program(q, periods, *, outer, mu, cap, facets, refine):
     correction = result.x[nf : nf + 3 * n].reshape(n, 3).copy()
     target = force @ load - q[0]
     # Restore the linear equalities exactly by two successive prefix sums.
-    delta = np.vstack((np.zeros((2, 3)), np.cumsum(np.cumsum(target, axis=0), axis=0)))
-    correction = np.linspace(correction[0], correction[-1] - delta[-1], n) + delta
+    error = target - np.diff(correction, n=2, axis=0)
+    error[~active] = 0
+    delta = np.vstack((np.zeros((2, 3)), np.cumsum(np.cumsum(error, axis=0), axis=0)))
+    correction += delta - np.linspace(np.zeros(3), delta[-1], n)
     # Remove an arbitrary constant on axes left slack by the max norm.
     correction -= 0.5 * (correction.min(axis=0) + correction.max(axis=0))
-    residual = np.max(abs(np.diff(correction, n=2, axis=0) - target))
+    residual = np.max(abs(np.diff(correction, n=2, axis=0) - target)[active])
     if residual > 1e-7 or not np.isfinite(correction).all():
         raise ArithmeticError("moment mismatch")
     maximum = np.max(load[:, 2] / width, initial=0.0)
@@ -163,9 +172,11 @@ def _program(q, periods, *, outer, mu, cap, facets, refine):
     )
 
 
-def solve(tracks, dt, windows, *, mu=0.6, cap=4.0, facets=8, refine=2, fixed_lower=False):
+def solve(tracks, dt, windows, *, mu=0.6, cap=4.0, facets=8, refine=2, fixed_lower=False, active=None):
     """Positions shape (models,samples,3), one load interval per adjacent pair.
 
+    active is a boolean vector over the n-2 second differences to check.
+    All subproblems still share the same mass, displacement and force variables.
     Return the max per-axis error in meters. Comparisons are at fixed dt.
     The feasible witness is for model zero. Its max Euclidean correction
     is an additional diagnostic with a different unit-ball convention.
@@ -193,7 +204,10 @@ def solve(tracks, dt, windows, *, mu=0.6, cap=4.0, facets=8, refine=2, fixed_low
     ):
         raise ValueError("valid positions, force assumptions and adjacent windows required")
     q = required(x, dt)
-    opt = dict(mu=mu, cap=cap, facets=facets, refine=refine)
+    active = np.ones(x.shape[1] - 2, bool) if active is None else np.asarray(active)
+    if active.dtype != np.dtype(bool) or active.shape != (x.shape[1] - 2,) or not active.any():
+        raise ValueError("select at least one internal sample with a boolean array")
+    opt = dict(mu=mu, cap=cap, facets=facets, refine=refine, active=active)
     scale = G * dt**2
     lower = _program(q, w, outer=True, **opt) * scale
     if fixed_lower:

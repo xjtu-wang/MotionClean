@@ -141,3 +141,38 @@ def test_invalid(kw):
         solve(constant(3) * np.nan, 1 / 30, box(3, True))
     with pytest.raises(ValueError):
         solve(constant(3), 1 / 30, [[0.5, 0.4], [0.0, 1.0]])
+
+
+def test_incremental_does_not_break_shared_constraints():
+    # Separated equation rows share positions even when an intermediate row
+    # is not assessed. Take the max over the entire position witness.
+    rng = np.random.default_rng(5221)
+    for n in (6, 13):
+        samples = rng.normal(0.0, 0.004, (4, n, 3))
+        states = rng.random(n) > 0.3
+        phase = brackets(states, 1.0)
+        last = np.array([0.0, 0.0, 0.0])
+        active = np.zeros(n - 2, bool)
+        for i in rng.permutation(n - 2):
+            active[i] = True
+            rec = solve(samples, 1 / 30, phase, active=active, fixed_lower=True)
+            current = np.array([rec.lower, rec.reference, rec.upper])
+            assert (current > last - 5e-9).all()
+            last = current
+        with pytest.raises(ValueError):
+            solve(samples, 1 / 30, phase, active=active.astype(int))
+        with pytest.raises(ValueError):
+            solve(samples, 1 / 30, phase, active=active[:-1])
+        with pytest.raises(ValueError):
+            solve(samples, 1 / 30, phase, active=active & False)
+
+
+def test_same_calendar_grid_across_contact_extension():
+    rng = np.random.default_rng(1131)
+    for _ in range(9):
+        samples = rng.normal(0.0, 0.003, (4, 8, 3))
+        state = rng.random(8) > 0.4
+        on = solve(samples, 1 / 30, brackets(state, 1.0))
+        half = solve(samples, 1 / 30, brackets(state, 0.5))
+        assert on.upper <= half.upper + 1e-9
+        assert on.lower <= half.lower + 1e-9

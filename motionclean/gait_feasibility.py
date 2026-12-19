@@ -54,9 +54,11 @@ def calendars(t):
     )
 
 
-def record(tracks, dt, calendar, key, a, b, *, fixed=True, refine=2):
+def record(tracks, dt, calendar, key, a, b, *, fixed=True, refine=2, active=None):
     state, margin = calendar[key]
-    result = solve(tracks[:, a:b], dt, brackets(state[a:b], margin), fixed_lower=fixed, refine=refine)
+    result = solve(
+        tracks[:, a:b], dt, brackets(state[a:b], margin), fixed_lower=fixed, refine=refine, active=active
+    )
     return dict(
         arm=key,
         start=a,
@@ -120,12 +122,34 @@ def run(job):
         pieces.append(("gap", k, a - 2, b + 2, gain))
 
     rows = []
+    incremental = []
     for scope, k, a, b, gain in pieces:
         if not 0 <= a < b <= len(keep) or t.cuts[a + 1 : b].any() or not valid[a:b].all():
             raise ValueError("requested section crosses an invalidity")
         for key in ARMS:
             outcome = record(tracks, dt, sets, key, a, b)
             rows.append(dict(take=m.take, scope=scope, component=k, gain=gain, **outcome))
+            if scope == "component":
+                ok = keep[a:b]
+                stages = {
+                    "intact": ok[:-2] & ok[1:-1] & ok[2:],
+                    "rim": ok[1:-1],
+                    "all": np.ones(len(ok) - 2, bool),
+                }
+                for stage, active in stages.items():
+                    trial = (
+                        outcome if stage == "all" else record(tracks, dt, sets, key, a, b, active=active)
+                    )
+                    incremental.append(
+                        dict(
+                            take=m.take,
+                            stage=stage,
+                            component=k,
+                            gain=gain,
+                            equations=int(active.sum()),
+                            **trial,
+                        )
+                    )
     cycles = []
     for c in study.periods:
         a, b = c["start"], c["end"]
@@ -142,11 +166,13 @@ def run(job):
                     **outcome,
                 )
             )
-    return dict(segments=rows, cycles=cycles)
+    return dict(segments=rows, cycles=cycles, incremental=incremental)
 
 
 def raw_summary(pack):
     data = pack["segments"]
+    if len(pack["incremental"]) != 3 * 11 * len(ARMS):
+        raise ValueError("missing incremental checks")
     cycles = pack["cycles"]
     if len(data) != (81 + 6 + 11 + 21) * len(ARMS) or len(cycles) != 1555 * len(ARMS):
         raise ValueError("missing stride or support segment")
