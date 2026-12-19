@@ -284,11 +284,12 @@ def episode_features(tr):
         yield event
 
 
-def near_ends(tr, a, b, u, v, before, after):
+def near_ends(tr, a, b, u, v, before, after, *, boundary_points=None):
     """Tight illustrative roll/landing hypothesis, separate from the arc.
 
-    Match the appropriate side and landmark to the same point at a supported
-    sample. No bridge over another level, force contradiction or missing pose.
+    The base test compares the same anatomical landmark on a supported side.
+    That landmark need not be active. The optional sensitivity arm requires
+    that the matched point itself be an inferred contact at that boundary.
     """
     if max(u - a, b - v) * float(tr.f["dt"]) > 0.075 or tr.cuts[a : b + 1].any():
         return False
@@ -313,6 +314,8 @@ def near_ends(tr, a, b, u, v, before, after):
             [np.linalg.norm(pts[left:right] - pts[i], axis=1) for pts in (sites, heel_xy)], axis=1
         )
         near = (np.abs(part) <= GROUND) & (travel <= 0.08)
+        if boundary_points is not None:
+            near &= boundary_points[i, ankle_or_toe]
         residual = force_distance(tr.f["acc"][left:right], True, CONFIG.friction)
         if not (near.any(1).all() and (residual <= LIMIT).all()):
             return False

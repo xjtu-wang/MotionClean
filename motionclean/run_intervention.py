@@ -26,6 +26,9 @@ from .lafan_report import grouped, table
 from .run_flight import LIMIT, arc_fit, episode_features, finite, replay_arms, trace
 
 ARMS = ("source", "gravity", "half", "linear", "kink")
+# Prescribe the horizontal and upward components of the missing support in units of mg.
+SMOOTH = {"lat20": (0.2, 0.0), "lat30": (0.3, 0.0), "lat40": (0.4, 0.0), "lift25": (0.0, 0.25)}
+PANELS = {"original": ARMS, "smooth": ("source", "gravity", *SMOOTH)}
 AUDIT = "run-audit-r1"
 
 
@@ -42,13 +45,15 @@ def target(points, dt, mode):
         raise ValueError("need four or more consecutive finite samples")
     if mode == "source":
         return p.copy()
-    if mode not in ARMS:
+    if mode not in ARMS and mode not in SMOOTH:
         raise ValueError("unknown curve")
     n = len(p) - 1
     k = np.arange(n + 1)
     out = p[0] + (k / n)[:, None] * (p[-1] - p[0])
-    g = G * {"gravity": 1.0, "kink": 1.0, "half": 0.5, "linear": 0.0}[mode]
-    out[:, 2] += 0.5 * g * dt**2 * k * (n - k)
+    lateral, lift = SMOOTH.get(mode, (0.0, {"half": 0.5, "linear": 1.0}.get(mode, 0.0)))
+    sag = 0.5 * G * dt**2 * k * (n - k)
+    out[:, 2] += (1 - lift) * sag
+    out[:, 0] -= lateral * sag
     if mode == "kink":
         out[1:-1, 0] += 0.001 * (-1) ** k[1:-1]
     out[[0, -1]] = p[[0, -1]]
@@ -84,6 +89,15 @@ def probes(points, dt):
     return rms, az, rel, r
 
 
+def fitted_demand(points, dt):
+    """Least-squares COM acceleration in the phase vs gravity, in units of g."""
+    if len(points) < 3 or not np.isfinite(dt) or dt <= 0 or not np.isfinite(points).all():
+        raise ValueError("missing curvature")
+    t = dt * (np.arange(len(points)) - (len(points) - 1) / 2)
+    q = 0.5 * (t**2 - np.mean(t**2))
+    return q @ (points - np.mean(points, axis=0)) / ((q @ q) * G) + [0.0, 0.0, 1.0]
+
+
 def verify_audit(d):
     checks = read(d / "checksums.json")
     tables = {"arms", "events", "gaps", "spans", "channels", "takes", "noise", "analytic", "summary"}
@@ -116,7 +130,7 @@ def select(archive, root):
 
 
 def _one(job):
-    archive, meta, e = job
+    archive, meta, e, panel = job
     m, _ = load(archive, meta["member"])
     if m.sha256 != meta["sha256"] or m.take != e["take"]:
         raise ValueError("wrong source")
@@ -126,7 +140,7 @@ def _one(job):
     if not (0 < a <= u < v <= b < len(m.time) and v - u >= 4 and b - a == int(e["frames"])):
         raise ValueError("bad interval")
     rows = []
-    for mode in ARMS:
+    for mode in PANELS[panel]:
         p = target(original, m.dt, mode)
         shift = p - original
         changed = m if mode == "source" else rooted(m, u, v, shift)
@@ -139,6 +153,9 @@ def _one(job):
             np.testing.assert_allclose(r, 0.5 if mode == "half" else 1.0, atol=1e-9, rtol=0)
         if mode == "kink" and (r <= LIMIT).any():
             raise ArithmeticError("weak zigzag")
+        if mode in SMOOTH:
+            lateral, lift = SMOOTH[mode]
+            np.testing.assert_allclose(r, np.hypot(lateral, lift), atol=1e-9, rtol=0)
         events = list(episode_features(t))
         masks = replay_arms(t, events)
         match = next((g for g in events if (g["start"], g["end"]) == (a, b)), None)
@@ -186,6 +203,28 @@ def _one(job):
             status[code + "_inner"] = int(y[inner].sum())
             status[code + "_full"] = int(y[full].all())
             status[code + "_core"] = int(y[core].all())
+        if panel == "smooth":
+            fit = fitted_demand(t.com[core], m.dt)
+            probe = np.linalg.norm(fit)
+            if mode in SMOOTH:
+                np.testing.assert_allclose(fit, [lateral, 0.0, lift], atol=1e-9, rtol=0)
+            for k, h in {
+                "fit_horiz": np.linalg.norm(fit[:2]),
+                "fit_vertical": fit[2],
+                "fit_mg": probe,
+            }.items():
+                status[k] = finite(h)
+            for name, check in (
+                ("curvature", probe <= LIMIT),
+                ("all_points", (r <= LIMIT).all()),
+                ("position", rel <= LIMIT),
+            ):
+                # Constrain only this event's proposed additions. Existing
+                # acceptances are recorded even if the new check disagrees.
+                allowed = bool(check and same and match["arc_flanks"])
+                status[name + "_review"] = int(allowed)
+                status[name + "_full"] = int(allowed or status["bridge_full"])
+                status[name + "_inner"] = len(r) if allowed else status["bridge_inner"]
         rows.append(status)
     shared = all(r["comparable"] for r in rows)
     same_all = all(r["same_phase"] for r in rows)
@@ -194,6 +233,7 @@ def _one(job):
 
 def aggregate(rows):
     start = list(rows[0]).index("cases")
+    metrics = [k for k in list(rows[0])[start:] if not k.startswith("fit_")]
     for name, eligible in (
         ("all", lambda r: True),
         ("shared", lambda r: r["shared"]),
@@ -201,15 +241,15 @@ def aggregate(rows):
     ):
         for r in rows:
             if eligible(r):
-                yield dict(scope=name, mode=r["mode"], **{k: r[k] for k in list(r)[start:]})
+                yield dict(scope=name, mode=r["mode"], **{k: r[k] for k in metrics})
 
 
-def run(archive, root, dest, workers):
+def run(archive, root, dest, workers, panel="original"):
     if dest.exists() or not 1 <= workers <= 4:
         raise ValueError("check output and worker count")
     tic = perf_counter()
     env = environment()
-    jobs = list(select(archive, root))
+    jobs = [(*job, panel) for job in select(archive, root)]
     data = []
     for i, items in enumerate(parallel(_one, jobs, workers), 1):
         data.extend(items)
@@ -236,6 +276,7 @@ def run(archive, root, dest, workers):
             events=len(jobs),
             rows=len(data),
             workers=workers,
+            panel=panel,
             authority="reference_com_intervention",
             wall_s=round(perf_counter() - tic, 3),
         ),
@@ -248,5 +289,6 @@ if __name__ == "__main__":
     for k in ("archive", "root", "dest"):
         p.add_argument(k, type=Path)
     p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--panel", choices=tuple(PANELS), default="original")
     args = p.parse_args()
-    run(args.archive, args.root, args.dest, args.workers)
+    run(args.archive, args.root, args.dest, args.workers, args.panel)
