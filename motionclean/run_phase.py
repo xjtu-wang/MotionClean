@@ -156,7 +156,7 @@ def event_check(t, feet, e, phase, acc, params, core):
     )
 
 
-def solve(m, t, params=DEFAULT, *, detail=True):
+def solve(m, t, params=DEFAULT, *, detail=True, region=None):
     if len(t.keep) != len(m.frames) or not np.isclose(float(t.f["dt"]), m.dt, rtol=1e-10, atol=1e-12):
         raise ValueError("source clock")
     feet = landmarks(t)
@@ -167,6 +167,8 @@ def solve(m, t, params=DEFAULT, *, detail=True):
     table_rows = []
     for e in intervals(t, params):
         a, b = e.a, e.b
+        if region is not None and (a >= region[1] or b <= region[0]):
+            continue
         sl = slice(a, b)
         windows[sl] = True
         roll_side, frac = roll(t, feet, e, params)
