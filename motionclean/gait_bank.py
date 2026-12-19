@@ -158,6 +158,10 @@ def replay(job, full):
 def tasks(archive, root, items, panel):
     if panel == "ik":
         yield from controls()
+    elif panel == "target":
+        from .gait_target import jobs as restored_jobs
+
+        yield from restored_jobs(archive, root, items)
     elif panel == "raw":
         refs = read_refs(ROOT, items)
         for key, r in items.items():
@@ -180,7 +184,7 @@ def collect(arg):
     elif panel == "raw":
         obs, ref, info = raw(job)
     else:
-        obs, ref, info = replay(job, panel != "single")
+        obs, ref, info = replay(job, panel not in ("single", "target"))
     signs = {}
     for group, pack in (("measure", obs), ("truth", ref)):
         signs[group] = freeze(dest / group / f"{i:05d}.npz", pack)
@@ -226,6 +230,9 @@ def study(archive, root, dest, workers, panel):
         dest / "receipt.json",
         dict(
             schema=SCHEMA,
+            selection=digest(root / "run-gait-bounds-raw-r1" / "checksums.json")
+            if panel == "target"
+            else None,
             panel=panel,
             jobs=len(rows),
             cases=sum(len(r["info"]) for r in rows),
@@ -246,6 +253,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("archive", "root", "dest"):
         p.add_argument(key, type=Path)
-    p.add_argument("--panel", choices=("raw", "ik", "batch", "single"), required=True)
+    p.add_argument("--panel", choices=("raw", "ik", "batch", "single", "target"), required=True)
     p.add_argument("--workers", type=int, default=2)
     study(**vars(p.parse_args()))
