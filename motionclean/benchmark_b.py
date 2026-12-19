@@ -37,8 +37,8 @@ def segments(m, allowed, cuts, minimum_s):
     return labels
 
 
-def legacy(m, events):
-    """Two one-second gates, with a *new fit* within surviving raw spans only."""
+def legacy_masks(m, events):
+    """Document export only. Apply both 1 s gates independently of any training windows."""
     q, cut = layers(m.frames, events)
     spans = segments(m, q == 0, cut, 1.0)
     after_a = spans >= 0
@@ -47,6 +47,24 @@ def legacy(m, events):
     kin = evidence["v4_kinematic"] & after_a & ~semantic
     eligible = after_a & ~semantic & ~kin
     after_b = segments(m, eligible, cut, 1.0) >= 0
+    return detail, dict(
+        raw_pass=(q == 0) & m.valid,
+        raw_cut=cut,
+        raw_mask=q,
+        raw_kept=after_a,
+        legacy_kept=after_b,
+        legacy_sem=semantic,
+        legacy_kin=kin,
+    )
+
+
+def legacy(m, events):
+    """Opt-in training diagnostics for the frozen HOLD comparison."""
+    detail, masks = legacy_masks(m, events)
+    after_a, after_b = masks["raw_kept"], masks["legacy_kept"]
+    semantic, kin = masks["legacy_sem"], masks["legacy_kin"]
+    q, cut = masks["raw_mask"], masks["raw_cut"]
+    eligible = after_a & ~semantic & ~kin
     base = dict(frame=m.frames, time=m.time, dt=m.dt, valid=m.valid, cut_edges=cut)
     r = window_cost(base, invalid=q == 2, review=q == 1, cuts=cut)
     retained = center_mask(base, after_b)
@@ -88,17 +106,7 @@ def legacy(m, events):
         ),
     ):
         raise AssertionError("legacy export costs do not conserve time")
-    return report, dict(
-        raw_pass=(q == 0) & m.valid,
-        raw_cut=cut,
-        raw_mask=q,
-        raw_kept=after_a,
-        raw_centers=a_centers,
-        legacy_kept=after_b,
-        legacy_centers=retained,
-        legacy_sem=semantic,
-        legacy_kin=kin,
-    )
+    return report, dict(masks, raw_centers=a_centers, legacy_centers=retained)
 
 
 def event_catalog(f):

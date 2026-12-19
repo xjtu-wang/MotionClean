@@ -50,7 +50,7 @@ def momentum(m, f):
 
 
 def integral(c, v, angular, t, center):
-    """Net contact impulse J and moment impulse K about a FIXED ground origin origin.
+    """Net contact impulse J and moment impulse K about a FIXED ground origin.
 
     Positions (n, samples, XYZ); velocities in m/s; L/M in m²/s; returns J/M and K/M.
     No fake zero for missing angular information.

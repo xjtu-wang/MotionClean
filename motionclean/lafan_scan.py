@@ -9,7 +9,7 @@ from time import perf_counter
 
 import numpy as np
 
-from .benchmark_b import legacy
+from .benchmark_b import legacy_masks
 from .build_views import build_views, flat_mask
 from .core import digest, lines, read, rows, write
 from .inventory import environment, parallel
@@ -63,12 +63,11 @@ EVIDENCE = (
 
 def analyze(m, cfg):
     old = raw_scan(m, "rawclean")[0]
-    _, former = legacy(m, old["events"])
+    _, arrays = legacy_masks(m, old["events"])
     a = raw_scan(m, "fusion")[0]
     quality, cuts = layers(m.frames, a["events"])
     f, _ = scene_scan(m, quality, cfg, cut_edges=cuts)
     valid = m.valid & (quality == 0)
-    arrays = {k: v for k, v in former.items() if not k.endswith("centers")}
     arrays["a_pass"] = valid
     for arm in ARMS:
         out = classify(f, cfg, variant=arm)

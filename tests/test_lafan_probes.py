@@ -109,3 +109,17 @@ def test_same_source_rescan_checks_frozen_masks(mode):
     data["fusion"][4] ^= True
     with pytest.raises(AssertionError):
         _rescan(m, data, cfg)
+
+
+def test_full_lafan_clean_scan_never_calls_training_metrics(monkeypatch):
+    from motionclean import benchmark_b, training
+
+    def forbidden(*a, **kw):
+        raise AssertionError("training logic was consulted during cleaning")
+
+    monkeypatch.setattr(benchmark_b, "window_cost", forbidden)
+    monkeypatch.setattr(benchmark_b, "center_mask", forbidden)
+    monkeypatch.setattr(training, "starts", forbidden)
+    values, _, _, _ = analyze(toe_motion(), SceneConfig())
+    assert {"fusion", "raw_kept", "legacy_kept", "a_pass", "b_only"} <= values.keys()
+    assert not any("center" in name or "windows" in name for name in values)
