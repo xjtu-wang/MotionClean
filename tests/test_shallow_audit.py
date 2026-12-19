@@ -55,3 +55,8 @@ def test_cases_and_screening_do_not_use_r2_decisions():
 def test_rise_without_both_feet_transport_does_not_vote(kind):
     m, _, _ = make(("negative", 30, 0, kind, 0, 0))
     assert not displacement_witnesses(m, m.pieces())[8].any()
+
+
+def test_vertical_transfer_with_v4_veto_uses_the_same_policy_across_contacts():
+    values = replay(("step", 30, 1, "up", 90, 0.64))
+    assert len(values) == 3 and all(r["kept"] == 0 for r in values)

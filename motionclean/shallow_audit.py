@@ -22,7 +22,7 @@ from .lafan_report import grouped, table
 from .lafan_scan import verify
 from .rawclean import layers, raw_scan
 from .scene_controls import _motion, control_motion
-from .scene_scan import SceneConfig, _spans, scene_scan
+from .scene_scan import SceneConfig, _spans, classify, scene_scan
 from .terrain_controls import slope_path, staircase
 from .virtual_foot import augment, heels
 from .wrench_ablation import contacts, schedule
@@ -147,6 +147,7 @@ def test_case(case):
     cfg = SceneConfig()
     quality, cuts = layers(m.frames, raw_scan(m, "fusion")[0]["events"])
     f, _ = scene_scan(m, quality, cfg, cut_edges=cuts)
+    f.update(classify(f, cfg, "fusion"))
     checks = displacement_witnesses(m, _spans(f))
     proposals = heels(m, f, cfg)
     previous = None
