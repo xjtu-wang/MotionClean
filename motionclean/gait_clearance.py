@@ -26,11 +26,18 @@ from .lafan_report import grouped
 from .run_gait_report import long_mask
 
 
-def mark(t, tracks, *, height=0.003, nominal=False, span=None):
+def mark(t, tracks, *, height=0.003, nominal=False, span=None, nominal_floor=None):
     """Test uninterrupted high samples without relying on fit labels."""
     if nominal:
         t = copy(t)
         t.low_min = t.low
+    if nominal_floor is not None:
+        if not np.isfinite(nominal_floor):
+            raise ValueError("invalid nominal threshold")
+        t = copy(t)
+        # The entire derivative stencil, not just the peak, needs
+        # simultaneous nominal visibility and ensemble clearance.
+        t.low_min = np.where(t.low > nominal_floor, t.low_min, np.nan)
     demand = unloaded(t, tracks, clearance=height)
     high = (
         t.f["valid"]
@@ -69,7 +76,23 @@ ARMS = (
 )
 
 
-def evaluate(t, s, d, tracks=None):
+JOINT = (
+    "original",
+    "moving",
+    "moving_strict",
+    "gap3",
+    "clearance",
+    "both2",
+    "both3",
+    "even10",
+    "joint",
+    "joint_strict",
+    "both5",
+    "level10",
+)
+
+
+def evaluate(t, s, d, tracks=None, *, joint=False):
     if tracks is None:
         tracks = d.scores["tracks"]
     flags = {"gap" + str(k): mark(t, tracks, height=k / 1000) for k in (5, 3, 2)}
@@ -78,10 +101,17 @@ def evaluate(t, s, d, tracks=None):
     flags["nominal3"] = mark(t, tracks, nominal=True)
     flags["clearance"] = flags["gap3"] | flags["uniform_low"]
     flags["clearance_strict"] = flags["clearance"]
+    if joint:
+        for k in (2, 3, 5):
+            flags["both" + str(k)] = mark(t, tracks, height=k / 1000, nominal_floor=0.010)
+        flags["even10"] = mark(t, tracks, height=0.010, nominal=True, span=0.003)
+        flags["level10"] = mark(t, tracks, height=0.010, nominal=True, span=0.010)
+        flags["joint"] = flags["both3"] | flags["even10"]
+        flags["joint_strict"] = flags["joint"]
     n = len(t.keep)
     close = Closures(s.masks["base"], t.cuts)
     for k, flag in flags.items():
-        original = "moving_strict" if k == "clearance_strict" else "moving"
+        original = "moving_strict" if k in {"clearance_strict", "joint_strict"} else "moving"
         first, second = d.diagnostic[original]
         pre = dict(first, low_clearance=flag)
         y = close(combined(pre, n), combined(second, n))
@@ -148,7 +178,7 @@ def control(spec):
     return x, q, diff
 
 
-def measure(spec):
+def measure(spec, *, joint=False):
     x, q, displacement = control(spec)
     hz, phase, stride, v, h, pattern = spec
     t, s, d = fresh(x.motion)
@@ -157,11 +187,11 @@ def measure(spec):
     apply(t, s, d, obs)
     review(t, s, d, obs)
     compare(t, s, d, obs)
-    evaluate(t, s, d)
+    evaluate(t, s, d, joint=joint)
     mask = x.air
     out = []
     peak = np.flatnonzero(mask)[norm(q) >= np.max(norm(q)) - 1e-8]
-    for k in ARMS:
+    for k in JOINT if joint else ARMS:
         y = d.masks[k]
         long = long_mask(y, t.cuts, t.f["dt"])
         out.append(
@@ -190,13 +220,13 @@ def measure(spec):
     return dict(cases=out)
 
 
-def summarize(rows):
+def summarize(rows, arms=ARMS):
     specs = list(trials())
     fields = ("hz", "phase", "stride", "speed", "mm", "pattern")
-    if len(rows) != len(specs) * len(ARMS):
+    if len(rows) != len(specs) * len(arms):
         raise ValueError("incomplete force pairs")
     for j, spec in enumerate(specs):
-        for row, key in zip(rows[j * len(ARMS) : (j + 1) * len(ARMS)], ARMS, strict=True):
+        for row, key in zip(rows[j * len(arms) : (j + 1) * len(arms)], arms, strict=True):
             if tuple(row[k] for k in fields) != spec or row["arm"] != key:
                 raise ValueError("mismatched inputs")
     return dict(

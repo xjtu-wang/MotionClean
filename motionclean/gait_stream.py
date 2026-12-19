@@ -95,8 +95,15 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel in ("sole", "rim-sole", "pivot", "clearance"):
-        if panel == "clearance":
+    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint"):
+        if panel == "joint":
+            from functools import partial
+
+            from .gait_clearance import JOINT as ARMS
+            from .gait_clearance import measure, trials
+
+            measure = partial(measure, joint=True)
+        elif panel == "clearance":
             from .gait_clearance import ARMS, measure, trials
         elif panel == "pivot":
             from .gait_pivot import ARMS, measure, trials
@@ -122,7 +129,7 @@ def score(archive, root, panel, workers, start, stop):
         func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
     elif panel == "single" or panel.startswith(
-        ("air-", "level-", "edge-", "rim-", "tilt-", "pivot-", "clearance-")
+        ("air-", "level-", "edge-", "rim-", "tilt-", "pivot-", "clearance-", "joint-")
     ):
         from .gait_replay import evaluate, suite
 
@@ -220,7 +227,12 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance"):
+    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance", "joint"):
+        if receipt["panel"] == "joint":
+            from .gait_clearance import JOINT, summarize
+
+            save(dest, summarize(cases, JOINT), receipt)
+            return
         if receipt["panel"] == "clearance":
             from .gait_clearance import summarize
         elif receipt["panel"] == "pivot":
@@ -279,6 +291,11 @@ if __name__ == "__main__":
             "clearance-ik",
             "clearance-batch",
             "clearance-single",
+            "joint",
+            "joint-raw",
+            "joint-ik",
+            "joint-batch",
+            "joint-single",
             "speed",
             "pivot-ik",
             "pivot-batch",

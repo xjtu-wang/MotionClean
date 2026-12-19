@@ -129,7 +129,11 @@ def read_truth(folder, row):
 
 def suite(extended):
     """Decision arms, per-Run details, gap ablations and the flag ledger."""
-    if extended == "clearance":
+    if extended == "joint":
+        from .gait_clearance import JOINT as ARMS
+
+        gaps = ("joint", "joint_strict")
+    elif extended == "clearance":
         from .gait_clearance import ARMS
 
         gaps = ("clearance", "clearance_strict")
@@ -230,7 +234,7 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = suite(extended)[0]
-    if extended in ("rim", "tilt", "pivot", "clearance"):
+    if extended in ("rim", "tilt", "pivot", "clearance", "joint"):
         from .gait_rim import axes
         from .gait_rim import evaluate as check_rim
 
@@ -238,18 +242,18 @@ def evaluate(job):
         obs = orientation(archive, key) if c is None else axes(c.motion)
         tracks = available(parts, archive, key)
         check_rim(t, s, w, d, tracks, obs)
-        if extended in ("tilt", "pivot", "clearance"):
+        if extended in ("tilt", "pivot", "clearance", "joint"):
             from .gait_tilt import review
 
             review(t, s, d, obs)
-        if extended in ("pivot", "clearance"):
+        if extended in ("pivot", "clearance", "joint"):
             from .gait_pivot import compare
 
             compare(t, s, d, obs)
-        if extended == "clearance":
+        if extended in ("clearance", "joint"):
             from .gait_clearance import evaluate as low
 
-            low(t, s, d, tracks)
+            low(t, s, d, tracks, joint=extended == "joint")
     elif extended in ("level", "edge"):
         from .gait_levels import relative
 
