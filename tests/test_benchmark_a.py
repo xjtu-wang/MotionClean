@@ -65,3 +65,27 @@ def test_bootstrap_preserves_take_level_vectors():
     r = paired_ci([(1, 4), (-1, -4), (0, 0)], 3)
     np.testing.assert_array_equal(r["delta"], [0, 0])
     assert r["hi"][0] * 4 == r["hi"][1]
+
+
+def test_summary_budget_frontier_and_bootstrap_are_paired():
+    from motionclean.score_a import bootstrap_delta, budgets
+
+    points = {
+        m: dict(center_loss_proxy=loss, review_rate=r, new_recall=v, unsafe_centers_s=1.0)
+        for m, loss, r, v in [
+            ("A1", 0, 0, 0.7),
+            ("A3", 0.04, 0.03, 0.9),
+            ("rawclean", 0.001, 0.1, 0.95),
+            ("fusion", 0.005, 0.001, 0.8),
+        ]
+    }
+    matches = [
+        r
+        for r in budgets(points, list(points))
+        if r["center_loss_cap"] == 0.005 and r["review_cap"] == 0.01
+    ]
+    assert [r["method"] for r in matches] == ["A1", None, "fusion"]
+    values = np.array([[[1, 0], [-1, 0]], [[3, 4], [-3, -4]]])
+    mid, lo, hi = bootstrap_delta(values, 5)
+    np.testing.assert_array_equal(mid[0], -mid[1])
+    np.testing.assert_array_equal(hi[0], -lo[1])
