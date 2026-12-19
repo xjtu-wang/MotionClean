@@ -16,6 +16,91 @@ from .pipeline import verify_snapshot
 from .render import render_case, renderer_environment
 
 QUOTA = {"severe": 30, "near": 25, "disagreement": 20, "random_pass": 15, "rare": 10}
+CONTRASTS = (
+    "walking",
+    "moving_with_object",
+    "squat_style",
+    "potential_seat",
+    "high_swing",
+    "level_transition",
+)
+
+
+def contrast_masks(meta, f, a, flat):
+    """Development probes only. A matching shape or motion is not a verified load or support."""
+    if meta["source"] != "hold":
+        return {}
+    moving = np.nan_to_num(a["jump"]) / meta["dt"] > 0.23
+    hip = a["hip"][:, 2] - f["plane"]
+    side_height = []
+    for side in ("Left", "Right"):
+        feet = (f["kinds"] == "foot") & (f["sides"] == side)
+        if not feet.any():
+            return {}
+        side_height.append(f["sites"][:, feet, 2].min(1) - f["plane"])
+    low, high = np.minimum(*side_height), np.maximum(*side_height)
+    ready = (f["quality"] == 0) & f["valid"]
+    empty = len(meta["props"]) == 0
+    carrying = (f["interaction_bits"] & (1 << 1)) != 0
+    seat = (f["interaction_bits"] & (1 << 4)) != 0
+    chair = any("chair" in name.lower() for name in meta["props"])
+    return {
+        "walking": flat & moving & empty & (meta["family"] == "walk"),
+        "moving_with_object": ready & moving & carrying,
+        "squat_style": ready & (meta["family"] == "squat") & (hip < 0.80) & (hip > 0.15) & empty,
+        "potential_seat": ready & ((chair & (hip < 0.85)) | seat),
+        "high_swing": ready & empty & (f["terrain"] == 1) & (low < 0.045) & (high > 0.24),
+        "level_transition": ready & f["edge"] & (f["terrain"] == 2),
+    }
+
+
+def add_contrasts(chosen, cells, report, seed):
+    """Reuse existing context where possible. Fill only missing sides from unused source cells."""
+    group = "contrast"
+    used = {(c["id"], tuple(c["sampling_interval"])): c for c in chosen}
+    start = len(chosen)
+    summary = {}
+    for key in CONTRASTS:
+        pool = [c["contrasts"][key] for c in cells if key in c.get("contrasts", {})]
+        present = []
+        unused = []
+        for candidate in pool:
+            prior = used.get((candidate["id"], tuple(candidate["sampling_interval"])))
+            if prior is None:
+                unused.append(candidate)
+            elif prior["start"] <= candidate["peak"] < prior["end"]:
+                present.append((prior, candidate["peak"]))
+        if present:
+            case, frame = min(present, key=lambda t: abs(t[0]["peak"] - t[1]))
+            method = "existing_context"
+        elif unused:
+            num = stable_seed(("contrast", key), seed) % len(unused)
+            case = dict(unused[num], selection_stage="contrast", inclusion_probability=1 / len(unused))
+            frame = case["peak"]
+            chosen.append(case)
+            used[case["id"], tuple(case["sampling_interval"])] = case
+            method = "supplement"
+        else:
+            summary[key] = dict(status="missing_data", eligible_cells=len(pool))
+            continue
+        case.setdefault("contrast_probes", {})[key] = frame
+        summary[key] = dict(
+            status="ready",
+            eligible_cells=len(pool),
+            remaining=len(unused),
+            selection=method,
+            case_id=case["case_id"],
+            frame=frame,
+            confirmed=False,
+        )
+    report["contrasts"] = summary
+    for k in ("drawn", "requested", "available"):
+        report[k][group] = (
+            len(chosen) - start if k != "available" else sum(bool(c.get("contrasts")) for c in cells)
+        )
+    if len({r["case_id"] for r in chosen}) != len(chosen):
+        raise ValueError("contrast sample collision")
+    return chosen
 
 
 def _case(meta, frame, a, b, peak, group, prob, seed, seq=0):
@@ -51,6 +136,7 @@ def _candidates(meta, scan, rare, seed):
         & (sf["interaction_bits"] == 0)
         & np.isfinite(sf["plane"])
     )
+    probes = contrast_masks(meta, sf, af, flat)
     # Disjoint cells are the primary sampling units. Context may extend into the neighboring cell.
     cells = []
     for r, s in ranges(sf["valid"], frames, sf["time"], dt):
@@ -140,6 +226,22 @@ def _candidates(meta, scan, rare, seed):
                 center_probability=1 / len(ix),
             )
             cell["reference"] = control
+            cell["contrasts"] = {}
+            for name, signal in probes.items():
+                points = ix[signal[ix]]
+                if not len(points):
+                    continue
+                point = int(points[len(points) // 2])
+                size = min(s - r, round(8.0 / dt))
+                start = max(r, min(point - size // 2, s - size))
+                row = _case(meta, frames, start, start + size, point, "contrast", None, seed)
+                row.update(
+                    sampling_interval=cell["sampling_interval"],
+                    rare=rare,
+                    quality_alert=bool(q.any()),
+                    flat_excluded_at_peak=not bool(flat[point]),
+                )
+                cell["contrasts"][name] = row
             cells.append(cell)
     return cells
 
@@ -196,7 +298,7 @@ def draw_queue(cells, limit, seed, extra_excluded=5):
                 )
             )
     pool = [
-        {k: v for k, v in c.items() if k != "reference"}
+        {k: v for k, v in c.items() if k not in ("reference", "contrasts")}
         for i, c in enumerate(cells)
         if i not in reserved
     ]
@@ -303,6 +405,8 @@ def prepare(run, tag, root, out, workers=1, blind_n=24, limit=100, extra_exclude
     denom = Counter(m["family"] for m in allowed)
     candidates = [c for m in allowed for c in _candidates(m, scan, denom[m["family"]] <= 5, seed)]
     selected, summary = draw_queue(candidates, limit, seed, extra_excluded)
+    if read(run / "protocol.json")["source"] == "hold" and limit >= 100:
+        add_contrasts(selected, candidates, summary, seed)
     if not selected:
         raise ValueError("no eligible original footage")
     blind = uniform_time(

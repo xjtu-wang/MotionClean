@@ -42,6 +42,14 @@ I_TEXT = {
     "unknown": "未知",
 }
 T_TEXT = {"single_plane": "单平面", "multiple_levels": "多高度", "slope": "坡面", "unknown": "未知"}
+PROBE_TEXT = {
+    "walking": "普通行走",
+    "moving_with_object": "携物移动",
+    "squat_style": "下蹲样式",
+    "potential_seat": "疑似坐下",
+    "high_swing": "抬脚",
+    "level_transition": "高度过渡",
+}
 
 
 def write_app(folder, media, *, blind, prefix, source, info):
@@ -164,13 +172,25 @@ def _evidence(job):
     movement = np.diff(q["hip"][ix], axis=0)
     max_step = float(np.linalg.norm(movement, axis=1).max())
     root_delta = (q["hip"][j + 2] - q["hip"][j - 2]) * 100
+    angles = q["angle"][j - 1 : j + 3]
+    u, v = np.unravel_index(np.nanargmax(angles), angles.shape)
+    largest_joint = str(q["joint"][v])
+    peak_angle = float(np.rad2deg(angles[u, v]))
+    rotation_frame = int(f["frame"][j - 1 + u])
+    moving_joints = int((angles[u] >= 0.4 * angles[u, v]).sum()) if peak_angle > 0.05 else 0
     feet = f["sites"][j, f["kinds"] == "foot", 2]
+    plane = f["plane"][j]
     close = f["nearest_prop"][j]
     holder = dict(
         force_residual_max=peak_force,
         force_n=int(has.sum()),
         moment_residual=None,
         max_root_step_m=max_step,
+        max_joint_step_deg=peak_angle,
+        largest_joint=largest_joint,
+        joint_frame=rotation_frame,
+        coordinated_count=moving_joints,
+        plane_m=float(plane) if np.isfinite(plane) else None,
         root_delta_cm=root_delta.tolist(),
         feet_z_m=feet.tolist(),
         nearest_prop_m=float(close) if np.isfinite(close) else None,
@@ -201,7 +221,7 @@ def _evidence(job):
         rank = 1
     elif c["sampling_group"] == "severe" or k:
         rank = 2
-    elif c["sampling_group"] == "near":
+    elif c["sampling_group"] in ("near", "contrast", "reserve"):
         rank = 4
     else:
         rank = 5 if c["flat_excluded_at_peak"] else 6
@@ -211,6 +231,11 @@ def _evidence(job):
         + " 厘米，最大单步 "
         + f"{max_step * 100:.2f} 厘米。"
     )
+    facts += f"局部转角单步最大值在 {rotation_frame} 帧的 {largest_joint}，约 {peak_angle:.2f}°。"
+    if moving_joints:
+        facts += f"同一步有 {moving_joints} 个关节的转角达到此值的 40%。"
+    if np.isfinite(plane):
+        facts += f"该帧最低足端与候选平面的竖直距离为 {(min(feet) - plane) * 100:+.1f} 厘米。"
     if np.isfinite(close):
         facts += f"第 {j0} 帧手臂至推断道具外框约 {close * 100:.1f} 厘米。"
     if b_events:
@@ -234,6 +259,13 @@ def _evidence(job):
         "版本比较": before_after,
         "缺失证据": "、".join(missing) or "仍需独立标签",
     }
+    if c.get("contrast_probes"):
+        fields["易混淆对照"] = (
+            "、".join(
+                f"{PROBE_TEXT[name]}候选在 {frame} 帧" for name, frame in c["contrast_probes"].items()
+            )
+            + "。仅用于排错。"
+        )
     overlay = f"overlays/{case}/"
     render_error = None
     try:

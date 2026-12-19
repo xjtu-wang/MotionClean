@@ -225,3 +225,20 @@ def test_sealed_synthetic_assessment(tmp_path, fixture_path, original, monkeypat
     assert res["opinion"]["quality_matrix"] == {"corrupt/corrupt": 1}
     assert res["status"] == "insufficient_labels" and not res["approved"]
     assert res["variants"]["G+D+V"]["R"] is None and res["counterfactual_draws"] == 0
+
+
+def test_targeted_pairs_reuse_one_cell_once_and_disclose_absence():
+    from motionclean.sample_review import add_contrasts
+
+    r = dict(case_id="CAA11", id="sample", sampling_interval=(0, 100), start=0, end=200, peak=55)
+    s = dict(r, case_id="CBB22", sampling_interval=(100, 200), peak=143)
+    cells = [
+        dict(contrasts=dict(walking=dict(r, peak=60))),
+        dict(contrasts=dict(potential_seat=s, level_transition=s)),
+    ]
+    report = dict(available={}, drawn={}, requested={})
+    batch = add_contrasts([r], cells, report, 2)
+    assert len(batch) == 2 and report["drawn"]["contrast"] == 1
+    assert report["contrasts"]["walking"]["selection"] == "existing_context"
+    assert report["contrasts"]["high_swing"]["status"] == "missing_data"
+    assert batch[1]["inclusion_probability"] == 1
