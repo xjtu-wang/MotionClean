@@ -41,7 +41,7 @@ def test_smooth_motion_can_match_both_channel_and_root_signatures(rate):
 
 def test_shared_controls_and_exported_denominators(original):
     data = list(paired(original, "fixture"))
-    assert len(data) == 21 * len(ARMS)
+    assert len(data) == 28 * len(ARMS)
     assert len({tuple(r["truth"]) for r in data if r["count"] == 1}) == 1
     assert all(r["unsafe_centers"] == 0 for r in data if r["exact"])
     rows = list(
@@ -64,3 +64,18 @@ def test_shared_controls_and_exported_denominators(original):
         signatures(partial)
     with pytest.raises(ValueError, match="invalid intervention"):
         fill(original, "euler", len(original.time) - 1, 3)
+
+
+def test_channel_evidence_abstains_around_gimbal_lock():
+    from motionclean.counterfactual import from_raw
+
+    m = sinusoid(60)
+    x = m.raw.copy()
+    idx = landmark_ids(m)[1]
+    middle = sum(len(p.channels) for p in m.nodes[:idx]) + 1
+    x[30, middle] = 90
+    info = {}
+    signals = signatures(from_raw(m, x), info)
+    assert info["singular_frames"] == 1
+    assert all(not (a - 2 <= 30 <= b + 1) for a, b in signals["channel"])
+    assert (60, 61) in signals["channel"]

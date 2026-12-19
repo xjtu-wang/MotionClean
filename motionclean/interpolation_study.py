@@ -7,6 +7,7 @@ indicate erased frames, and the key never reaches the signal extractor.
 from __future__ import annotations
 
 import argparse
+import warnings
 from collections import Counter
 from pathlib import Path
 from time import perf_counter
@@ -29,7 +30,7 @@ from .scene_controls import _motion
 from .tempo_study import SKIPS, noisy, rotation_columns, sample
 
 SEED = 7927
-SIGMAS = (0.0, 0.0001, 0.001)
+SIGMAS = (0.0, 0.0001, 0.001, 0.05)
 METHODS = ("slerp", "euler")
 ARMS = (
     "reference",
@@ -121,7 +122,7 @@ def _candidates(dq, root, dt, unit, tol):
         yield (lo + 1, hi + 1), strong, supported
 
 
-def signatures(m):
+def signatures(m, details=None):
     """Use only the motion observation, on a single continuous clock."""
     if (
         not m.valid.all()
@@ -135,10 +136,18 @@ def signatures(m):
     # Decode declared Euler order from the very same quaternion observations.
     # No access to the pre-encoding or injected raw columns is required.
     raw = np.zeros_like(rotation)
+    singular = np.zeros(len(m.time), bool)
     orders = [groups[i][1] for i in ids]
     for order in sorted(set(orders) - {""}):
         cols = np.flatnonzero(np.array(orders) == order)
-        angles = Rotation.from_quat(m.local[:, ids[cols]].reshape(-1, 4)).as_euler(order, degrees=True)
+        if len(set(order)) != 3:
+            raise ValueError("require three distinct BVH rotation axes")
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Gimbal lock detected.*", category=UserWarning)
+            angles = Rotation.from_quat(m.local[:, ids[cols]].reshape(-1, 4)).as_euler(
+                order, degrees=True
+            )
+        singular |= (np.abs(angles[:, 1].reshape(len(m.time), -1)) >= 90.0 - 1e-4).any(1)
         raw[:, cols] = np.deg2rad(wrap(np.diff(angles.reshape(len(m.time), len(cols), 3), axis=0)))
     root = m.xyz[:, m.root]
     p = m.nodes[m.root].parent
@@ -147,8 +156,18 @@ def signatures(m):
     else:
         root = root @ basis(m.up)
 
+    if details is not None:
+        details["singular_frames"] = int(singular.sum())
+
     def events(dq, epsilon):
-        return list(_candidates(dq, root, m.dt, 1e-5 * m.scale, epsilon))
+        proposals = _candidates(dq, root, m.dt, 1e-5 * m.scale, epsilon)
+        # The Euler decomposition is not unique near gimbal lock. The two
+        # boundary curvatures use samples [start-2, end+1] inclusively.
+        return [
+            (ab, c, s)
+            for ab, c, s in proposals
+            if dq is not raw or not singular[ab[0] - 2 : ab[1] + 2].any()
+        ]
 
     tight, loose, wide, high = [events(rotation, theta) for theta in TOLERANCES]
     euler = events(raw, TOLERANCES[1])
@@ -237,7 +256,8 @@ def _job(job):
         return dict(**result, status="missing_data")
     m = load_source(root, meta)
     try:
-        items = [dict(method="original", count=0, sigma=0.0, **r) for r in score(m, None, signatures(m))]
+        signals = signatures(m, result)
+        items = [dict(method="original", count=0, sigma=0.0, **r) for r in score(m, None, signals)]
         items += list(paired(m, meta["id"]))
     except ValueError as e:
         return dict(**result, status="failed", reason=str(e))
@@ -268,8 +288,9 @@ def controls():
             m = sinusoid(fps)
         else:
             m = continuous(case, fps)
-        for r in score(m, None, signatures(m)):
-            yield dict(case=case, fps=fps, **r)
+        details = {}
+        for r in score(m, None, signatures(m, details)):
+            yield dict(case=case, fps=fps, **details, **r)
 
 
 def aggregate(records):
