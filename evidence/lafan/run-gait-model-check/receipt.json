@@ -1,0 +1,32 @@
+{
+  "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "arms": [
+    "original",
+    "joint_strict",
+    "any_prior",
+    "opposite_half",
+    "both_halves",
+    "disable_horizontal"
+  ],
+  "authority": "review_only",
+  "cases": 2628,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "7c0dc4d0f2458b5c1a54f7368c50176b6010e2d6",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "jobs": 438,
+  "panel": "model",
+  "parent": "9a17e61f4771da077ad5fd73a63c36e2701fa3db58533bce76b052abbc9fe1e0",
+  "workers": 3
+}
