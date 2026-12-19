@@ -200,8 +200,22 @@ def policies(m, hidden):
 
 
 def _window_sum(mask, slots, w):
+    if len(slots) and (
+        slots.min() < w.history + w.derivative or slots.max() + w.future + w.derivative >= len(mask)
+    ):
+        raise ValueError("incomplete source window")
     c = np.r_[0, np.cumsum(mask)]
     return c[slots + w.future + w.derivative + 1] - c[slots - w.history - w.derivative]
+
+
+def tie_expectation(scores, positive, k):
+    """Expected covered positives under uniform sampling within the cutoff tie."""
+    if k == 0:
+        return 0.0
+    cutoff = np.partition(scores, len(scores) - k)[len(scores) - k]
+    certain = scores > cutoff
+    tie = scores == cutoff
+    return positive[certain].sum() + (k - certain.sum()) * positive[tie].mean()
 
 
 def review_curve(uid, available, core, risk, dt):
@@ -222,6 +236,8 @@ def review_curve(uid, available, core, risk, dt):
         total = int(overlap.sum())
         protected = int(overlap[order[:k]].sum())
         expected = total * k / n if n else 0
+        by_window = tie_expectation(strength, overlap, k)
+        by_center = tie_expectation(risk[slots].astype(int), overlap, k)
         yield dict(
             fraction=fraction,
             centers=n,
@@ -232,7 +248,11 @@ def review_curve(uid, available, core, risk, dt):
             reference_s=total * dt,
             protected_s=protected * dt,
             random_expected_s=expected * dt,
-            paired_advantage_s=(protected - expected) * dt,
+            zero_priority=int((strength[order[:k]] == 0).sum()),
+            window_expected_s=by_window * dt,
+            center_expected_s=by_center * dt,
+            paired_advantage_s=(by_window - expected) * dt,
+            paired_center_delta_s=(by_window - by_center) * dt,
             residual_s=(total - protected) * dt,
             unflagged_review_s=(k - protected) * dt,
         )
@@ -352,10 +372,17 @@ def aggregate(records):
                             totals[k] = max(values)
                         else:
                             totals[k] = sum(values)
-                    ci = None
+                    ci = middle = None
                     if kind == "budget":
                         ci = paired_ci([r["paired_advantage_s"] for r in batch], g["seed"])
-                    yield dict(**base, **{index: batch[0][index]}, **totals, paired_vs_random_s=ci)
+                        middle = paired_ci([r["paired_center_delta_s"] for r in batch], g["seed"])
+                    yield dict(
+                        **base,
+                        **{index: batch[0][index]},
+                        **totals,
+                        paired_vs_random_s=ci,
+                        paired_vs_center_s=middle,
+                    )
 
 
 def experiment(run, root, tag, out, workers=1):
@@ -388,7 +415,7 @@ def experiment(run, root, tag, out, workers=1):
             constructed="fixed dimensions from median hand span, kinematically compatible with a prop, no measured load",
             budgets=BUDGETS,
             rank="paired reach frames inside full HFD window, seeded ties",
-            comparison="exact expected draws without replacement, equal center count per parent, no labor model",
+            comparison="random and exact cutoff tie expectation vs center and full window rankings, equal count per parent",
             limits="centers have overlapping dependencies; missing labels, no R or F inference",
             authority="review",
         ),

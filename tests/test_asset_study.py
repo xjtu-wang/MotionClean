@@ -100,3 +100,14 @@ def test_constructed_box_requires_clearance_and_coherent_motion():
     assert not near_box(m, bad, 0, 300).any()
     x[:, palms, 0] = 2.0
     assert not near_box(m, good, 0, 300).any()
+
+
+def test_equal_score_randomization_has_exact_expectation():
+    from motionclean.asset_study import tie_expectation
+
+    x = np.array([0, 1, 1, 1, 2, 3])
+    y = np.array([True, True, True, False, False, True])
+    assert tie_expectation(x, y, 3) == pytest.approx(1 + 2 / 3)
+    assert tie_expectation(x, y, 6) == 4
+    assert tie_expectation(x, y, 0) == 0
+    assert tie_expectation(np.ones(6), y, 3) == 2

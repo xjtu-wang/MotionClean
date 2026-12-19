@@ -81,3 +81,18 @@ def test_channel_evidence_abstains_around_gimbal_lock():
     assert info["singular_frames"] == 1
     assert all(not (a - 2 <= 30 <= b + 1) for a, b in signals["channel"])
     assert (60, 61) in signals["channel"]
+
+
+@pytest.mark.parametrize("method", ["slerp", "euler"])
+def test_nonhuman_prop_precision_is_never_modified(method):
+    from motionclean.counterfactual import from_raw
+    from motionclean.scene_controls import control_motion
+
+    m = control_motion("push", 60)
+    first = sum(len(node.channels) for node in m.nodes[: m.props[0]])
+    raw = m.raw.copy()
+    raw[80, first] = 1.526544
+    m = from_raw(m, raw)
+    changed = fill(m, method, 80, 3)
+    np.testing.assert_array_equal(changed.raw[:, first:], m.raw[:, first:])
+    np.testing.assert_array_equal(changed.xyz[:, m.props], m.xyz[:, m.props])

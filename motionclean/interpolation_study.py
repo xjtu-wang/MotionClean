@@ -97,7 +97,7 @@ def fill(m, method, j, n):
             x[j : j + n, idx] = (left * Rotation.from_rotvec(logs * u[:, None])).as_euler(
                 axes, degrees=True
             )
-    x[j : j + n] = x[j : j + n].round(5)
+        x[j : j + n, s:k] = x[j : j + n, s:k].round(5)
     return from_raw(m, x)
 
 
