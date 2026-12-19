@@ -123,9 +123,12 @@ def score(archive, root, panel, workers, start, stop):
         "reach",
         "change",
         "anchor",
+        "end",
         "clock",
     ):
-        if panel == "anchor":
+        if panel == "end":
+            from .gait_truncation import ARMS, measure, trials
+        elif panel == "anchor":
             from .gait_incline import ARMS, measure, trials
         elif panel == "clock":
             from .gait_clock import ARMS, measure, trials
@@ -182,6 +185,7 @@ def score(archive, root, panel, workers, start, stop):
             "clearance-",
             "joint-",
             "model-",
+            "end-",
             "anchor-",
             "change-",
             "reach-",
@@ -323,9 +327,12 @@ def publish(dest, lines):
         "reach",
         "change",
         "anchor",
+        "end",
         "clock",
     ):
-        if receipt["panel"] == "anchor":
+        if receipt["panel"] == "end":
+            from .gait_truncation import summarize
+        elif receipt["panel"] == "anchor":
             from .gait_incline import summarize
         elif receipt["panel"] == "clock":
             from .gait_clock import summarize
@@ -426,7 +433,12 @@ if __name__ == "__main__":
             "change",
             "change-raw",
             "anchor",
+            "end",
             "clock",
+            "end-raw",
+            "end-ik",
+            "end-batch",
+            "end-single",
             "anchor-raw",
             "anchor-batch",
             "anchor-single",

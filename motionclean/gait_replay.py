@@ -136,7 +136,11 @@ def read_truth(folder, row):
 
 def suite(extended):
     """Decision arms, per-Run details, gap ablations and the flag ledger."""
-    if extended == "anchor":
+    if extended == "end":
+        from .gait_truncation import ARMS
+
+        gaps = ("incomplete", "truncated")
+    elif extended == "anchor":
         from .gait_anchor import ARMS
 
         gaps = ("bracketed_low", "stationary")
@@ -286,6 +290,7 @@ def evaluate(job):
         "reach",
         "change",
         "anchor",
+        "end",
     )
     if extended in geometry_steps:
         from .gait_rim import axes
@@ -332,6 +337,10 @@ def evaluate(job):
 
             body = posture(archive, key) if c is None else pose(c.motion)
             anchored(t, s, d, obs, tracks, body)
+            if reached("end"):
+                from .gait_truncation import evaluate as check_end
+
+                check_end(t, s, d, obs, tracks, body)
     elif extended in ("level", "edge"):
         from .gait_levels import relative
 

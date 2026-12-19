@@ -43,7 +43,7 @@ def alignment(t):
     return ok, cuts
 
 
-def brackets(t, up, *, radii=(0.04, 0.06), seconds=1.0):
+def brackets(t, up, *, radii=(0.04, 0.06), seconds=1.0, at_edges=False):
     """Maximise the lower bound on each flank separately, requiring both.
 
     For a material point in the radius-r tube, write its foot coordinates
@@ -83,6 +83,28 @@ def brackets(t, up, *, radii=(0.04, 0.06), seconds=1.0):
                 np.fmax.at(out, (side, i, j), dz - r * length)
     both = {r: x.min(0).min(1) for r, x in bounds.items()}
     either = {r: np.fmax.reduce(x, axis=0).min(1) for r, x in bounds.items()}
+    if at_edges:
+        # One witness on each foot may suffice when the recording itself
+        # ends before a second one is available. Never look over a break.
+        open_bounds = {}
+        for r, x in bounds.items():
+            raw = x.copy()
+            for j in (0, 1):
+                focal = (
+                    ok
+                    & np.isfinite(t.z[:, [j, j + 2]]).all(1)
+                    & np.isfinite(t.speed[:, [j, j + 2]]).all(1)
+                    & (abs(norm(up[:, j]) - 1) < 1.0e-6)
+                )
+                for a, b in ranges(focal, cut_edges=cuts):
+                    if a == 0:
+                        y = raw[:, a : min(frames, b), j]
+                        y[1] = np.where(np.isnan(y[1]), y[0], y[1])
+                    if b == n:
+                        y = raw[:, max(a, n - frames) : b, j]
+                        y[0] = np.where(np.isnan(y[0]), y[1], y[0])
+            open_bounds[r] = raw.min(0).min(1)
+        return open_bounds, either
     return both, either
 
 
@@ -131,7 +153,7 @@ def pressure_limit(j, k, anchors, rot, centers, *, radius=0.4, margin=0.02):
     return bound + support + margin * norm(mid[..., :2])
 
 
-def static_check(t, tracks, geometry, *, radius=0.4):
+def static_check(t, tracks, geometry, *, radius=0.4, at_edges=False):
     """Apply the static pressure condition only to a bracketed, still pose."""
     n = len(t.keep)
     if (
@@ -169,13 +191,22 @@ def static_check(t, tracks, geometry, *, radius=0.4):
                 continue
             left = np.flatnonzero(witness[max(left_bound, a - nearby) : a]) + max(left_bound, a - nearby)
             right = np.flatnonzero(witness[b : min(b + nearby, right_bound)]) + b
-            if not len(left) or not len(right):
+            references = []
+            if len(left):
+                references.append(left[-1])
+            elif not (at_edges and left_bound == 0 and a < nearby):
+                continue
+            if len(right):
+                references.append(right[0])
+            elif not (at_edges and right_bound == n and n - b < nearby):
+                continue
+            if not references:
                 continue
             checks[0, a:b] = True
             for i, margin in enumerate((0.020, 0.040), start=1):
                 ids = np.arange(a, b)
                 contradiction = still[ids].copy()
-                for k in (left[-1], right[0]):
+                for k in references:
                     contradiction &= (
                         pressure_limit(
                             ids, k, feet, geometry.world, centers, radius=radius, margin=margin
@@ -189,8 +220,6 @@ def static_check(t, tracks, geometry, *, radius=0.4):
 
 
 def evaluate(t, s, d, obs, tracks, geometry):
-    before = d.masks["settled"]
-    pre, late = d.diagnostic["settled"]
     both, either = brackets(t, obs.up)
     quiet, static, wide = static_check(t, tracks, geometry)
 
@@ -211,6 +240,13 @@ def evaluate(t, s, d, obs, tracks, geometry):
         "stationary": dict(tube=tube60, still_pressure=static),
         "bracketed_low": dict(tube=advisory | tube60, still_pressure=static),
     }
+    return narrow(t, s, d, "settled", checks)
+
+
+def narrow(t, s, d, parent, checks):
+    """A negative witness blocks the original frame and dependent repairs."""
+    before = d.masks[parent]
+    pre, late = d.diagnostic[parent]
     close = Closures(s.masks["base"], t.cuts)
     stop = combined(late, len(before))
     for arm, signals in checks.items():
