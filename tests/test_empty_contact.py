@@ -113,3 +113,41 @@ def test_additional_probe_cannot_override_earlier_review_in_one_way_mode(ballist
         assert recheck[131:134].all()
         assert not guard[131:134].any()
         assert (f["dynamic"][131:134] < 0.14).all()
+
+
+def test_guard_accounting_distinguishes_resolved_and_unknown_islands():
+    from motionclean.empty_audit import guards, metrics
+
+    base = np.array([1, 0, 0, 0, 1, 0, 0, 0, 1], bool)
+    source = np.array([1, 1, 0, 0, 1, 0, 0, 0, 1], bool)
+    dense = np.array([1, 0, 1, 1, 0, 1, 1, 0, 1], bool)
+    empty = np.array([1, 0, 1, 0, 1, 1, 1, 0, 1], bool)
+    flight = np.array([0, 0, 0, 0, 0, 1, 1, 0, 0], bool)
+    direct = np.where(empty, dense, source)
+    y = guards(base, source, dense, direct, source & direct, empty, flight)
+    assert y["guard"].sum() == 3 and y["dense_on_gain"].sum() == 3
+    assert y["guard_dense_on_gain"].sum() == 2
+    assert y["allow_new_flight"].sum() == 5
+    data = {v["mode"]: v for v in metrics(y, base, empty & False, empty, flight, empty & False)}
+    assert data["verify"]["vs_source_gain_no_arc"] == 1
+    assert data["verify"]["vs_source_loss_no_arc"] == 1
+    assert data["verify"]["vs_source_gain"] == 3
+    assert data["source"]["gained_despite_dense"] == 1
+    with pytest.raises(AssertionError):
+        guards(base, source, dense, direct, source, empty, flight)
+
+
+def test_shift_control_moves_all_or_only_rear_sites():
+    from motionclean.foot_controls import heel_rock
+    from motionclean.transfer_probe import impulse_rows
+
+    m, _, _ = heel_rock(30, gap=0.003)
+    cfg = SceneConfig(verify_empty=True)
+    f, _ = scene_scan(m, np.zeros(len(m.frames)), cfg)
+    log = []
+    data = impulse_rows(m, f, cfg, abs(m.frames - 90) <= 1, (3,), shifts=log)
+    assert len(log) == 16
+    assert all(r["shared"] + r["lost"] == r["before"] == 3 for r in log)
+    assert all(r["shared"] + r["gained"] == r["after"] for r in log)
+    assert all(r["after"] == 0 for r in log if r["shifted"] == "all")
+    assert log[0]["after"] == data[2]["within20"]

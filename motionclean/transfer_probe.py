@@ -86,7 +86,7 @@ def episode_geometry(m, f, cfg):
     return (("toe", p, original), ("heel", p, on), ("shifted_heel", alt, on))
 
 
-def impulse_rows(m, f, cfg, target, halfwidths=(1, 2, 3, 5)):
+def impulse_rows(m, f, cfg, target, halfwidths=(1, 2, 3, 5), *, shifts=None):
     entries = []
     L = momentum(m, f)
     sites = episode_geometry(m, f, cfg)
@@ -119,6 +119,32 @@ def impulse_rows(m, f, cfg, target, halfwidths=(1, 2, 3, 5)):
             # feasibility test. It cannot place a force at an unavailable site.
             outside = cop_distance(cop, xyz, active)
             qualified = loaded & friction & np.isfinite(outside)
+            if shifts is not None and name == "heel":
+                # Freeze availability and the force demand. Moving the rear
+                # point alone can accidentally enlarge the support polygon.
+                before = qualified & (outside <= 0.02)
+                for deg, which in product(range(0, 360, 45), ("heel", "all")):
+                    theta = np.deg2rad(deg)
+                    displacement = 0.40 * np.array([np.cos(theta), np.sin(theta)])
+                    shifted = points[at].copy()
+                    start = -2 if which == "heel" else 0
+                    shifted[:, :, start:, :2] += displacement
+                    score = cop_distance(cop, shifted.reshape(xyz.shape), active)
+                    after = qualified & (score <= 0.02)
+                    shifts.append(
+                        dict(
+                            half_frames=k,
+                            deg=deg,
+                            shifted=which,
+                            target=int(target.sum()),
+                            covered=len(j),
+                            before=int(before.sum()),
+                            after=int(after.sum()),
+                            shared=int((before & after).sum()),
+                            lost=int((before & ~after).sum()),
+                            gained=int((~before & after).sum()),
+                        )
+                    )
             # Re-express K about origin, with origin on the support plane. This
             # chooses one fixed moment reference for every model.
             force = J / dt[:, None] - [0, 0, G]
