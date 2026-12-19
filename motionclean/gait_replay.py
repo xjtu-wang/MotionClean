@@ -128,7 +128,11 @@ def read_truth(folder, row):
 
 
 def raw_output(t, s, d, info, ref, *, extended=False):
-    if extended == "rim":
+    if extended == "tilt":
+        from .gait_tilt import METHODS
+
+        methods, details, gap_arms, shown = METHODS, METHODS, ("relative", "uncalibrated"), "relative"
+    elif extended == "rim":
         from .gait_rim import ARMS
 
         methods, details, gap_arms, shown = ARMS, ARMS, ("rim_guard", "rim_strict"), "rim_guard"
@@ -154,6 +158,11 @@ def raw_output(t, s, d, info, ref, *, extended=False):
     dt = float(t.f["dt"])
     before = long_mask(base, t.cuts, dt)
     header = dict(take=info["take"], family=info["family"])
+    if extended == "tilt":
+        full_visits, focused, pairs, focus_pairs = d.scores["counts"]
+        out["opportunities"].append(
+            dict(**header, visits=full_visits, focused=focused, pairs=pairs, focused_pairs=focus_pairs)
+        )
     for name in details if run else methods:
         child = d.masks[name]
         if (child & (t.f["quality"] != 0)).any() or (child & ~t.f["valid"]).any():
@@ -205,7 +214,7 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = MAIN if extended else TRIALS
-    if extended == "rim":
+    if extended in ("rim", "tilt"):
         from .gait_rim import ARMS, axes
         from .gait_rim import evaluate as check_rim
 
@@ -213,6 +222,11 @@ def evaluate(job):
         obs = orientation(archive, key) if c is None else axes(c.motion)
         methods = ARMS
         check_rim(t, s, w, d, available(parts, archive, key), obs)
+        if extended == "tilt":
+            from .gait_tilt import METHODS, review
+
+            methods = METHODS
+            review(t, s, d, obs)
     elif extended in ("level", "edge"):
         from .gait_levels import relative
 
@@ -280,7 +294,11 @@ def evaluate(job):
 
 def aggregate(packs, panel, *, extended=False):
     methods = MAIN if extended else TRIALS
-    if extended == "rim":
+    if extended == "tilt":
+        from .gait_tilt import METHODS
+
+        methods = METHODS
+    elif extended == "rim":
         from .gait_rim import ARMS
 
         methods = ARMS

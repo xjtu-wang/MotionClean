@@ -34,8 +34,10 @@ def corners(m, half):
     return m.xyz[:, idx, None, :] + np.einsum("nsij,kj->nski", m.world[:, idx], points)
 
 
-def run_roll(*, fps=30, half=0.055, degrees=20, count=3, phase=0.0, rise=0.0, speed=0.97, first=6):
-    """Roll by a fixed angle only during the designated steps.
+def run_roll(
+    *, fps=30, half=0.055, degrees=20, count=3, phase=0.0, rise=0.0, speed=0.97, first=6, outside=False
+):
+    """Roll during the designated steps, or outside them for reverse tests.
 
     Moving ankles rotate before landing and after liftoff. The foot edge
     touching a platform must have a stationary world coordinate in stance.
@@ -69,7 +71,10 @@ def run_roll(*, fps=30, half=0.055, degrees=20, count=3, phase=0.0, rise=0.0, sp
         u = wave((s - k * stride / 30 - (stride - airtime) / 30) / ((stride + airtime) / 30))
         a = ((k >= first) & (k < first + count)).astype(float)
         b = ((k + 2 >= first) & (k + 2 < first + count)).astype(float)
-        angle[:, side] = (-1 if side == 0 else 1) * np.deg2rad(degrees) * (a + (b - a) * u)
+        weight = a + (b - a) * u
+        if outside:
+            weight = 1 - weight
+        angle[:, side] = (-1 if side == 0 else 1) * np.deg2rad(degrees) * weight
     dz = half * np.abs(np.sin(angle)) + 0.08 * (np.cos(angle) - 1)
     ankles[:, :, 1] += dz
     pitch = 0.04 * mass[4] * (1 - np.cos(angle)).sum(1)

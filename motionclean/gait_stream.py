@@ -87,8 +87,11 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel == "sole":
-        from .gait_sole import ARMS, measure, trials
+    elif panel in ("sole", "rim-sole"):
+        if panel == "rim-sole":
+            from .gait_tilt import ARMS, measure, trials
+        else:
+            from .gait_sole import ARMS, measure, trials
 
         todo = list(trials())
         evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
@@ -106,12 +109,14 @@ def score(archive, root, panel, workers, start, stop):
         evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
         func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
-    elif panel == "single" or panel.startswith(("air-", "level-", "edge-", "rim-")):
+    elif panel == "single" or panel.startswith(("air-", "level-", "edge-", "rim-", "tilt-")):
         from .gait_replay import MAIN, evaluate
 
         kind, _, frozen = panel.partition("-")
         if not frozen:
             kind, frozen = True, "single"
+        if kind == "tilt":
+            from .gait_tilt import METHODS as ARMS
         if kind == "rim":
             from .gait_rim import ARMS
         if kind == "edge":
@@ -205,8 +210,11 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] == "sole":
-        from .gait_sole import summarize
+    if receipt["panel"] in ("sole", "rim-sole"):
+        if receipt["panel"] == "rim-sole":
+            from .gait_tilt import summarize
+        else:
+            from .gait_sole import summarize
 
         save(dest, summarize(cases), receipt)
         return
@@ -249,6 +257,11 @@ if __name__ == "__main__":
         choices=(
             "target",
             "sole",
+            "rim-sole",
+            "tilt-raw",
+            "tilt-ik",
+            "tilt-batch",
+            "tilt-single",
             "single",
             "air-raw",
             "air-batch",
