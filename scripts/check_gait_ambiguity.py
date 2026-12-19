@@ -172,8 +172,8 @@ def check():
     )
 
 
-def inspect_control(args):
-    """Rebuild a trial without giving the detector access to the edited interval."""
+def replay(m):
+    """Rebuild every decision from motion alone, independent of evaluation labels."""
     from motionclean.gait_anchor import pose
     from motionclean.gait_incline import score
     from motionclean.gait_rigid import axes
@@ -181,9 +181,6 @@ def inspect_control(args):
     from motionclean.run_flight import trace
     from motionclean.run_gait import plan
 
-    row, job, label = args
-    c = build(job)
-    m = c.motion
     t, d = score(m)
     # Capture does not store the per-cycle reports. Recompute them from the source.
     observed = trace(m)
@@ -200,9 +197,18 @@ def inspect_control(args):
         if any(i <= a and b <= j and vote == 6 and valid for i, j, vote, valid in logs):
             strict[a:b] = True
     strict = remove_unanchored(strict, t.contact, cuts)
+    conflict = s.flags["rejected"] | s.flags["unassigned"] | s.flags["disagree"]
+    return t, cuts, base, final, strict, conflict
+
+
+def inspect_control(args):
+    """Select the edited samples only after the decisions are fixed."""
+    row, job, label = args
+    c = build(job)
+    m = c.motion
+    t, cuts, base, final, strict, conflict = replay(m)
     target = c.air
     g.need(target.sum() == int(row["frames"]) > 0, "empty or mismatched target")
-    conflict = s.flags["rejected"] | s.flags["unassigned"] | s.flags["disagree"]
     records = {}
     parents = {}
     for key, x in (("original", base), ("incomplete", final), ("cycle_all", strict)):
