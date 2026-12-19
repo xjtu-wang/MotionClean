@@ -58,6 +58,7 @@ def sequence(
     pitch_wave=0.0,
     prevent_dip=False,
     com_height=0.88,
+    gap_profile=None,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
@@ -143,6 +144,21 @@ def sequence(
             lift = (
                 low_gap * wave(elapsed * 30) * wave((h + T - elapsed) * 30)
                 + clearance * np.sin(np.pi * np.clip((elapsed - T) / S, 0.0, 1.0)) ** 2
+            )
+        if gap_profile is not None:
+            # Test one unequal-height interval on the same displacement
+            # path. q is zero on support, including both tied endpoints.
+            if low_gap is None or kind != "gravity":
+                raise ValueError("height variations require a low flat control")
+            first, last, bulge = gap_profile
+            profile = first + (last - first) * q + bulge * np.sin(np.pi * q) ** 2
+            if not (np.isfinite(profile) & (profile > 0)).all():
+                raise ValueError("invalid foot height")
+            local = (i == 5) & (q > 1e-6) & (q < 1 - 1e-6)
+            lift[local] += (
+                (profile[local] - low_gap)
+                * wave(elapsed[local] * 30)
+                * wave((h + T - elapsed[local]) * 30)
             )
         foot_z = ground(k) + (ground(k + 2) - ground(k)) * g + lift
         angle = np.zeros_like(y)

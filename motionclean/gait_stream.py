@@ -95,8 +95,10 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint", "model"):
-        if panel == "model":
+    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint", "model", "rigid"):
+        if panel == "rigid":
+            from .gait_rigid import ARMS, measure, trials
+        elif panel == "model":
             from .gait_mass_controls import ARMS, measure, trials
         elif panel == "joint":
             from functools import partial
@@ -131,7 +133,18 @@ def score(archive, root, panel, workers, start, stop):
         func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
     elif panel == "single" or panel.startswith(
-        ("air-", "level-", "edge-", "rim-", "tilt-", "pivot-", "clearance-", "joint-", "model-")
+        (
+            "air-",
+            "level-",
+            "edge-",
+            "rim-",
+            "tilt-",
+            "pivot-",
+            "clearance-",
+            "joint-",
+            "model-",
+            "rigid-",
+        )
     ):
         from .gait_replay import evaluate, suite
 
@@ -229,15 +242,17 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance", "joint", "model"):
-        if receipt["panel"] == "model":
+    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance", "joint", "model", "rigid"):
+        if receipt["panel"] == "rigid":
+            from .gait_rigid import summarize
+        elif receipt["panel"] == "model":
             from .gait_mass_controls import summarize
         elif receipt["panel"] == "joint":
             from .gait_clearance import JOINT, summarize
 
             save(dest, summarize(cases, JOINT), receipt)
             return
-        if receipt["panel"] == "clearance":
+        elif receipt["panel"] == "clearance":
             from .gait_clearance import summarize
         elif receipt["panel"] == "pivot":
             from .gait_pivot import summarize
@@ -305,6 +320,11 @@ if __name__ == "__main__":
             "model-batch",
             "model-ik",
             "model-single",
+            "rigid",
+            "rigid-raw",
+            "rigid-ik",
+            "rigid-batch",
+            "rigid-single",
             "speed",
             "pivot-ik",
             "pivot-batch",

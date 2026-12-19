@@ -143,7 +143,7 @@ def trials():
         yield (hz, phase, 12, 1.0, h, pattern)
 
 
-def control(spec):
+def control(spec, *, profile=None):
     hz, phase, stride, v, h, pattern = spec
     c = sequence(
         "gravity",
@@ -154,6 +154,7 @@ def control(spec):
         speed=v,
         clearance=0.09,
         low_gap=h / 1000,
+        gap_profile=profile,
     )
     count = int(c.air.sum())
     u = np.linspace(0, 1, count)

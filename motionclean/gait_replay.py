@@ -129,7 +129,11 @@ def read_truth(folder, row):
 
 def suite(extended):
     """Decision arms, per-Run details, gap ablations and the flag ledger."""
-    if extended == "model":
+    if extended == "rigid":
+        from .gait_rigid import ARMS
+
+        gaps = ("paired", "bounded_foot")
+    elif extended == "model":
         from .gait_mass_controls import ARMS
 
         gaps = ("both_halves", "any_prior")
@@ -182,6 +186,17 @@ def raw_output(t, s, d, info, ref, *, extended=False):
     dt = float(t.f["dt"])
     before = long_mask(base, t.cuts, dt)
     header = dict(take=info["take"], family=info["family"])
+    if extended == "rigid":
+        for radius, signal in d.scores["rigid"].items():
+            out["observed"].append(
+                dict(
+                    **header,
+                    radius_mm=int(radius * 1000),
+                    known=int(np.isfinite(signal).sum()),
+                    high10=int((signal > 0.010 + 1e-9).sum()),
+                    high3=int((signal > 0.003 + 1e-9).sum()),
+                )
+            )
     if extended == "model":
         out["selection"].append(dict(**header, **d.scores["selection"]))
     if extended == "tilt":
@@ -240,7 +255,7 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = suite(extended)[0]
-    if extended in ("rim", "tilt", "pivot", "clearance", "joint", "model"):
+    if extended in ("rim", "tilt", "pivot", "clearance", "joint", "model", "rigid"):
         from .gait_rim import axes
         from .gait_rim import evaluate as check_rim
 
@@ -248,18 +263,22 @@ def evaluate(job):
         obs = orientation(archive, key) if c is None else axes(c.motion)
         tracks = available(parts, archive, key)
         check_rim(t, s, w, d, tracks, obs)
-        if extended in ("tilt", "pivot", "clearance", "joint", "model"):
+        if extended in ("tilt", "pivot", "clearance", "joint", "model", "rigid"):
             from .gait_tilt import review
 
             review(t, s, d, obs)
-        if extended in ("pivot", "clearance", "joint", "model"):
+        if extended in ("pivot", "clearance", "joint", "model", "rigid"):
             from .gait_pivot import compare
 
             compare(t, s, d, obs)
-        if extended in ("clearance", "joint", "model"):
+        if extended in ("clearance", "joint", "model", "rigid"):
             from .gait_clearance import evaluate as low
 
-            low(t, s, d, tracks, joint=extended in ("joint", "model"))
+            low(t, s, d, tracks, joint=extended in ("joint", "model", "rigid"))
+        if extended == "rigid":
+            from .gait_rigid import evaluate as rigid
+
+            rigid(t, s, d, obs, tracks)
         if extended == "model":
             from .gait_mass_controls import variants
 
