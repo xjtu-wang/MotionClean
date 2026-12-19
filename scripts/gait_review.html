@@ -104,6 +104,19 @@ footer{padding:12px 0 35px}
 #value svg{display:block;width:100%}#value .cardline{display:flex;justify-content:space-between;align-items:first baseline;flex-wrap:wrap;gap:6px}
 #valueNum{font-size:23px;font-variant-numeric:tabular-nums}#value .head{flex-wrap:wrap}
 @media(max-width:820px){.priorities{grid-template-columns:100%;gap:12px}}
+#controls .switch{margin:12px 0;width:max-content}
+#controls .option{font-size:14px}
+#controls .pairGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:20px}
+#controls .bar{height:13px;border-radius:3px;background:#e7eeea;display:flex;overflow:hidden}
+#controls .bar i{display:block;min-width:0;background:var(--jade)}
+#controls .bar.bad i{background:#b94a29}
+#controls .bar.bad i+ i{background:#efb295}
+#controls .legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:15px 0 5px;font-size:14px}
+#controls h3{margin-bottom:5px}
+#controls .legend b{font-family:var(--mono);font-size:15px}
+#controls .legend span{color:var(--muted)}
+#controls .normal{margin-top:16px;display:flex;gap:15px;align-items:center;flex-wrap:wrap}
+@media(max-width:740px){#controls .pairGrid{grid-template-columns:100%;gap:24px}#controls .normal{gap:2px}#controls .switch{max-width:100%;width:100%}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -113,7 +126,7 @@ footer{padding:12px 0 35px}
 <div class="brand">
 <svg width="34" height="22" viewBox="0 0 34 22" role="img" aria-label="MotionClean"><path stroke="#086854" stroke-width="3" fill="none" d="M1 17H6L10 5L14 17H18L22 9L25 17H33M1 21H33"/></svg>
 MotionClean <small>LAFAN1 / RUN</small></div>
-<div id="quick" class="key"><a href="#roster">逐条对比</a><a href="#trace">帧级复核</a><a href="#value">先查哪里</a><a href="#gaps">断口</a><a href="#queue">高速复核</a></div>
+<div id="quick" class="key"><a href="#roster">逐条对比</a><a href="#trace">帧级复核</a><a href="#value">先查哪里</a><a href="#gaps">断口</a><a href="#queue">高速复核</a><a href="#controls">正反对照</a></div>
 </nav>
 </header>
 <main>
@@ -236,6 +249,27 @@ MotionClean <small>LAFAN1 / RUN</small></div>
 <tbody id="qTable"></tbody></table></div>
 <p class="note">用原表的纳米整数比较门槛。默认下界允许六先验固定混合，上界使用参考质心。选定单一先验时，上下界都固定在该模型。延续限高使用新增帧的标称足底最低点。下界超过上限时，既定接触时序与模型无法解释。上界达标仅说明特定质心轨迹可构造出合规合力，足底受力和力矩仍待验证。其余情况均为未定。质心各轴误差和足底净空是两项独立假设。</p>
 <details><summary>这 21 处是怎么选的</summary><p>在全程速度 ≥ 2 m/s 的完整区间上，保持原质量结果、换面、道具和策略约束。只把指定的动力学或模型分歧视为有机会被核实。用动态规划选择要查的整段断口，使全部核实的假设下新增满两秒帧数尽可能多。全部 21 处均能核实时，条件上限是 711 帧。上述各组未加入候选。</p></details>
+</section>
+<section class="panel" id="controls">
+<div class="head"><h2>正常动作能留下多少，受力扰动能挡住多少</h2><span class="tag">1,104 组合成对照</span></div>
+<p class="intro">只看指定腾空期。可切换是否还要进入满两秒的片段。这里使用单独生成的动作，不受上方录制和速度选择影响。</p>
+<div class="normal"><div class="switch" aria-label="对照试验统计方式"><button id="longTarget" aria-pressed="true">只计满两秒片段</button><button id="rawTarget" aria-pressed="false">全部保留帧</button></div>
+<label class="option"><input type="checkbox" id="symmetric">所有新旧帧都排除局部异议和承力缺口</label></div>
+<div class="pairGrid">
+<div><h3>低空正常重力 · 60 例</h3><small>绿色显示目标完整保留，越多越好</small><div id="examplesGood"></div></div>
+<div><h3>施加额外受力 · 1,032 例</h3><small>深橙为完整漏放，浅橙为部分漏放，越少越好</small><div id="examplesBad"></div></div>
+</div>
+<p class="status" id="contrastText" aria-live="polite"></p>
+<div class="gridbox"><table aria-label="按目标帧位置核对">
+<thead><tr><th>对照分支</th><th>普通重力完整保留</th><th>低空重力保留帧</th><th>受力扰动保留帧</th><th>其中新放行</th><th>比基准少放行</th></tr></thead>
+<tbody id="compareControls"></tbody></table></div>
+<p class="note">新放行与少放行均按同一口径的 CJH 逐个原位置核对。轻微受力、快速交替和起落边缘均在扰动组中。分组由试验设计决定，不能当作真实录制的漏检率。</p>
+<details><summary>另看 17 条实拍障碍录制，哪些参照与候选重合</summary>
+<p>这些是运动学参照，彼此可能重叠。下表固定为当前候选和严格接回，各列均按源帧计，不随上面的合成口径切换。</p>
+<div class="gridbox"><table><thead><tr><th>实拍参照</th><th>参照帧数</th><th>当前交集</th><th>新增</th><th>新进长片</th><th>严格交集</th><th>严格新增</th></tr></thead><tbody id="realCheck"></tbody></table></div>
+<p>楼梯、上台和跨越宽参照中的 8 帧均在起步边缘，分别位于 obstacles1_subject1 第 2949 帧和 obstacles4_subject3 第 1789 至 1795 帧。8 毫米高度变化参照中的 14 个新增帧来自 obstacles2_subject1，严格接回仍留下 11 个，均未进入长片。<a href="run-gait-obstacles.json">逐位置证据</a></p></details>
+<details><summary>整周期和局部都通过，为什么仍会漏检</summary><p>有两组受力扰动的目标首次完整保留。一组需要 0.10 倍体重的额外支撑，另一组的下降加速度为重力加速度的 90%。即使给出真实起落时刻，两例也只需允许参考质心每轴分别修正 2.139、1.090 毫米，就能给出平动相容的另一种解释。足底高度容差、质心误差和真实支撑是三个不同量。</p>
+<p>12 组普通重力轨迹和 60 组低空重力轨迹的足印由生成过程指定。排除所有缺证采样会误伤低空正常动作。<a href="run-gait-control-summary.json">逐组统计</a>　<a href="run-gait-end-ik/cases.csv">逐例控制</a></p></details>
 </section>
 </main>
 <footer>
@@ -596,6 +630,34 @@ $("share").onclick=async()=>{
    $("notice").textContent="地址栏已更新。可复制地址栏内容在本机重新定位。"
  }
 }
+$("realCheck").innerHTML=[["wide","楼梯、上台和跨越宽参考"],["three_up","连续交替上行"],["three_down","连续交替下行"],["platform_up","登台"],["platform_down","下台"],["collar15","参考边界外 15 帧"],["shift8","双足变高或变低 ≥ 8 毫米"],["shift20","双足变高或变低 ≥ 20 毫米"]].map(([id,label])=>{
+ const a=data.obstacles.incomplete[id],b=data.obstacles.cycle_all[id]
+ return '<tr><td class="cn">'+label+'</td>'+[a.frames,a.kept,a.gain,a.new_long,b.kept,b.gain].map(n=>'<td>'+fmt(n)+'</td>').join("")+'</tr>'
+}).join("")
+function showControls(long){
+ const symmetric=$("symmetric").checked
+ $("longTarget").setAttribute("aria-pressed",long)
+ $("rawTarget").setAttribute("aria-pressed",!long)
+ const A=[["original","CJH"],["incomplete","当前候选"],["cycle_all","严格接回"]]
+ const trials=A.map(([k,title])=>({title,...data.controls[(symmetric?"symmetric_":"")+k]}))
+ const whole=long?"complete_long":"complete",kept=long?"long":"raw"
+ const chart=(key,bad)=>trials.map(t=>{
+   const r=t[key],ok=r[whole],partial=bad?((long?r.exposed_long:r.exposed)-ok):0
+   return '<div class="legend"><span>'+t.title+'</span><b>'+fmt(ok)+(bad?' ＋ '+fmt(partial):'')+' / '+fmt(r.cases)+'</b></div><div class="bar '+(bad?'bad':'')+'"><i style="width:'+100*ok/r.cases+'%"></i><i style="width:'+100*partial/r.cases+'%"></i></div>'
+ }).join("")
+ $("examplesGood").innerHTML=chart("low",false)
+ $("examplesBad").innerHTML=chart("perturbed",true)
+ const now=trials[1],strict=trials[2]
+ $("contrastText").textContent="严格接回保留了 "+strict.low[whole]+" 组完整低空重力动作。当前候选有 "+now.perturbed[whole]+" 组受力扰动完整通过，严格接回下仍有 "+strict.perturbed[whole]+" 组。"
+ $("compareControls").innerHTML=trials.map(t=>{
+   const r=t.perturbed
+   return '<tr><td class="cn">'+t.title+'</td><td>'+t.flight[whole]+' / '+t.flight.cases+'</td><td>'+fmt(t.low[kept])+' / '+fmt(t.low.frames)+'</td><td>'+fmt(r[kept])+' / '+fmt(r.frames)+'</td><td class="loss">'+fmt(r[long?"new_long":"gained"])+'</td><td class="pos">'+fmt(r[long?"lost_long":"lost"])+'</td></tr>'
+ }).join("")
+}
+$("longTarget").onclick=()=>showControls(true)
+$("rawTarget").onclick=()=>showControls(false)
+$("symmetric").onchange=()=>showControls($("longTarget").getAttribute("aria-pressed")==="true")
+showControls(true)
 active.frame=+input.get("frame")||0
 refresh()
 scheduled()

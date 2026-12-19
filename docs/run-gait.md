@@ -1,6 +1,6 @@
 # 先看完整步态周期，再逐次核对腾空和落脚
 
-[前一轮换脚判断](run-joint.md) · [八组开关与压力对照](../evidence/lafan/run-gait/summary.csv) · [逐条录制](../evidence/lafan/run-gait/by_take.csv) · [每个周期](../evidence/lafan/run-gait/cycles.csv) · [逐次离地](../evidence/lafan/run-gait/flights.csv)
+[完整周期与最终索引](run-series.md) · [复算与校验](run-replay.md) · [前一轮换脚判断](run-joint.md) · [八组开关与压力对照](../evidence/lafan/run-gait/summary.csv) · [逐条录制](../evidence/lafan/run-gait/by_take.csv) · [每个周期](../evidence/lafan/run-gait/cycles.csv) · [逐次离地](../evidence/lafan/run-gait/flights.csv)
 
 **完整周期能找回长片。质量先验对四条原片的净收益很小。只看周期平均值会放过明确的反例。** 因此本轮把时长收益、异常挑战和可复核的机会分开。所有实验仅产生离线候选。没有改写人体、补帧、拼接断口两端，或把候选送进训练。
 

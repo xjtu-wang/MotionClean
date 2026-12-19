@@ -4,6 +4,14 @@
 
 A 判断记录质量。B 单独判断交互、地形和给定假设下的平地支撑。A 通过的完整母集始终保留，B 的失败不改变 A。所有导出均为**候选索引**，默认训练集不变。原始数据、合成注入、下游回放、盲审结果分开管理。
 
+## 先看四条 Run 的完整步态周期试验
+
+[离线逐帧复核](evidence/lafan/gait-review.html) · [时长与逐项消融](docs/run-series.md) · [快跑断口](docs/run-speed.md) · [楼梯、登台与浮空反例](docs/run-support.md) · [复算](docs/run-replay.md)
+
+在 28,960 个源帧中，连续满两秒的**复核候选**从 CJH 的 333.93 秒增加到 369.83 秒，片段总数从 1,680 减少到 1,155，原始保留率从 81.60% 降至 78.42%。其中全程至少 2 m/s 且连续满两秒的有 6 段、14.53 秒。若对每处新接回同时要求一整个周期和其中每次非空换脚在六套模型下都通过，长片只剩 310.60 秒。实验分支不改动默认清洗和训练。
+
+[当前区间表](evidence/lafan/run-gait-final/clips.csv)与[严格接回表](evidence/lafan/run-gait-final/cycle_all.csv)均用零基原片区间，按 `scope=mixed`、`long=1` 取相应长片。可从[最初的 1,902 段](docs/run.md)追到[接触和相位](docs/run-phase.md)、[联合起落](docs/run-joint.md)和[首轮八组周期对照](docs/run-gait.md)。
+
 ## 完整换脚缺口的折中实验
 
 [四版对照](evidence/lafan/index.html#bridge) · [实验结果与风险](docs/heel-bridge.md) · [逐条指标](evidence/lafan/bridge/by_take.csv) · [逐缺口证据](evidence/lafan/bridge/episodes.csv) · [分预算复核清单](evidence/lafan/bridge-budget/selections.csv) · [假接触反例](evidence/lafan/index.html#clearance)

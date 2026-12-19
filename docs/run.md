@@ -1,6 +1,6 @@
 # 四条跑步录制为什么变成 1,902 段
 
-[逐帧复核页](../evidence/lafan/run-review.html) · [足底、分相与完整换脚](run-phase.md) · [起落时点、质心误差和低台阶](run-joint.md) · [复算入口](lafan-replay.md)
+[完整周期与最终索引](run-series.md) · [复算与校验](run-replay.md) · [逐帧复核页](../evidence/lafan/run-review.html) · [足底、分相与完整换脚](run-phase.md) · [起落时点、质心误差和低台阶](run-joint.md) · [复算入口](lafan-replay.md)
 
 **主要断点来自换脚时没有识别到支撑，而估算的质心又偏离自由落体。** 1,898 处内部断口中，1,799 处包含这种冲突，1,589 处的每一帧都首先被这一项拦住。真实跑动的接触时间、足底形状和质心轨迹没有独立测量，单靠此冲突不能断言人体受到了外力。
 

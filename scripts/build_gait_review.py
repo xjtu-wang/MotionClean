@@ -72,6 +72,72 @@ def pack(x):
     return base64.b64encode(np.packbits(np.asarray(x, dtype=bool), bitorder="little")).decode("ascii")
 
 
+def controlled_examples():
+    """Use independently regenerated controls in addition to original take timelines."""
+    data = json.loads((g.ROOT / "run-gait-control-summary.json").read_text("utf-8"))
+    checks = {}
+    for key, n, count in (("flight", 12, 137), ("low", 60, 685), ("perturbed", 1032, 7173)):
+        for name, row in data["controls"][key].items():
+            g.need(row["cases"] == n and row["frames"] == count, "control count")
+            g.need(0 <= row["complete_long"] <= row["complete"] <= row["exposed"] <= n, "whole controls")
+            g.need(
+                row["exposed_long"] <= row["exposed"] and row["gained"] <= row["raw"],
+                "both denominators",
+            )
+            g.need(0 <= row["long"] <= row["raw"] <= count, "control coverage")
+            g.need(
+                row["new_long"] <= row["long"] and row["complete_long"] <= row["exposed_long"] <= n,
+                "exposure",
+            )
+            checks.setdefault(name, {})[key] = row
+    g.need(len(checks) == 6 and all(len(r) == 3 for r in checks.values()), "missing comparisons")
+    # Compare the new full-source replay with the sealed original control tables.
+    if __package__:
+        from .check_gait_ambiguity import jobs
+    else:
+        from check_gait_ambiguity import jobs
+    raw = list(jobs())
+    for label in ("flight", "low", "perturbed"):
+        rows = [row for row, _, k in raw if k == label]
+        for arm in ("original", "incomplete"):
+            measured = checks[arm][label]
+            for field, key in (
+                ("raw", "kept"),
+                ("complete", "full"),
+                ("long", "long"),
+                ("new_long", "exposed"),
+            ):
+                actual = sum(int(row[arm + "_" + key]) for row in rows)
+                g.need(measured[field] == actual, f"inconsistent control {arm} {label} {field}")
+            for field, suffix in (("exposed", "kept"), ("exposed_long", "long")):
+                g.need(
+                    measured[field] == sum(int(row[arm + "_" + suffix]) > 0 for row in rows),
+                    "partial controls",
+                )
+            g.need(
+                measured["complete_long"] == sum(row[arm + "_long"] == row["frames"] for row in rows),
+                "whole controls",
+            )
+    return checks
+
+
+def obstacles():
+    data = json.loads((g.ROOT / "run-gait-obstacles.json").read_text("utf-8"))
+    g.need(data["takes"] == 17 and data["authority"] == "review_only", "obstacle scope")
+    rows = g.matching(g.table("run-gait-end/exposure"), family="obstacles", arm="incomplete")
+    known = data["totals"]["incomplete"]
+    g.need(len(known) == len(rows), "obstacle references")
+    for row in rows:
+        for k, v in known[row["reference"]].items():
+            g.need(int(row[k]) == v, "obstacle reference mismatch")
+    for arm, refs in data["totals"].items():
+        for ref, row in refs.items():
+            hits = [r for r in data["windows"] if r["arm"] == arm and r["reference"] == ref]
+            g.need(sum(r["gained"] for r in hits) == row["gain"], "unexplained gain")
+            g.need(sum(r["new_long"] for r in hits) == row["new_long"], "unexplained long coverage")
+    return data["totals"]
+
+
 def prepare():
     joint = g.decode()
     views = {tag: g.decode_panel(g.GAIT + tag, joint) for tag in CHOICES}
@@ -203,7 +269,14 @@ def prepare():
         ]
         g.need(len(checks) == r["budget"], "check count")
         choice["plans"].append([r["frames"], r["review_frames"], r["components"], checks])
-    return dict(takes=table, proposals=proposals, priorities=by_policy, cjh=baseline)
+    return dict(
+        takes=table,
+        proposals=proposals,
+        priorities=by_policy,
+        cjh=baseline,
+        controls=controlled_examples(),
+        obstacles=obstacles(),
+    )
 
 
 def generate(check=False):

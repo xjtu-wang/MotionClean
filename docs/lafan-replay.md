@@ -1,6 +1,6 @@
 # LAFAN1 的结果位置与复算步骤
 
-[全量对比](lafan.md) · [完整缺口折中](heel-bridge.md) · [接触和力矩消融](wrench.md) · [离线结果页](../evidence/lafan/index.html) · [来源和许可](../SOURCES.md)
+[完整周期与最终索引](run-series.md) · [复算与校验](run-replay.md) · [全量对比](lafan.md) · [完整缺口折中](heel-bridge.md) · [接触和力矩消融](wrench.md) · [离线结果页](../evidence/lafan/index.html) · [来源和许可](../SOURCES.md)
 
 ## 使用已完成的结果
 

@@ -36,3 +36,14 @@ def test_low_flight_is_lost_when_unknown_is_treated_as_a_veto():
         assert example["complete_long"] <= example["exposed_long"] <= example["exposed"]
     assert data["cycle_all"]["complete_long"] == 1
     assert data["symmetric_cycle_all"]["complete_long"] == 0
+
+
+def test_event_already_kept_can_become_new_long_exposure():
+    from scripts.check_gait_obstacles import compare
+
+    base = np.array([1, 0, 1, 0], bool)
+    final = np.array([1, 1, 0, 1], bool)
+    region = np.array([1, 1, 1, 0], bool)
+    old_long = np.array([0, 0, 1, 0], bool)
+    counts = compare(region, final, final, base, old_long)
+    assert counts == dict(frames=3, base=2, kept=2, gain=1, loss=1, long=2, new_long=2, fresh=1)

@@ -1,0 +1,728 @@
+{
+  "authority": "review_only",
+  "takes": 17,
+  "totals": {
+    "cycle_all": {
+      "collar15": {
+        "base": 346,
+        "frames": 2081,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 318,
+        "long": 200,
+        "loss": 28,
+        "new_long": 0
+      },
+      "elevated": {
+        "base": 1146,
+        "frames": 1925,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 1126,
+        "long": 918,
+        "loss": 20,
+        "new_long": 0
+      },
+      "elevated_plane": {
+        "base": 4759,
+        "frames": 7224,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 4648,
+        "long": 3609,
+        "loss": 111,
+        "new_long": 0
+      },
+      "extension": {
+        "base": 0,
+        "frames": 1827,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "flight": {
+        "base": 329,
+        "frames": 1237,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 40,
+        "long": 2,
+        "loss": 289,
+        "new_long": 0
+      },
+      "initial": {
+        "base": 11,
+        "frames": 5907,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 8,
+        "long": 7,
+        "loss": 3,
+        "new_long": 0
+      },
+      "jump": {
+        "base": 0,
+        "frames": 186,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "jump_down": {
+        "base": 0,
+        "frames": 85,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "jump_up": {
+        "base": 0,
+        "frames": 101,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "lift": {
+        "base": 33,
+        "frames": 33,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 33,
+        "long": 33,
+        "loss": 0,
+        "new_long": 0
+      },
+      "low_knee": {
+        "base": 0,
+        "frames": 7020,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "low_pelvis": {
+        "base": 0,
+        "frames": 713,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "mixed": {
+        "base": 0,
+        "frames": 309,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "platform_down": {
+        "base": 0,
+        "frames": 176,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "platform_up": {
+        "base": 0,
+        "frames": 297,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "revised": {
+        "base": 0,
+        "frames": 232,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "shift20": {
+        "base": 0,
+        "frames": 4785,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "shift40": {
+        "base": 0,
+        "frames": 4785,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "shift8": {
+        "base": 1707,
+        "frames": 6764,
+        "fresh": 0,
+        "gain": 11,
+        "kept": 1689,
+        "long": 1179,
+        "loss": 29,
+        "new_long": 0
+      },
+      "split_raw": {
+        "base": 10,
+        "frames": 2242,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 10,
+        "long": 10,
+        "loss": 0,
+        "new_long": 0
+      },
+      "split_smooth": {
+        "base": 10,
+        "frames": 2255,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 10,
+        "long": 10,
+        "loss": 0,
+        "new_long": 0
+      },
+      "stairs_down": {
+        "base": 0,
+        "frames": 2071,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "stairs_over": {
+        "base": 3,
+        "frames": 2127,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 3,
+        "new_long": 0
+      },
+      "stairs_up": {
+        "base": 8,
+        "frames": 2877,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 8,
+        "long": 7,
+        "loss": 0,
+        "new_long": 0
+      },
+      "three_down": {
+        "base": 0,
+        "frames": 3339,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "three_up": {
+        "base": 0,
+        "frames": 4699,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "wide": {
+        "base": 11,
+        "frames": 7734,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 8,
+        "long": 7,
+        "loss": 3,
+        "new_long": 0
+      }
+    },
+    "incomplete": {
+      "collar15": {
+        "base": 346,
+        "frames": 2081,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 318,
+        "long": 203,
+        "loss": 28,
+        "new_long": 3
+      },
+      "elevated": {
+        "base": 1146,
+        "frames": 1925,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 1126,
+        "long": 918,
+        "loss": 20,
+        "new_long": 0
+      },
+      "elevated_plane": {
+        "base": 4759,
+        "frames": 7224,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 4648,
+        "long": 3609,
+        "loss": 111,
+        "new_long": 0
+      },
+      "extension": {
+        "base": 0,
+        "frames": 1827,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "flight": {
+        "base": 329,
+        "frames": 1237,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 40,
+        "long": 3,
+        "loss": 289,
+        "new_long": 1
+      },
+      "initial": {
+        "base": 11,
+        "frames": 5907,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 8,
+        "long": 7,
+        "loss": 3,
+        "new_long": 0
+      },
+      "jump": {
+        "base": 0,
+        "frames": 186,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "jump_down": {
+        "base": 0,
+        "frames": 85,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "jump_up": {
+        "base": 0,
+        "frames": 101,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "lift": {
+        "base": 33,
+        "frames": 33,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 33,
+        "long": 33,
+        "loss": 0,
+        "new_long": 0
+      },
+      "low_knee": {
+        "base": 0,
+        "frames": 7020,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "low_pelvis": {
+        "base": 0,
+        "frames": 713,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "mixed": {
+        "base": 0,
+        "frames": 309,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "platform_down": {
+        "base": 0,
+        "frames": 176,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "platform_up": {
+        "base": 0,
+        "frames": 297,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "revised": {
+        "base": 0,
+        "frames": 232,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "shift20": {
+        "base": 0,
+        "frames": 4785,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "shift40": {
+        "base": 0,
+        "frames": 4785,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "shift8": {
+        "base": 1707,
+        "frames": 6764,
+        "fresh": 0,
+        "gain": 14,
+        "kept": 1692,
+        "long": 1179,
+        "loss": 29,
+        "new_long": 0
+      },
+      "split_raw": {
+        "base": 10,
+        "frames": 2242,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 10,
+        "long": 10,
+        "loss": 0,
+        "new_long": 0
+      },
+      "split_smooth": {
+        "base": 10,
+        "frames": 2255,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 10,
+        "long": 10,
+        "loss": 0,
+        "new_long": 0
+      },
+      "stairs_down": {
+        "base": 0,
+        "frames": 2071,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "stairs_over": {
+        "base": 3,
+        "frames": 2127,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 3,
+        "new_long": 0
+      },
+      "stairs_up": {
+        "base": 8,
+        "frames": 2877,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 8,
+        "long": 7,
+        "loss": 0,
+        "new_long": 0
+      },
+      "three_down": {
+        "base": 0,
+        "frames": 3339,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "three_up": {
+        "base": 0,
+        "frames": 4699,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 0,
+        "long": 0,
+        "loss": 0,
+        "new_long": 0
+      },
+      "wide": {
+        "base": 11,
+        "frames": 7734,
+        "fresh": 0,
+        "gain": 0,
+        "kept": 8,
+        "long": 7,
+        "loss": 3,
+        "new_long": 0
+      }
+    }
+  },
+  "windows": [
+    {
+      "arm": "incomplete",
+      "end": 2950,
+      "gained": 0,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -5.614,
+        -5.614
+      ],
+      "reference": "wide",
+      "start": 2949,
+      "support": 1,
+      "take": "obstacles1_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "cycle_all",
+      "end": 2950,
+      "gained": 0,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -5.614,
+        -5.614
+      ],
+      "reference": "wide",
+      "start": 2949,
+      "support": 1,
+      "take": "obstacles1_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "incomplete",
+      "end": 603,
+      "gained": 3,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        5.139,
+        29.872
+      ],
+      "reference": "shift8",
+      "start": 600,
+      "support": 0,
+      "take": "obstacles2_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "incomplete",
+      "end": 616,
+      "gained": 6,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -24.345,
+        53.499
+      ],
+      "reference": "shift8",
+      "start": 610,
+      "support": 0,
+      "take": "obstacles2_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "incomplete",
+      "end": 640,
+      "gained": 5,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -24.136,
+        35.831
+      ],
+      "reference": "shift8",
+      "start": 635,
+      "support": 0,
+      "take": "obstacles2_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "cycle_all",
+      "end": 616,
+      "gained": 6,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -24.345,
+        53.499
+      ],
+      "reference": "shift8",
+      "start": 610,
+      "support": 0,
+      "take": "obstacles2_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "cycle_all",
+      "end": 640,
+      "gained": 5,
+      "long": 0,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -24.136,
+        35.831
+      ],
+      "reference": "shift8",
+      "start": 635,
+      "support": 0,
+      "take": "obstacles2_subject1",
+      "unknown": 0
+    },
+    {
+      "arm": "incomplete",
+      "end": 3752,
+      "gained": 0,
+      "long": 3,
+      "new_long": 3,
+      "nominal_low_range_mm": [
+        -0.685,
+        0.0
+      ],
+      "reference": "collar15",
+      "start": 3749,
+      "support": 3,
+      "take": "obstacles3_subject4",
+      "unknown": 0
+    },
+    {
+      "arm": "incomplete",
+      "end": 1065,
+      "gained": 0,
+      "long": 1,
+      "new_long": 1,
+      "nominal_low_range_mm": [
+        0.699,
+        0.699
+      ],
+      "reference": "flight",
+      "start": 1064,
+      "support": 0,
+      "take": "obstacles3_subject4",
+      "unknown": 0
+    },
+    {
+      "arm": "incomplete",
+      "end": 1796,
+      "gained": 0,
+      "long": 7,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -11.173,
+        0.032
+      ],
+      "reference": "wide",
+      "start": 1789,
+      "support": 7,
+      "take": "obstacles4_subject3",
+      "unknown": 0
+    },
+    {
+      "arm": "cycle_all",
+      "end": 1796,
+      "gained": 0,
+      "long": 7,
+      "new_long": 0,
+      "nominal_low_range_mm": [
+        -11.173,
+        0.032
+      ],
+      "reference": "wide",
+      "start": 1789,
+      "support": 7,
+      "take": "obstacles4_subject3",
+      "unknown": 0
+    }
+  ]
+}
