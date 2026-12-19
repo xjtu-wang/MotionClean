@@ -23,7 +23,7 @@ from .lafan_report import grouped
 from .run_gait_report import long_mask
 from .scene_controls import _motion
 
-ARMS = ("toe", "sole8", "sole14", "sole14_wide")
+ARMS = ("toe", "sole8", "sole14", "sole14_wide", "both14")
 FIELDS = ("kind", "hz", "speed", "phase", "grade_per_mille_or_toe_mm", "repeat", "noise_um")
 
 
@@ -76,6 +76,7 @@ def signals(t):
                 np.median(t.com[loc, :2], axis=0),
                 float(np.median(toe + plane)),
                 float(np.median(lower + plane)),
+                float(np.median(t.z[loc, side + 2] + plane)),
             )
         )
     windows = defaultdict(int)
@@ -97,8 +98,12 @@ def signals(t):
                 if coherent(x, sole, min_rise=0.005):
                     flags["sole8"][a:b] = True
             else:
-                if coherent(x, np.array([p[4] for p in part])):
+                front = np.array([p[4] for p in part])
+                rear = np.array([p[6] for p in part])
+                if coherent(x, front):
                     flags["toe"][a:b] = True
+                    if coherent(x, rear) and (front[-2] - front[0]) * (rear[-2] - rear[0]) > 0:
+                        flags["both14"][a:b] = True
                 if coherent(x, sole):
                     flags["sole14"][a:b] = True
                 if coherent(x, sole, residual=0.003):

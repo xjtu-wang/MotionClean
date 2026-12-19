@@ -66,3 +66,11 @@ def test_grid():
     assert len(set(trials())) == 480
     with pytest.raises(ValueError):
         summarize([])
+
+
+def test_gradual_toe_pitch_is_not_a_rising_heel():
+    result = {r["arm"]: r for r in measure(("toe", 30, 1.15, 0.0, 20.0, 2, 0))["cases"]}
+    assert result["toe"]["long_hits"] > 0
+    assert result["both14"]["long_hits"] == 0
+    joint = {r["arm"]: r for r in measure(("grade", 30, 1.15, 0.57, 1.0, 1, 0))["cases"]}
+    assert joint["both14"]["long_hits"] == joint["both14"]["long_frames"] > 0
