@@ -97,6 +97,13 @@ footer{padding:12px 0 35px}
 .switch{width:100%}.switch button{font-size:13px;padding:6px}
 .panel .row{gap:7px}.panel{padding-inline:11px}.gridbox td,.gridbox th{padding:7px 6px}.headline p{font-size:13px}
 }
+.priorities{display:grid;grid-template-columns:minmax(260px,1fr) minmax(350px,1.12fr);gap:22px;margin-top:16px}
+#value input[type=range]{width:100%;margin:0;min-height:26px}#value select{width:100%;margin:8px 0 16px}
+#value .picks{max-height:218px;overflow:auto;scrollbar-width:thin}#value .picks button{min-height:28px;text-align:left}
+#value .picks th{position:sticky;top:0;background:#f1f5f4;z-index:2}
+#value svg{display:block;width:100%}#value .cardline{display:flex;justify-content:space-between;align-items:first baseline;flex-wrap:wrap;gap:6px}
+#valueNum{font-size:23px;font-variant-numeric:tabular-nums}#value .head{flex-wrap:wrap}
+@media(max-width:820px){.priorities{grid-template-columns:100%;gap:12px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -106,7 +113,7 @@ footer{padding:12px 0 35px}
 <div class="brand">
 <svg width="34" height="22" viewBox="0 0 34 22" role="img" aria-label="MotionClean"><path stroke="#086854" stroke-width="3" fill="none" d="M1 17H6L10 5L14 17H18L22 9L25 17H33M1 21H33"/></svg>
 MotionClean <small>LAFAN1 / RUN</small></div>
-<div id="quick" class="key"><a href="#roster">逐条对比</a><a href="#trace">帧级复核</a><a href="#gaps">断口</a><a href="#queue">高速复核</a></div>
+<div id="quick" class="key"><a href="#roster">逐条对比</a><a href="#trace">帧级复核</a><a href="#value">先查哪里</a><a href="#gaps">断口</a><a href="#queue">高速复核</a></div>
 </nav>
 </header>
 <main>
@@ -162,6 +169,30 @@ MotionClean <small>LAFAN1 / RUN</small></div>
 <p>前三档速度分界为 1.5、2、2.5 m/s，最后一档为 ≥ 3 m/s。颜色越深，速度越高。速度使用骨盆水平位置在前后各 6 个采样内的直线距离除以实测时长，在质量边界截断。接触行表示足底或其他触点的推断。空白也可能来自观测不足。</p>
 <p>满两秒行按所选分支和速度口径重新切段。源帧变化行中，绿色为新增保留，红色为原有保留转复核。黑色细线表示边界。原始帧号从 0 开始，所有区间均不含右端。数据密集时相邻几帧会映射到同一像素，可切到 2 秒视图逐帧看。</p>
 </details>
+</section>
+<section class="panel" id="value">
+<div class="head"><h2>从严格索引出发，先查哪些接回</h2><span class="tag">全部速度 · 假设所选位置均已核实</span></div>
+<p class="intro">严格索引有 9,318 帧处在满两秒的片段内。调整可查范围和个数，按能组成的完整长片选择断口。每个断口算一次。这里只计算收益上限，未改动上方任何筛选结果。</p>
+<div class="priorities">
+<div>
+<label for="policy">允许进一步核验的接回</label>
+<select id="policy">
+<option value="local_support">整周期六票，局部没有全否</option>
+<option value="without_peak">再排除明显离地时的强受力疑点</option>
+<option value="cycle_six">只要求同一整周期六票</option>
+<option value="local_clear">整周期六票，接回处无局部异议</option>
+<option value="assigned_clear">上项再排除承力缺口</option>
+<option value="any_review">当前候选的所有接回</option>
+</select>
+<div class="cardline"><label for="budget" id="budgetLabel"></label><b id="valueNum"></b></div>
+<svg id="budgetPlot" viewBox="0 0 420 114" role="img" aria-label="复核处数与可能保留的满两秒帧数，虚线为 CJH"></svg>
+<input id="budget" type="range" min="0" step="1" value="0">
+<div class="cardline"><small>0 处</small><small>虚线为 CJH 的 10,018 帧</small><small id="maxChecks"></small></div>
+</div>
+<div><div class="cardline"><h3>待查源帧</h3><small id="budgetStatus" aria-live="polite"></small></div>
+<div class="gridbox picks"><table id="checks"><thead><tr><th>录制和起点</th><th>帧数</th><th>整周期最高票</th><th>局部票数</th><th>强力疑点帧</th></tr></thead><tbody></tbody></table></div>
+<p class="note" id="valueHelp"></p></div></div>
+<details><summary>如何解读这份复核顺序</summary><p>起点取同一周期和其中每次非空换脚都通过的结果。在当前候选的 82 个长片内部，重新计算每种接回组合的连续长度，然后跨片段分配复核次数。只显示可能改变两秒指标的范围。下拉框默认定位到刚能超过 CJH 的最小预算，不能超过时显示上限。每个预算独立优化，已列位置也可能改变。</p><p>局部票数空缺说明该处没有换脚记录。对模型分歧和未分配承力，仍需独立证据。强力疑点指没有推断接触、九种足底估计均高于 10 毫米且参考合力需求超过 0.45 倍体重的帧。选择位置查看原候选的来源。下方持续快跑队列使用不同的起点和速度条件。</p></details>
 </section>
 <section class="panel" id="gaps">
 <div class="head"><h2>断口清单</h2><span class="tag">固定为 settled 分支</span></div>
@@ -223,6 +254,9 @@ const arms=[
  ["cycle6","仅要求同一整周期六票","要求存在一个六套模型都通过的完整周期，覆盖相对 CJH 的整个接回。局部仍可能存在不一致。"],
  ["consensus","接回处无局部异议或承力缺口","接回位置未记录局部模型异议，且没有未分配承力的提示。无局部记录也可能满足，整周期的拟合票数另计。"],
  ["no_dispute","接回处无局部异议","局部换脚检验中有任一模型未通过时不接回。无局部记录也可能满足，不要求整周期拿到六票。"],
+ ["symmetric_base","新旧同标准 · CJH","在 CJH 上排除所有已记录局部异议、全否或无承力分配的采样。切段后移除无支撑锚点的孤段。只用于测量代价。"],
+ ["symmetric_incomplete","新旧同标准 · 当前候选","对当前候选所有帧应用相同的局部异议及承力分配要求，观察连带损失。"],
+ ["symmetric_cycle_all","新旧同标准 · 周期与局部均通过的接回","严格接回后，原有片段里同样排除存在局部异议或承力缺口的位置。无局部记录的采样可能仍保留。"],
  ["no_new","不接回原断口","保留当前额外风险复核，撤回所有相对 CJH 的新增候选。"],
  ["bracketed_low","增加前后两次落脚核验","双脚都找到前后平脚姿态时，再核验俯仰条件下的低空支撑和静态力矩。"],
  ["stationary","足底下界与静态压力","仅把刚性足底界超出 3 毫米的高空段和静态压力矛盾送审。"],
@@ -490,6 +524,34 @@ function rowList(){
 $("back").onclick=()=>{active.page--;rowList()}
 $("forward").onclick=()=>{active.page++;rowList()}
 for(const k of ["sort","risk","takeFilter"])$(k).onchange=()=>{active.page=0;rowList()}
+function budgetView(reset=false){
+ const p=data.priorities[$("policy").value],el=$("budget"),steps=p.plans.length-1
+ el.max=steps
+ if(reset)el.value=p.pick
+ const n=+el.value,[frames,review,total,checks]=p.plans[n],base=p.plans[0][0],diff=frames-data.cjh
+ $("budgetLabel").textContent="复核 "+n+" 处"
+ $("maxChecks").textContent=steps+" 处"
+ $("valueNum").textContent=fmt(frames)+" 帧 · "+seconds(frames)+" 秒"
+ $("budgetStatus").textContent=diff===0?"持平 CJH":("比 CJH "+(diff>0?"多 ":"少 ")+fmt(Math.abs(diff))+" 帧")
+ $("valueHelp").textContent="涉及 "+review+" 个待核帧，分布在 "+total+" 段候选长片。若都核实，严格索引计入长片的范围最多增加 "+fmt(frames-base)+" 帧。"
+ const x=i=>5+i/Math.max(1,steps)*410,y=v=>105-(v-base)/Math.max(1,data.cjh-base,p.plans[steps][0]-base)*95
+ const dots=p.plans.map((r,i)=>x(i)+","+y(r[0])).join(" ")
+ $("budgetPlot").innerHTML='<path d="M5 105 L415 105" stroke="#c9d6d5"/><polyline points="5,105 '+dots+' 415,105" fill="#d9f0e8"/><path d="M5 '+y(data.cjh)+' h410" fill="none" stroke="#405ea8" stroke-width="1.6" stroke-dasharray="5 4"/><polyline points="'+dots+'" stroke="#006852" stroke-width="2.2" fill="none"/><path d="M'+x(n)+' 105 V'+y(frames)+'" stroke="#a94023"/><circle cx="'+x(n)+'" cy="'+y(frames)+'" r="4.5" fill="#a94023"/>'
+ const view=$("checks").tBodies[0]
+ view.innerHTML=checks.map(([idx,a],i)=>{
+   const name=names[idx],record=data.takes[name].joins.find(r=>r[0]===a),[,b,m,,,,local]=record
+   const strong=data.takes[name].flags.strong.slice(a,b).reduce((x,y)=>x+y,0)
+   return '<tr><td><button class="link" data-check="'+i+'">'+simple(name)+' · '+a+'</button></td><td>'+(b-a)+'</td><td>'+(m===""?"—":m)+'</td><td>'+(local||"—")+'</td><td>'+strong+'</td></tr>'
+ }).join("")||'<tr><td colspan="5">严格索引保持原状。</td></tr>'
+ view.closest(".picks").scrollTop=0
+ for(const el of view.querySelectorAll("button"))el.onclick=()=>{
+   const [idx,a]=checks[+el.dataset.check]
+   active.fast=false;active.arm="incomplete";refresh();locate(names[idx],a,60,true)
+ }
+}
+$("policy").onchange=()=>budgetView(true)
+$("budget").oninput=()=>budgetView()
+budgetView(true)
 function scheduled(){
  const support=$("schedule").value,limit=+$("limit").value
  const prior=$("prior")

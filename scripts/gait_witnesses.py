@@ -116,3 +116,33 @@ def audit(name, ms, base, final, tiers, cuts, cycles, flights, dt, fast):
     g.need(sum(r["frames"] for r in rows) == (final & ~base).sum(), "missing gains")
     g.need(not (variants["cycle_all"] & ~tiers["consensus"]).any(), "local evidence mismatch")
     return variants, rows
+
+
+def equal_cost(name, ms, base, final, strict, cuts, dt):
+    """Measure the cost of excluding every flag also on pre-existing frames."""
+    conflicting = ms["rejected"] | ms["disputed"] | ~ms["assigned"]
+    variants = {}
+    records = []
+    for key, raw in (("base", base), ("incomplete", final), ("cycle_all", strict)):
+        retained = remove_unanchored(raw & ~conflicting, ms["contact"], cuts)
+        before = sp.long(raw, cuts, dt)
+        after = sp.long(retained, cuts, dt)
+        touched = before & conflicting
+        variants["symmetric_" + key] = retained
+        spans = sp.intervals(before, cuts)
+        records.append(
+            dict(
+                take=name,
+                arm=key,
+                long_frames=int(before.sum()),
+                long_clips=len(spans),
+                touched_clips=sum(int(touched[a:b].any()) for a, b in spans),
+                flagged=int(touched.sum()),
+                old_flagged=int((touched & base).sum()),
+                gained_flagged=int((touched & ~base).sum()),
+                remaining=int(after.sum()),
+                indirect=int((before & ~after & ~conflicting).sum()),
+                authority="review_only",
+            )
+        )
+    return variants, records

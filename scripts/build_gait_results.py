@@ -19,12 +19,14 @@ if __package__:
     from . import check_gait as g
     from . import check_register as reg
     from . import check_speed as sp
+    from . import gait_priority as priority
     from . import gait_witnesses as witnesses
     from .build_gait_review import CHOICES, restrict
 else:
     import check_gait as g
     import check_register as reg
     import check_speed as sp
+    import gait_priority as priority
     import gait_witnesses as witnesses
     from build_gait_review import CHOICES, restrict
 
@@ -104,6 +106,9 @@ def build():
     selected = []
     cautious = []
     joins = []
+    blocks = []
+    symmetric = []
+    baseline = 0
     flights = g.table("run-gait/flights")
     for take in g.TAKES:
         before, cuts = joint[take]
@@ -129,7 +134,13 @@ def build():
             dt,
             band >= 2,
         )
+        same, cost = witnesses.equal_cost(take, ms[take], ref, final, more["cycle_all"], cuts, dt)
+        symmetric.extend(cost)
         tiers.update(more)
+        tiers.update(same)
+        old = sp.long(ref, cuts, dt)
+        blocks.extend(priority.evidence(take, final, more["cycle_all"], ms[take], cuts, dt, records))
+        baseline += int(old.sum())
         joins.extend(records)
         for tag, arms in [*CHOICES.items(), (None, tiers)]:
             for arm in arms:
@@ -175,7 +186,15 @@ def build():
         for r in g.matching(details, arm=arm, scope=scope):
             acc.update({k: v for k, v in r.items() if k not in ("take", "arm", "scope")})
         totals.append(dict(scope=scope, arm=arm, **acc))
-    return dict(summary=totals, by_take=details, clips=selected, cycle_all=cautious, joins=joins)
+    return dict(
+        summary=totals,
+        by_take=details,
+        clips=selected,
+        cycle_all=cautious,
+        joins=joins,
+        symmetric=symmetric,
+        **priority.plans(blocks, baseline),
+    )
 
 
 def export(check):

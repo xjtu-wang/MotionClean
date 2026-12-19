@@ -13,11 +13,13 @@ if __package__:
     from . import check_gait as g
     from . import check_register as register
     from . import check_speed as speed
+    from . import gait_priority as priority
     from . import gait_witnesses as witnesses
 else:
     import check_gait as g
     import check_register as register
     import check_speed as speed
+    import gait_priority as priority
     import gait_witnesses as witnesses
 
 PATH = g.ROOT / "gait-review.html"
@@ -82,6 +84,8 @@ def prepare():
     queue = g.matching(register.fetch("queue"), scope="sustained", policy="check_load", budget="25")
     moments = g.matching(g.table("run-gait-moments/segments"), scope="component")
     fixed = g.matching(g.table("run-gait-sensitivity/priors"), scope="component")
+    components = []
+    baseline = 0
     cycles = g.table("run-gait/cycles")
     flights = g.table("run-gait/flights")
     table = {}
@@ -110,7 +114,10 @@ def prepare():
             dt,
             freq >= 2,
         )
-        by_arm.update({k: pack(x) for k, x in {**tiers, **more}.items()})
+        components.extend(priority.evidence(name, final, more["cycle_all"], ms, cuts, dt, evidence))
+        baseline += int(speed.long(base, cuts, dt).sum())
+        same, _ = witnesses.equal_cost(name, ms, base, final, more["cycle_all"], cuts, dt)
+        by_arm.update({k: pack(x) for k, x in {**tiers, **more, **same}.items()})
         gaps = [
             [
                 int(row["scope"] == "sustained"),
@@ -183,7 +190,20 @@ def prepare():
             )
         )
     g.need(len(proposals) == 11 and sum(v["target"] for v in proposals) == 711, "review denominator")
-    return dict(takes=table, proposals=proposals)
+    by_policy = {}
+    for r in priority.plans(components, baseline)["frontier"]:
+        key = r["policy"]
+        choice = by_policy.setdefault(key, dict(pick=None, plans=[]))
+        if r["picked"]:
+            choice["pick"] = r["budget"]
+        checks = [
+            [sorted(table).index(v.split(".")[0]), int(v.split(".")[1])]
+            for v in r["checks"].split("|")
+            if v
+        ]
+        g.need(len(checks) == r["budget"], "check count")
+        choice["plans"].append([r["frames"], r["review_frames"], r["components"], checks])
+    return dict(takes=table, proposals=proposals, priorities=by_policy, cjh=baseline)
 
 
 def generate(check=False):

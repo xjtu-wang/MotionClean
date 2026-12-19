@@ -1,0 +1,13 @@
+take,arm,long_frames,long_clips,touched_clips,flagged,old_flagged,gained_flagged,remaining,indirect,authority
+run1_subject2,base,2351,13,7,15,15,0,2231,105,review_only
+run1_subject2,incomplete,2464,14,12,71,44,27,1973,420,review_only
+run1_subject2,cycle_all,2059,11,8,16,16,0,1966,77,review_only
+run1_subject5,base,2064,16,11,18,18,0,2000,46,review_only
+run1_subject5,incomplete,2569,22,17,168,87,81,2002,399,review_only
+run1_subject5,cycle_all,2030,16,10,16,16,0,1993,21,review_only
+run2_subject1,base,2737,21,16,29,29,0,2633,75,review_only
+run2_subject1,incomplete,2857,24,19,63,42,21,2468,326,review_only
+run2_subject1,cycle_all,2628,22,16,27,27,0,2468,133,review_only
+run2_subject4,base,2866,20,14,65,65,0,2543,258,review_only
+run2_subject4,incomplete,3205,22,16,271,163,108,2332,602,review_only
+run2_subject4,cycle_all,2601,20,12,63,63,0,2322,216,review_only

@@ -85,6 +85,7 @@ def provenance(name):
         GAIT + "-sensitivity",
         GAIT + "-grade",
         GAIT + "-grade2",
+        GAIT + "-ballistic",
     ):
         need(meta["parent"] == OBSERVATIONS["raw"], "speed archive")
     elif name.endswith(("-sole", "-check")):

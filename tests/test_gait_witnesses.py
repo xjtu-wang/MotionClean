@@ -80,3 +80,29 @@ def test_no_anchor_across_cut_and_no_partial_evidence():
     y = np.ones(5, bool)
     kept = remove_unanchored(y, np.arange(5) < 2, {2})
     assert y.all() and kept.tolist() == [True, True, False, False, False]
+
+
+def test_equal_cost_checks_preexisting_frames_before_recount():
+    from scripts.gait_witnesses import equal_cost
+
+    m = np.ones(9, bool)
+    d = np.zeros_like(m)
+    d[4] = True
+    old = m.copy()
+    old[0] = False
+    ms = dict(contact=m, rejected=d, assigned=m, disputed=~m)
+    arms, rows = equal_cost("example", ms, old, m, m, set(), 0.25)
+    assert len(arms) == 3 and all(x["remaining"] == 0 for x in rows)
+    assert all(x["old_flagged"] == 1 and x["gained_flagged"] == 0 for x in rows)
+    assert rows[1]["indirect"] == 8
+
+
+def test_review_budget_requires_joint_value_and_observed_support():
+    from scripts.gait_priority import component, maximize
+
+    opts = component(9, [(2, 3), (5, 6)], [0, 1], np.ones(9, bool), 0.25)
+    assert opts[1][0] == 0 and opts[2][0] == 9
+    combined = maximize([opts, {0: (0, ()), 1: (8, (2,))}])
+    assert [combined[i][0] for i in range(4)] == [0, 8, 9, 17]
+    empty = component(9, [(2, 3), (5, 6)], [0, 1], np.zeros(9, bool), 0.25)
+    assert all(score == 0 for score, _ in empty.values())

@@ -24,6 +24,19 @@ await checkOffline(page,work,async({send,ev,until,errors,delay,tmp})=>{
  await snap("summary",1440,900)
  await snap("phone",390,844)
  await snap("mini",320,740)
+ await ev("$('value').scrollIntoView({behavior:'instant'})")
+ await snap("value-phone",390,844)
+ await snap("value",1220,840)
+ assert.equal(await ev("+$('budget').value"),33)
+ assert.equal(await ev("document.querySelectorAll('[data-check]').length"),33)
+ await choose("policy","without_peak")
+ assert.equal(await ev("$('budgetStatus').textContent"),"比 CJH 少 39 帧")
+ await choose("policy","any_review")
+ await ev("$('budget').value=19;$('budget').dispatchEvent(new Event('input'))")
+ assert.equal(await ev("$('budgetStatus').textContent"),"持平 CJH")
+ await click("[data-check]")
+ assert(await ev("!!$('witness')"))
+ await choose("policy","local_support")
  await click("#fast")
  assert.equal(await ev("records.length"),517)
  assert.equal((await stats())[0],"14.53秒")
@@ -48,7 +61,7 @@ await checkOffline(page,work,async({send,ev,until,errors,delay,tmp})=>{
    assert.equal(await ev("active.arm"),k)
    assert.equal(await ev("Object.values(details).reduce((a,v)=>a+v.after.longs,0)"),n)
  }
- for(const [arm,long] of Object.entries({consensus:9372,no_dispute:9958,no_new:8879,cycle6:10983,cycle6_local:9958,cycle6_assigned:9372,cycle_all:9318})){
+ for(const [arm,long] of Object.entries({consensus:9372,no_dispute:9958,no_new:8879,cycle6:10983,cycle6_local:9958,cycle6_assigned:9372,cycle_all:9318,symmetric_base:9407,symmetric_cycle_all:8749,symmetric_incomplete:8775})){
    await choose("arm",arm)
    assert.equal(await ev("Object.values(details).reduce((a,v)=>a+v.after.longs,0)"),long)
  }
