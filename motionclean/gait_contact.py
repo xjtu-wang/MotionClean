@@ -12,6 +12,7 @@ import numpy as np
 from .core import ranges
 from .dynamics import G
 from .gait_dynamics import norm
+from .gait_local import repeated
 from .gait_resolution import Closures, combined, decide
 
 
@@ -49,6 +50,48 @@ def open_ends(t):
             ):
                 bad[ix[: j + guard]] = True
     return bad
+
+
+def contact_depth(t):
+    """A missing heel must not erase an observed toe below the plane.
+
+    Record shallow repeated contradictions separately. Only an open edge
+    with direct depth evidence invokes the full bilateral check.
+    """
+    dt = float(t.f["dt"])
+    evidence = np.isfinite(t.z)
+    too_low = (t.z < -0.020 - 1e-9) & evidence
+    deep = (t.z < -0.030 - 1e-9) & evidence
+    raw = too_low[:, :2].any(1) | deep.any(1)
+    valid = (t.f["quality"] == 0) & t.f["valid"]
+    depth = raw & valid
+    edge = np.zeros_like(depth)
+    gap = np.zeros_like(depth)
+    count = max(2, round(0.06 / dt))
+    limit = int(np.ceil(0.5 / dt))
+    for a, b in ranges(valid, cut_edges=t.cuts):
+        low = too_low[a:b].any(1)
+        depth[a:b] |= repeated(low, count)
+        for direction in (1, -1):
+            ix = np.arange(a, b)[::direction][:limit]
+            hit = np.flatnonzero(depth[ix])
+            if not len(hit) or hit[0] * dt > 0.25:
+                continue
+            first = int(hit[0])
+            for side in range(2):
+                ids = [side, side + 2]
+                positions = t.z[ix][:, ids]
+                conflicts = too_low[ix][:, ids].any(1)
+                if not conflicts[: first + count].any():
+                    continue
+                # Landing of the unaffected foot is not a witness.
+                near = ((np.abs(positions) <= 0.018) & (t.speed[ix][:, ids] <= 0.10)).any(1)
+                recent = repeated(near & ~conflicts, count)
+                settled = np.flatnonzero(recent & (np.arange(len(ix)) > first))
+                until = int(settled[0]) if len(settled) else len(ix)
+                edge[ix[:until]] = True
+        gap[a:b] = ~evidence[a:b].all(1) & ~t.contact[a:b]
+    return depth, edge, gap
 
 
 def line_error(points, dt):
@@ -171,13 +214,17 @@ def adjudicate(t, s, w, local, derived):
         d.diagnostic[name] = (before, late)
         d.masks[name] = bridge(combined(before, n), combined(late, n))
 
+    depth, edge, missing = contact_depth(t)
     put("anchors", pre)
+    pre.update(depth=depth, below_edge=edge)
     mandatory = x["extreme"] | x["independent"]
     strong = x["interior"] | x["both"]
     sparse = x["coherent"] | x["contrast"]
     abnormal = strong | x["independent"] | sparse
     veto = dict(pre, intermittent=abnormal)
     put("located", veto)
+    put("no_visible_depth", {k: v for k, v in veto.items() if k not in ("depth", "below_edge")})
+    put("all_observed", dict(veto, missing=missing))
     for tag, value in {
         "center": x["interior"],
         "nine": mandatory,
