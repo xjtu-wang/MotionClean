@@ -92,7 +92,7 @@ def test_equal_cost_checks_preexisting_frames_before_recount():
     old[0] = False
     ms = dict(contact=m, rejected=d, assigned=m, disputed=~m)
     arms, rows = equal_cost("example", ms, old, m, m, set(), 0.25)
-    assert len(arms) == 3 and all(x["remaining"] == 0 for x in rows)
+    assert len(arms) == 4 and all(x["remaining"] == 0 for x in rows)
     assert all(x["old_flagged"] == 1 and x["gained_flagged"] == 0 for x in rows)
     assert rows[1]["indirect"] == 8
 

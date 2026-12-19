@@ -123,7 +123,8 @@ def equal_cost(name, ms, base, final, strict, cuts, dt):
     conflicting = ms["rejected"] | ms["disputed"] | ~ms["assigned"]
     variants = {}
     records = []
-    for key, raw in (("base", base), ("incomplete", final), ("cycle_all", strict)):
+    initial = remove_unanchored(base & final, ms["contact"], cuts)
+    for key, raw in (("base", base), ("incomplete", final), ("cycle_all", strict), ("no_new", initial)):
         retained = remove_unanchored(raw & ~conflicting, ms["contact"], cuts)
         before = sp.long(raw, cuts, dt)
         after = sp.long(retained, cuts, dt)

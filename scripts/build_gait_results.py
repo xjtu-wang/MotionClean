@@ -19,6 +19,7 @@ if __package__:
     from . import check_gait as g
     from . import check_register as reg
     from . import check_speed as sp
+    from . import gait_incumbent as incumbent
     from . import gait_priority as priority
     from . import gait_witnesses as witnesses
     from .build_gait_review import CHOICES, restrict
@@ -26,6 +27,7 @@ else:
     import check_gait as g
     import check_register as reg
     import check_speed as sp
+    import gait_incumbent as incumbent
     import gait_priority as priority
     import gait_witnesses as witnesses
     from build_gait_review import CHOICES, restrict
@@ -107,6 +109,8 @@ def build():
     cautious = []
     joins = []
     blocks = []
+    retired = []
+    omissions = []
     symmetric = []
     baseline = 0
     flights = g.table("run-gait/flights")
@@ -138,6 +142,9 @@ def build():
         symmetric.extend(cost)
         tiers.update(more)
         tiers.update(same)
+        statuses, removed = incumbent.costs(take, ref, tiers, ms[take], band, cuts, dt)
+        retired.extend(statuses)
+        omissions.extend(removed)
         old = sp.long(ref, cuts, dt)
         blocks.extend(priority.evidence(take, final, more["cycle_all"], ms[take], cuts, dt, records))
         baseline += int(old.sum())
@@ -193,6 +200,8 @@ def build():
         cycle_all=cautious,
         joins=joins,
         symmetric=symmetric,
+        original_clips=retired,
+        original_omissions=omissions,
         **priority.plans(blocks, baseline),
     )
 

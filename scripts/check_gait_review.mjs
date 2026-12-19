@@ -61,7 +61,7 @@ await checkOffline(page,work,async({send,ev,until,errors,delay,tmp})=>{
    assert.equal(await ev("active.arm"),k)
    assert.equal(await ev("Object.values(details).reduce((a,v)=>a+v.after.longs,0)"),n)
  }
- for(const [arm,long] of Object.entries({consensus:9372,no_dispute:9958,no_new:8879,cycle6:10983,cycle6_local:9958,cycle6_assigned:9372,cycle_all:9318,symmetric_base:9407,symmetric_cycle_all:8749,symmetric_incomplete:8775})){
+ for(const [arm,long] of Object.entries({consensus:9372,no_dispute:9958,no_new:8879,cycle6:10983,cycle6_local:9958,cycle6_assigned:9372,cycle_all:9318,symmetric_no_new:8367,symmetric_base:9407,symmetric_cycle_all:8749,symmetric_incomplete:8775})){
    await choose("arm",arm)
    assert.equal(await ev("Object.values(details).reduce((a,v)=>a+v.after.longs,0)"),long)
  }
