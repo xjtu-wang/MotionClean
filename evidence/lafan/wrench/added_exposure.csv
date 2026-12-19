@@ -1,0 +1,8 @@
+take,actor,family,prior,contact,cadence,check,kind,frames,ranges,kept,hit_ranges,gained,lost,strict_new_center,strict_new_touch,strict_gained_touch,strict_lost_touch,strict_added_centers_touch,return_new_center,return_new_touch,return_gained_touch,return_lost_touch,return_added_centers_touch
+walk3_subject4,subject4,walk,reference,heel,source,force,walk_prefix,1470,1,1468,1,1,0,1432,1444,33,0,33,1466,1482,3,0,3
+walk3_subject4,subject4,walk,reference,heel,source,wrench,walk_prefix,1470,1,1451,1,1,17,1167,1167,0,244,0,1431,1447,2,34,2
+walk3_subject4,subject4,walk,reference,patch,source,force,walk_prefix,1470,1,1468,1,1,0,1432,1444,33,0,33,1466,1482,3,0,3
+walk3_subject4,subject4,walk,reference,patch,source,wrench,walk_prefix,1470,1,1452,1,1,16,1168,1168,0,243,0,1432,1448,2,33,2
+walk3_subject4,subject4,walk,reference,screened,source,force,walk_prefix,1470,1,1468,1,1,0,1432,1444,33,0,33,1466,1482,3,0,3
+walk3_subject4,subject4,walk,reference,screened,source,gap_force,walk_prefix,1470,1,1468,1,1,0,1432,1444,33,0,33,1466,1482,3,0,3
+walk3_subject4,subject4,walk,reference,screened,source,wrench,walk_prefix,1470,1,1411,1,1,57,621,621,1,791,1,1347,1363,2,118,2

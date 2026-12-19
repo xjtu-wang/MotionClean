@@ -1,0 +1,17 @@
+{
+  "added_exposure.csv": "ccbc5181170349e59ae146f61ce68e40c2941fbcc691fd1fbabf70842f9cca8a",
+  "by_family.csv": "ce79e3dd6dfea1ae912f8e24b190cc2d299de0bf6c0afd02ab5c0f3ac032a347",
+  "by_take.csv": "ab5a172acfe686a82401b31cf99c2a8c708812f0a0eda3b5ac42bb194ed991fd",
+  "calibration.csv": "32db6ed33ca6880ba7ffdf81cde1f525cbf78e1c599fd98e47ddcab9eaf49568",
+  "calibration_delta.csv": "5b11b8cb7413ba152be3f222d3e124b9d16ea80d71e6cfc0f928af45de19d160",
+  "calibration_family.csv": "b441407d883d0162788beae112b908d17b368dac89f0b014ea590350232f3f7d",
+  "calibration_take.csv": "16667e2c88136791ace6b95858e75de03981da7e5d5ac4c0a6e7108927210ade",
+  "gates.csv": "aebc153b5b381334b9c079f7a30190a215f3eb65368822bb7d8b371283e1f31f",
+  "gates_family.csv": "d6f4b463f250ff64033be263abdbbbb4d9a0487e250d471415618f4a4cd80e61",
+  "physics.csv": "10ae6180b19ddcef37b5145c98a3050ddc9e492617bc0c4ce300c349825d9441",
+  "quantiles.csv": "6676acf70c0f8f134064293c4954abb31fca8ce4a5b08916990345f49a2bf344",
+  "receipt.json": "4f3e1affe23eec1bc3cb3bec731ad2ef183d3214dfe9443620f4c23d5bf30f76",
+  "risk.csv": "c9d245c7762dba4d01822332398cd25fe295101bc46bc589339a9561d5bc8125",
+  "stats.csv": "3f12f25ba16ed1b16337f40a273ef889fc861bd232643d15dc9084698c6592aa",
+  "uncertainty.csv": "f2df8d70a8cc011562a2f95326fb6c8210346e370ced89b1d2b9feeaa2f41beb"
+}
