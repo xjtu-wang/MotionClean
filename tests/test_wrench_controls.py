@@ -64,3 +64,56 @@ def test_synthetic_evaluation_tracks_original_and_interior(case):
             )["gained"]
             == 3
         )
+
+
+@pytest.mark.parametrize("fps", [30, 60, 120])
+def test_dynamics_cannot_identify_an_unmeasured_sole_thickness(fps):
+    """One measured pose, two unobserved contact geometries, known zero plane."""
+    from scipy.optimize import brentq
+
+    from motionclean.dynamics import human_segments
+    from motionclean.rawclean import layers, raw_scan
+    from motionclean.scene_scan import replay_dynamics
+
+    i = 3 * fps
+
+    def motion(y):
+        return heel_rock(fps, 0.18, 15, 0, hold_s=0.16, pelvis_y=y)[0]
+
+    def error(y):
+        centers, weights = human_segments(motion(y), slice(i, i + 1))
+        return weights @ centers[0, :, 1] / weights.sum() + 0.04
+
+    # Place the model COM directly over the nominal heel line.
+    m = motion(brentq(error, -0.1, -0.02))
+    for side in ("Left", "Right"):
+        k = m.names.index(side + "Ankle")
+        pos, rot = m.xyz[i, k], m.world[i, k]
+        thick = pos + rot @ np.array([0, -0.04, -0.08])
+        thin = pos + rot @ np.array([0, -0.04, -0.068])
+        np.testing.assert_allclose(thick[1:], [-0.04, 0], atol=1e-10)
+        assert thin[2] == pytest.approx(0.012 * np.cos(np.deg2rad(15)))
+        assert m.xyz[i, m.names.index(side + "Ankle_tip"), 2] > 0.05
+    a, _ = raw_scan(m, "fusion")
+    q, cuts = layers(m.frames, a["events"])
+    assert q[i] == 0 and not cuts.any()
+    cfg = SceneConfig()
+    f, _ = scene_scan(m, q, cfg, cut_edges=cuts)
+    # Hold terrain fixed, isolate only the contact/force assumption.
+    f["plane"] = np.zeros_like(f["plane"])
+    f.update(replay_dynamics(f, cfg))
+    f.update(classify(f, cfg, "fusion"))
+    np.testing.assert_allclose(f["com"][i, :2], [0, -0.04], atol=1e-10)
+    np.testing.assert_allclose(f["acc"][i], 0, atol=1e-9)
+    trial = run_arms(m, f, cfg, priors=("reference",), sweep=False)
+    assert not trial.masks["reference", "toe", "dense", "force"][i]
+    assert trial.signals["heel_strict"][i].all()
+    for cadence in ("source", "dense"):
+        assert trial.masks["reference", "screened", cadence, "wrench_cop20"][i]
+
+
+@pytest.mark.parametrize("gap,expected", [(0, 0), (3, 3), (4, 3), (12, 0)])
+def test_whole_gap_pressure_is_not_a_contact_certificate(gap, expected):
+    rows, _ = _control(("rock", 30, 0.12, 8.0, gap, False))
+    r = next(x for x in rows if x["check"] == "gap_whole" and x["cadence"] == "source")
+    assert r["frames"] == 3 and r["original"] == 0 and r["gained"] == expected
