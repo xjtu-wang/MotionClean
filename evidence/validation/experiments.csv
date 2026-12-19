@@ -1,0 +1,40 @@
+experiment,status,evidence_type,denominator,evidence,scope
+offline,passed,synthetic,one 360-frame fixture,../../Motion-Curation-v3/verify_offline.py,offline example and 2D support checks
+hold_inventory,passed,real_motion,276 recordings,acquisition.json,original human BVH only
+paired_scan,passed,real_motion,2026927 frames,tables/provenance.json,paired A1 and fusion with separate B-only output
+source_replay,passed,real_motion,276 originals x 2 configurations,source_replay.json,fresh source recomputation with independent B and center validation
+quality_matrix,passed,controlled_injection,222 recordings x 28 interventions x 47 variants,tables/faults.csv,known perturbations on unlabelled clips
+quality_proxy,passed,unlabelled_proxy,222 recordings,tables/quality.csv,unique source time and center losses
+quality_pairing,passed,controlled_injection,222 recordings,tables/quality_subgroups.csv,paired uncertainty by source and intensity and family
+quality_controls,passed,synthetic,94 trajectories x 47 variants,tables/record_controls.csv,continuous clocks and constructed hard negatives
+event_matching,passed,controlled_injection,55944 primary rows x 3 rules x 2 review policies,tables/matching.csv,replay from saved predictions
+rate_and_noise,passed,controlled_injection,222 recordings,tables/tempo.csv,common sites within a take
+interpolation,passed,controlled_injection,222 recordings x 3 lengths per encoding and noise level,tables/interpolation.csv,signature detection only
+interpolation_controls,passed,synthetic,97 controls,tables/interpolation_controls.csv,smooth inflections and constant speed
+scene_matrix,passed,unlabelled_proxy,222 recordings x 18 variants,tables/scene.csv,same A1 and common v3 export
+document_export,passed,unlabelled_proxy,222 recordings,tables/legacy.csv,documented subset with two length gates
+scene_pairing,passed,unlabelled_proxy,222 recordings,tables/scene_subgroups.csv,paired changes by stratum
+scene_controls,passed,synthetic,25 cases x 3 rates x 18 variants,tables/scene_controls.csv,geometric challenge pairs
+gate_audit,passed,unlabelled_proxy,222 recordings x 5 variants x 3 schedules,tables/B_variants.csv,replay costs and projected work
+dynamics_grid,passed,unlabelled_proxy,14 clips x 8 settings,tables/dynamics.csv,full frame evaluations
+contact_ablation,passed,synthetic,4347 frames per setting,tables/scripted_contact.csv,paired known and inferred contacts
+wrench_rotation,passed,synthetic,4 accelerations x 720 headings,tables/yaw.csv,analytic support and certified friction cone checks
+contact_review,passed,unlabelled_proxy,222 recordings,tables/contact_review.csv,what-if verification only
+fast_windows,passed,unlabelled_proxy,222 recordings,tables/fast_paired.csv,center and dependency attribution
+asset_missing,passed,counterfactual_proxy,36 tracked and 186 without tracks,tables/assets.csv,original visible core as reference
+asset_gaps,passed,counterfactual_proxy,955 distinct supported interventions,tables/gaps.csv,visibility and assumed speed bounds
+review_budget,passed,counterfactual_proxy,36 tracked recordings,tables/review_budget.csv,equal per-take quota
+event_context,passed,unlabelled_proxy,222 recordings,tables/context.csv,whole proxy events and available 2s context
+coverage,passed,unlabelled_proxy,222 recordings,tables/coverage.csv,development-fit grid
+sampling,passed,unlabelled_proxy,499 segments from 143 eligible development parents,tables/sampling.csv,120s and 300s budgets
+development_review,passed,nonindependent_review,130 cases,../development/hold_resolutions.csv,first observations and counterarguments locked separately
+delivery,passed,media_audit,154 cases,tables/provenance.json,source-time alignment and separate ZIP files
+real_fault_rate,insufficient_labels,human,0 independently annotated takes,tables/provenance.json,no real prevalence estimate
+human_blind,insufficient_labels,human,24 draws and 0 independent ballots,tables/provenance.json,held out pending independent review
+flat_support,insufficient_labels,real_motion,0 independent counterfactual labels,tables/scene.csv,R and F and pollution unavailable
+kuopio_adapter,passed,synthetic,generated C3D fixtures,../../tests/test_kuopio.py,separate prediction and matching
+kuopio_sensor,missing_data,real_sensor,0 verified archives,acquisition.json,HTTP 403 or timeout or TLS error via server Mihomo
+robot_adapter,passed,synthetic,matched reference and FK fixtures,../../motionclean/robot_eval.py,no downstream robot claims
+robot_retarget,missing_data,robot,0 real retargets,../../configs/downstream.json,robot assets and retargeter missing
+policy_plan,passed,preflight,4 arms x 3 budgets x 3 seeds,tables/downstream.csv,no training launched
+policy_eval,missing_data,policy,0 evaluations,tables/downstream.csv,no trainer or labeled test set

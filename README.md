@@ -4,6 +4,15 @@
 
 A 判断记录质量。B 单独判断交互、地形和给定假设下的平地支撑。A 通过的完整母集始终保留，B 的失败不改变 A。所有导出均为**候选索引**，默认训练集不变。原始数据、合成注入、下游回放、盲审结果分开管理。
 
+## 本轮结果
+
+[实验报告](docs/experiments.md) · [复现与撤回](docs/reproduction.md) · [执行状态](evidence/validation/experiments.csv) · [38 张汇总表及指纹](evidence/validation/tables/) · [从原片重算的回执](evidence/validation/source_replay.json)
+
+- 62 已完成 276 条 HOLD 原始人体录制的校验与重放，合计 2,026,927 帧、4.805 小时。融合版保留 17,298.469 秒质量母集和 11,589.226 秒可采样平地中心。真实支撑依赖和质量准确率缺独立标签。
+- 在原 v3 的 [修改前快照](https://github.com/xjtu-wang/MotionClean/tree/v3-pre-legacy)上吸收旧文档规则。Rawclean 和 HOI v4 是按说明实现的可用子集。开发与校准共 222 条，比较 47 种 A 和 18 种 B 配置。隐性丢帧的改善、漂移漏检、滑脚与高速动作的代价均见报告。
+- 建议用 `fusion` 做证据复核，保留 `pairedA1` 作同版本轻量参照。没有启用新的训练数据。Kuopio 测力包不可用，机器人与策略只有适配和预检。
+- **人审入口**位于 62 的 `/data1/wang_hu/MotionClean/runs/hold-v3/desk/index.html`，同目录 `cases.csv` 为 130 条索引。独立初审只取相邻 `release/MotionClean-blind.zip` 内的 24 例。开发包为 `release/MotionClean-development.zip`。两个包不可混发。
+
 ## 运行位置
 
 | 位置 | 责任 |
@@ -46,7 +55,13 @@ python Motion-Curation-v3/prepare_open_data.py check hold --root /data1/wang_hu/
 python -m motionclean.study hold "$H" "$R" --workers 6
 ```
 
-统一入口按顺序建立冻结清单、基线和候选版本、对照试验、下游计划、报告及匿名片段。开发样本与冻结测试按原始录制分组，按弱动作族和强度分层，预览过的录制只进开发集。类别名和道具名用于抽样和统计，不能当作时序真值。校准只用校准组。测试集不用于规则选择。合成回归与真实动作分目录记录。
+上面的 `study` 为基础流程。要在 62 新建完整 Rawclean、HOI v4 和融合版对照，使用以下独立入口。保留 `--show` 先逐条查看命令，去掉即可执行。每次指定新的输出位置。
+
+```bash
+python -m motionclean.matrix runs/repeat-hold runs/repeat-comparison --root "$H" --workers 6 --show
+```
+
+基础流程按顺序建立冻结清单、基线和候选版本、对照试验、下游计划、报告及匿名片段。开发样本与冻结测试按原始录制分组，按弱动作族和强度分层，预览过的录制只进开发集。类别名和道具名用于抽样和统计，不能当作时序真值。校准只用校准组。测试集不用于规则选择。合成回归与真实动作分目录记录。
 
 需要补齐数据时，新增下载入口只允许在 62 的指定目录使用服务器本机的 Mihomo HTTP 代理。下面的 `PROXY` 指向服务器回环地址，可替换成该机实际可用的端口。两个来源可各自重试，脚本不进行本机中转。HOLD 使用已有上游指针检出。Kuopio 仅请求首包及两份元数据。保留未完成的分片，验证通过才改为正式文件名。
 
@@ -80,7 +95,7 @@ python -m motionclean scan "$R" --root "$H" --tag mu035 --previous v3 --mu 0.35 
 python -m motionclean verify "$R" --tag baseline
 ```
 
-单独调整摩擦时复用原始特征、接触和质心导数，仅重求有关力学项并重建索引。改变确定损坏边界、接触或平面拟合条件时重新分段计算。撤回候选版本时先核验旧版，再把读取路径指回 `$R/scans/baseline/views.jsonl`。不要改名替换、合并旧结果或变更训练器默认值。原件变动、跨组泄漏或边界校验失败时不得使用对应清单。未来若存在已约定的预算，须再核对漏放、误删、复核开销、长尾覆盖和下游回退。
+单独调整摩擦时复用原始特征、接触和质心导数，仅重求有关力学项并重建索引。改变确定损坏帧、切点、接触或平面拟合条件时重新分段计算。计算门控的预估成本时按模块追溯最近实算版本。撤回候选版本时先核验旧版，再把读取路径指回 `$R/scans/baseline/views.jsonl`。不要改名替换、合并旧结果或变更训练器默认值。原件变动、跨组泄漏或边界校验失败时不得使用对应清单。未来若存在已约定的预算，须再核对漏放、误删、复核开销、长尾覆盖和下游回退。
 
 ### 查找结果
 
@@ -89,7 +104,7 @@ python -m motionclean verify "$R" --tag baseline
 | `protocol.json`、`freeze.json`、`inventory.jsonl`、`coverage.jsonl`、`split.jsonl` | 输入、校验码、原始录制、名义帧率、单位、坐标、分组和分母 |
 | `cache/*.a.npz` | 原始位置摘要、局部旋转差分、预测残差和连续线索 |
 | `scans/v3/params.json`、`calibration.json`、`checksums.json` | 提交版本、参数、校准组和快照哈希 |
-| `scans/v3/quality_intervals.jsonl`、`quality_events.jsonl`、`quality_hints.jsonl` | 质量区间、异常事件、无确认地面时的高度提示 |
+| `scans/v3/quality_intervals.jsonl`、`quality_events.jsonl`、`quality_hints.jsonl`、`quality_boundaries.jsonl` | 质量区间、异常事件、提示及独立的坏帧、断边与复核（边界文件见新版扫描） |
 | `scans/v3/scene_intervals.jsonl`、`records/*.json`、`cache/*.b.npz` | 支撑、地形、交互、资产来源、接触、连续残差及求解状态 |
 | `scans/v3/views.jsonl`、`errors.jsonl`、`results.jsonl` | 可逆清单、阶段失败、逐条记录状态 |
 | `experiments/` | A 受控扰动与预算曲线、B 模块消融与反例、抽检和敏感性缓存 |
@@ -112,15 +127,17 @@ python -m motionclean verify "$R" --tag baseline
 
 ### 证据边界
 
-A0 只查输入完整性。A1 加局部旋转、同步位移、残差、冻结追赶和肢段邻近。A2、A3 分别增加校准或漂移，A4 合并，A4sim 另记自相似。欧拉角先转换旋转，使用四元数最短弧。无网格时邻近不能证实穿透。高脚、低脚和低根点只写提示。
+A 可选 `rawclean`、`raw_adaptive` 与 `fusion`。跨部位投票、疑似插值、局部振荡、跟趾异常和重复记录分别保留原因。脉冲隔离坏帧，永久台阶仅断边，所有滤波与拟合遵守分段。A0 只查输入完整性。A1 加局部旋转、同步位移、残差、冻结追赶和肢段邻近。A2、A3 分别增加校准或漂移，A4 合并，A4sim 另记自相似。欧拉角先转换旋转，使用四元数最短弧。无网格时邻近不能证实穿透。高脚、低脚和低根点只写提示。
 
 每种故障从同一未注入窗口另取一份副本，位置、时长、幅值和随机种子可追溯。脉冲按峰值时间匹配，持续故障按时间 IoU 匹配，先最大化一对一匹配数。默认 50 ms 和 0.5，另报 25 ms 和 0.65、100 ms 和 0.35。永久台阶按断点计，另记后续受影响范围。未注入部分只能作为正常时长的近似。保护窗损失与不加保护的损失分别保留。校准组结果含拟合内诊断，冻结测试不参与选择。
 
-B 比较 S、G、G+D、G+V、G+D+V。S 的双足静态投影只用于比较。G 在连续片段上提议足、手、膝接触和支撑表面。D 在候选点使用单向力、内接多面体摩擦锥和非负最小二乘，短窗 QP 在同相内软约束力的变化。HOLD 的分段质量是诊断先验，缺少可信个体惯量，只计算按体重归一化的力残差，力矩留空。默认约 12 Hz 并加落地检查，分族小样本逐源帧比较平滑、容差和摩擦的八种组合。带已知惯量的自转、轨道角动量和替代接触只在受控回归上验证。相关定义见 [Caron 多接触动力学](https://scaron.info/ntu-2016/)。
+B 比较 S、G、G+D、G+V、G+D+V、文档中的 HOI v4 可复现子集、G+v4 和融合版。S 的双足静态投影只用于比较。G 在连续片段上提议足、手、膝接触和支撑表面。D 在无力矩、同法向时用精确圆锥投影，异向合力迭代补充锥面方向，已知力矩时校验多面体约束下的非负解与最优性，另有圆锥误差对照。短窗 QP 在同相内软约束力的变化。HOLD 的分段质量是诊断先验，缺少可信个体惯量，只计算按体重归一化的力残差，力矩留空。默认按源帧固定相位约 12 Hz，接触切换与落地加密，分族小样本逐源帧比较平滑、容差和摩擦的八种组合。带已知惯量的自转、轨道角动量和替代接触只在受控回归上验证。相关定义见 [Caron 多接触动力学](https://scaron.info/ntu-2016/)。
 
 V 使用道具刚体轨迹、估计包围盒和相对运动，缺少独立相机视频。交互与外力依赖各自判断。D、V 的全量缓存用于离线模拟全开、争议触发和禁用，另对未触发区域按两秒块以 10% 概率抽检。触发方案成本包含上下文的线性估计，不当作线上实测。未获得反事实真值时 R、F 和平地污染率均为空。U 包括复核和未评估，各自时长单列。尚未约定上线预算，各模块维持记录或复核权限。
 
 ## 人工精审与独立评测
+
+本轮交付在原 106 条开发记录上增加 24 条基线分歧与随机一致样本。下文说明基础流程。交付版 `review-paired` 对应 `fusion`，精确的二次复核与导入命令见[交付步骤](docs/reproduction.md#视觉审查与最终交付)。
 
 开发队列以约六秒的互斥时间段为抽样单元，保留各阶段分母、随机种子和条件入样概率。先从每段均匀选择一个参考时点，在无质量报警且符合平地候选的对照中抽 15 条，另取 5 条随机未进候选的对照。再从剩余时段中抽取严重报警 30、临界 25、分歧 20 和长尾 10，不足时调配。普通行走与携物移动、下蹲与疑似坐下、抬脚与高度过渡优先复用已选上下文，缺项才从未用时段补充。上述样本用于排错。另在冻结测试中独立均匀抽取 24 个原始时间点，可重复抽到同一 take，保留分母和有放回抽样概率。
 
@@ -167,14 +184,14 @@ python -m motionclean.kuopio match "$Q/predicted" "$Q/scores.jsonl" --sensors "$
 
 ```bash
 python -m motionclean.robot_eval source.npz target.npz robot.npz robot-config.json result.json \
-  --cut-target cut-target.npz --cut-robot cut-robot.npz --guard-frames 12 \
+  --cut-target cut-target.npz --cut-robot cut-robot.npz --cut-config cut-config.json --guard-frames 12 \
   --replay triplet.mp4 --diagnosis observations.json
 ```
 
 - 源文件含 `source_sha256, frame, time, xyz`，可附 `expected_target`。配置字段见 `RobotConfig`，固定机器人、求解器参数、初始化、缩放及源校验值。
 - 目标和机器人共用唯一关键点名 `names`，各自提供单调的 `time` 及 `xyz[T,K,3]`，`kind` 分别为 `target` 和 `robot_fk`。可提供 `quat`。回放还需要三条流各自的 `names, parents, root`。
 - 目标可给出 `stance, floor_z`，机器人可给出 `contact, sole_z, q, qmin, qmax, qd, vmax, tau, taumax, collision_depth`。不插值填补缺失结果。分别报告配对数、中位数、P95、最坏时间和有效分母。
-- 上例可选参数用于比较共同内区与边界，生成同步回放，并按外部提供的 `source_ok, target_ok, robot_ok, boundary_only, policy_ok` 证据排查归因。没有实际输入时，计划中的机器人指标为 null，不用人体骨架代填。
+- 原始与切窗配置分别提供，目标与 FK 的名称、参考约定和相同时间的有限点必须配对。上例可选参数用于比较共同内区与边界，生成同步回放，并按外部提供的 `source_ok, target_ok, robot_ok, boundary_only, policy_ok` 证据排查归因。没有实际输入时，计划中的机器人指标为 null，不用人体骨架代填。
 
 ### 策略
 

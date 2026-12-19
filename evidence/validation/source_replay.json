@@ -1,0 +1,53 @@
+{
+  "approved_training_seconds": 0,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "bc984a4a50e835a1f0e0ca82da29f5e6de3960d9",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "frames": 2026927,
+  "labels_opened": false,
+  "results": {
+    "fusion": {
+      "centers": {
+        "b_only": 1354549,
+        "flat_candidate": 1354409,
+        "minimum": 1994486,
+        "quality_pool": 1994358
+      },
+      "differences": {},
+      "indexed_ranges": 19486,
+      "takes": 276
+    },
+    "pairedA1": {
+      "centers": {
+        "b_only": 1358016,
+        "flat_candidate": 1357876,
+        "minimum": 1994486,
+        "quality_pool": 1994358
+      },
+      "differences": {},
+      "indexed_ranges": 19469,
+      "takes": 276
+    }
+  },
+  "scans": {
+    "fusion": "f3ba602c66c242e911cd4e1f272811a929bd8989d878ebe6c0d9470d8587391b",
+    "pairedA1": "6b3838234c5a81bcdaf38470411ff2dde0fca87ad08c25d7c0d0f99b4c050b6e"
+  },
+  "source_freeze": "038bfd29a046b11ca238212e1f2ac1547ea740c0b771a7f95402301d525d3ccb",
+  "status": "passed",
+  "takes": 276,
+  "wall_s": 83.15236471698154,
+  "workers": 6
+}
