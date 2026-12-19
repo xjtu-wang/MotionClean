@@ -77,8 +77,11 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel == "speed":
-        from .gait_speed import ARMS, run
+    if panel in ("speed", "register"):
+        if panel == "register":
+            from .gait_register import ARMS, run
+        else:
+            from .gait_speed import ARMS, run
 
         folder, _, rows = verified(archive, root, "raw")
         evidence = digest(folder / "checksums.json")
@@ -178,7 +181,7 @@ def score(archive, root, panel, workers, start, stop):
         )
     )
     for i, result in enumerate(parallel(func, todo[start:end], workers), start):
-        if panel.endswith("-raw") or panel == "speed":
+        if panel.endswith("-raw") or panel in ("speed", "register"):
             cases = [dict(__table=k, **x) for k, v in result.items() for x in v]
         else:
             cases = result if panel in ("target", "rim-target") else result["cases"]
@@ -223,7 +226,9 @@ def publish(dest, lines):
     receipt = None
     for receipt, piece in read_stream(lines):
         cases.extend(piece)
-    if receipt is not None and (receipt["panel"].endswith("-raw") or receipt["panel"] == "speed"):
+    if receipt is not None and (
+        receipt["panel"].endswith("-raw") or receipt["panel"] in ("speed", "register")
+    ):
         from collections import defaultdict
 
         from .gait_replay import aggregate
@@ -231,6 +236,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "register":
+            from .gait_register import summarize
+
+            save(dest, summarize(pack), receipt)
+            return
         if receipt["panel"] == "speed":
             from .gait_speed import summarize
 
@@ -325,6 +335,7 @@ if __name__ == "__main__":
             "rigid-ik",
             "rigid-batch",
             "rigid-single",
+            "register",
             "speed",
             "pivot-ik",
             "pivot-batch",
