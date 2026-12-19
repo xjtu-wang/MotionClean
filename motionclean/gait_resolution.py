@@ -1,0 +1,311 @@
+"""Disjoint evidence about baseline frames and possible gap closures.
+
+Each test is applied at its source sample. A new bridge can never be used
+as a prerequisite for another bridge. All results are research decisions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .core import ranges
+from .gait_dynamics import norm, required
+from .gait_local import around, repeated
+from .run_flight import gap_runs
+
+
+class Closures:
+    """An independent, vectorized form of whole-gap admission.
+
+    For a proposed [a,b), both original flanks and *all* intervening
+    samples must survive. A removed original flank cannot be proposed again.
+    """
+
+    def __init__(self, base, cuts):
+        self.base = np.array(base, bool)
+        self.cuts = np.asarray(cuts, bool)
+        edges = [(a, b) for _, a, b, _, cut in gap_runs(base, cuts) if not cut and b > a]
+        self.a, self.b = np.array(edges, dtype=int).reshape(-1, 2).T
+
+    def __call__(self, blocked, excluded):
+        if blocked.shape != self.base.shape or excluded.shape != self.base.shape:
+            raise ValueError("wrong source")
+        deny = np.r_[0, np.cumsum(blocked)]
+        stop = np.r_[0, np.cumsum(excluded)]
+        join = (deny[self.b + 1] == deny[self.a - 1]) & (stop[self.b] == stop[self.a])
+        delta = np.zeros(len(self.base), int)
+        delta[self.a[join]] = 1
+        delta[self.b[join]] = -1
+        return (np.cumsum(delta) > 0) | (self.base & ~blocked)
+
+
+def combined(flags, n, omit=()):
+    out = np.zeros(n, bool)
+    for key, active in flags.items():
+        if key not in omit:
+            if active.shape != (n,) or active.dtype != bool:
+                raise ValueError("invalid flag " + key)
+            out |= active
+    return out
+
+
+@dataclass
+class Decisions:
+    initial: dict
+    fresh: dict
+    scores: dict
+    masks: dict
+    diagnostic: dict
+
+
+def observe(t):
+    """A geometric low flight can straddle inferred contacts.
+
+    Three-point force estimates at i are only read where i-1:i+2 is intact.
+    Clearance and load are examined *before* cutting the trace by inferred
+    contact. Consecutive samples of one sign cannot cancel across a cycle.
+    """
+    n = len(t.keep)
+    dt = float(t.f["dt"])
+    valid = t.f["valid"] & (t.f["quality"] == 0) & np.isfinite(t.com).all(1)
+    q = np.full((n, 3), np.nan)
+    flags = {
+        k: np.zeros(n, bool)
+        for k in (
+            "air",
+            "high",
+            "support",
+            "buried",
+            "shallow",
+            "lifted",
+            "tangent",
+            "under",
+            "flat",
+            "oscillating",
+            "unknown",
+            "coherent",
+        )
+    }
+    dwell = max(2, int(np.ceil(0.04999 / dt)))
+    for a, b in ranges(valid, cut_edges=t.cuts):
+        if b - a < 3:
+            continue
+        sl = slice(a + 1, b - 1)
+        acc = required(t.com[a:b], dt)
+        q[sl] = acc
+        h = t.low[sl]
+        z = acc[:, 2]
+        observed = np.isfinite(h)
+        vacant = ~t.contact[sl]
+        raised = (h > 0.002) & observed
+        for start, end in ranges(raised):
+            ix = slice(start, end)
+            if end - start < dwell or not vacant[ix].any():
+                continue
+            u = z[ix]
+            alt = np.abs(u - 1.0) <= 0.14
+            for key, active in (("flat", alt), ("air", u > 0.18), ("air", -u > 0.18)):
+                mask = repeated(active, dwell)
+                for p, r in ranges(mask):
+                    if not vacant[start + p : start + r].any():
+                        continue
+                    flags[key][a + 1 + start + p : a + 1 + start + r] = True
+            # A secondary test for smooth vertical offsets on either
+            # side of a short unobserved contact. Do not infer a load
+            # simply because an earlier frame touched the ground.
+            for sign in (-1, 1):
+                diff = np.abs(np.diff(u))
+                same = sign * u > 0.14
+                pairs = (diff < 0.08) & same[:-1] & same[1:]
+                marker = np.r_[False, pairs] | np.r_[pairs, False]
+                if (marker & vacant[ix]).any():
+                    flags["coherent"][a + 1 + start : a + 1 + end] |= marker
+            if min(h[ix]) > 0.010:
+                flags["high"][a + 1 + start : a + 1 + end] = True
+        flags["lifted"][sl] = repeated((h > 0.002) & (np.abs(z - 1.0) < 0.14), dwell)
+        flags["oscillating"][sl] = repeated(raised & (np.abs(z) < 0.14) & (norm(acc[:, :2]) > 0.14), 2)
+        # Large negative distance describes inconsistent geometry, not
+        # evidence of ground contact. Also record tighter stress bounds.
+        flags["buried"][sl] = repeated(h < -0.020, dwell) | (h < -0.030)
+        flags["under"][sl] = h < -0.020
+        flags["shallow"][sl] = repeated(h < -0.015, dwell)
+        flags["tangent"][sl] = norm(acc[:, :2]) > 0.6 * np.maximum(z, 0) + 0.14
+        flags["unknown"][sl] = ~np.isfinite(t.z[sl]).all(1)
+        flags["support"][sl] = (h >= -0.020) & (h <= 0.003)
+    return q, flags
+
+
+def transfers(t, s, q):
+    """Evidence for contacts within the nominal calibration tolerance.
+
+    These rules only apply to the extra near-surface opportunities without
+    an observed high sample. They do not validate a force at a heel.
+    """
+    good = {
+        k: np.zeros(len(t.keep), bool)
+        for k in (
+            "low",
+            "some",
+            "range",
+            "bounded",
+            "spin",
+            "strict",
+            "close",
+            "clean",
+            "possible",
+            "near",
+        )
+    }
+    eligible = (t.f["quality"] == 0) & t.f["valid"] & ~t.contact
+    for a, b in ranges(eligible, cut_edges=t.cuts):
+        sl = slice(a, b)
+        if not s.flags["unassigned"][sl].any():
+            continue
+        if not a or b == len(t.keep) or t.cuts[a] or t.cuts[b]:
+            continue
+        h = t.low[sl]
+        u = q[sl]
+        v = u[:, 2]
+        if not np.isfinite(u).all() or not np.isfinite(t.z[sl]).all():
+            continue
+        if not np.all((h >= -0.020) & (h <= 0.010)):
+            continue
+        low = h <= 0.003
+        bounded = (v > -0.45) & (v < 0.62)
+        small = np.abs(v) <= 0.14
+        free = norm(u) <= 0.14
+        rolling = s.flags["rolling"][sl]
+        good["low"][sl] = low.all()
+        good["some"][sl] = small.any()
+        good["range"][sl] = (low | bounded).all()
+        good["bounded"][sl] = (low | small).all()
+        good["spin"][sl] = (low | free).all()
+        good["strict"][sl] = (low | rolling).all()
+        good["possible"][sl] = (low | bounded).all() and (low | small).any()
+        good["near"][sl] = (low | bounded).all() and (rolling | low | free).any()
+        good["clean"][sl] = (low | (np.abs(v) < 0.35)).all()
+        good["close"][sl] = (h <= 0.005).all()
+    return good
+
+
+def slopes(t):
+    """World height change per metre, estimated separately on both feet."""
+    from .gait_guard import foot_stops
+    from .virtual_foot import foot_ids
+
+    score = np.zeros(len(t.keep))
+    dt = float(t.f["dt"])
+    stops = foot_stops(t)
+    ids = foot_ids(t.f)
+    pos = np.array([np.median(t.f["sites"][p.start : p.end, ids[p.side - 1], :2], 0) for p in stops])
+    for i in range(len(stops) - 5):
+        six = stops[i : i + 6]
+        if any(p.side == u.side or not -1 <= u.start - p.end <= 0.5 / dt for p, u in zip(six, six[1:])):
+            continue
+        a, b = six[0].start, six[-1].end
+        if t.f["cut_edges"][a + 1 : b].any() or not t.f["valid"][a:b].all() or t.f["quality"][a:b].any():
+            continue
+        dh = np.diff(np.array([p.height for p in six]).reshape(3, 2), axis=0)
+        if not (np.all(dh > 0.004) or np.all(dh < -0.004)) or np.min(np.abs(dh.sum(0))) <= 0.011:
+            continue
+        xy = pos[i : i + 6].reshape(3, 2, 2)
+        distance = norm(np.diff(xy, axis=0)).sum(0)
+        ratio = np.max(abs(dh.sum(0)) / np.maximum(0.01, distance))
+        score[a:b] = np.maximum(score[a:b], ratio)
+    return score
+
+
+def decide(t, s, w):
+    """Factorize gates for exact leave-one-out and joint costs.
+
+    Initial applies to any kept sample including the CJH comparator.
+    Fresh applies only to a previously missing source frame.
+    """
+    original = s.masks["base"]
+    n = len(original)
+    bridge = Closures(original, t.cuts)
+    q, obs = observe(t)
+    near = transfers(t, s, q)
+    grade = slopes(t)
+    f = s.flags
+    base_flags = dict(
+        terrain=w["level"],
+        heel=w["heel"],
+        ankle=w["missing"],
+        incline=w["rising"],
+        blind=w["blind"],
+        stationary=w["steady"],
+        pair=around(t, w["pair"]),
+        bias=around(t, w["bias"]),
+        spin=around(t, w["spin"]),
+        coherent=around(t, w["coherent"]),
+        phase=around(t, w["phase"]),
+    )
+    late = dict(
+        risk=f["risk"],
+        single=w["single"],
+        weight=w["weight"],
+        unassigned=f["unassigned"],
+        outside=~f["seen"],
+        fit=f["seen"] & ~w["union_fit"],
+    )
+    masks = {"base": original.copy()}
+
+    def put(name, pre, post):
+        masks[name] = bridge(combined(pre, n), combined(post, n))
+
+    put("phase", base_flags, late)
+    put("phase_direct", base_flags, {k: late[k] for k in ("outside", "fit", "unassigned")})
+    put("phase_near", base_flags, {k: y for k, y in late.items() if k != "unassigned"})
+
+    # Drift of a few millimetres per metre remains an explicit ambiguity.
+    # Reproduce the rate-blind check alongside the rate-screened version.
+    stance = dict(base_flags, buried=obs["buried"], low_load=obs["air"] | obs["coherent"])
+    stance["incline"] = w["rising"] & (grade >= 0.005)
+    evidence = dict(late, unassigned=f["unassigned"] & ~near["range"])
+    put("resolved", stance, evidence)
+    for name, allow in near.items():
+        put("near_" + name, stance, dict(late, unassigned=f["unassigned"] & ~allow))
+    put("no_near", stance, late)
+    put("near_any", stance, dict(late, unassigned=np.zeros(n, bool)))
+    put("tight_depth", dict(stance, buried=obs["under"]), evidence)
+    put("no_depth", dict(stance, buried=np.zeros(n, bool)), evidence)
+    put("near_vertical", dict(stance, low_load=obs["flat"]), evidence)
+    put("original_grade", dict(stance, incline=w["rising"]), evidence)
+    put(
+        "narrow",
+        dict(
+            stance,
+            pair=w["pair"],
+            bias=w["bias"],
+            spin=w["spin"],
+            phase=w["phase"],
+            coherent=w["coherent"],
+        ),
+        evidence,
+    )
+    put("strict", stance, dict(evidence, raw=f["rejected"] | f["disagree"]))
+    put("only_new", {}, dict(evidence, prior=combined(stance, n)))
+    post = {k: v for k, v in evidence.items() if k not in ("risk", "single", "weight")}
+    put("no_load", stance, post)
+    put("no_shear", {k: v for k, v in stance.items() if k not in ("pair", "bias", "spin")}, evidence)
+    put(
+        "no_support",
+        {k: v for k, v in stance.items() if k not in ("phase", "coherent", "low_load")},
+        evidence,
+    )
+    put(
+        "no_ground",
+        {k: v for k, v in stance.items() if k not in ("terrain", "heel", "ankle", "incline")},
+        evidence,
+    )
+    put("proposal", stance, {"outside": late["outside"]})
+    return Decisions(
+        stance,
+        evidence,
+        dict(q=q, grade=grade),
+        masks,
+        dict(phase=(base_flags, late), resolved=(stance, evidence)),
+    )
