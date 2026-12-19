@@ -25,3 +25,29 @@ def test_observations_only_use_the_containing_span(kind):
     assert probe(m, f, c) == r
     with pytest.raises(ValueError, match="foreign source"):
         probe(m, f, dict(c, sha256="other"))
+
+
+def test_link_observations_and_verify_receipt(tmp_path):
+    from motionclean.core import digest, lines, write
+    from motionclean.reconsider import describe, verified_checks
+
+    m = control_motion("push", 60)
+    f, _ = scene_scan(m, np.zeros(len(m.frames), np.int8))
+    row = probe(m, f, dict(case_id="c1", peak=120, start=15, end=250, sha256=m.sha256))
+    assert "物体系相对速率" in describe(row)["刚体复算"]
+    lines(tmp_path / "checks.jsonl", [row])
+    lines(tmp_path / "agent_review.jsonl", [dict(case_id="c1")])
+    write(
+        tmp_path / "protocol.json",
+        dict(
+            first_pass=digest(tmp_path / "agent_review.jsonl"),
+            checks_sha256=digest(tmp_path / "checks.jsonl"),
+            truth=False,
+            checked=1,
+        ),
+    )
+    assert verified_checks(tmp_path, tmp_path)[0]["c1"] == row
+    with (tmp_path / "checks.jsonl").open("a") as out:
+        out.write("\n")
+    with pytest.raises(ValueError, match="different first pass"):
+        verified_checks(tmp_path, tmp_path)
