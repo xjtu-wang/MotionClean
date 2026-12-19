@@ -29,6 +29,7 @@ ARMS = (
     "incomplete",
     "trim_second",
 )
+PARTIAL_ARMS = ("bracketed_low", "truncated", "incomplete", "visible")
 FIELDS = ("kind", "hz", "stride", "speed", "phase", "mm", "pitch_mm", "extra_mm", "side", "context")
 
 
@@ -94,7 +95,22 @@ def cropped(spec):
     return m.select(window), region
 
 
-def measure(spec):
+def heel_support(t):
+    """A visible, slow heel on the support side, independent of the other heel."""
+    sides = np.array([1, 2])
+    valid = (t.side[:, None] & sides) != 0
+    quiet = t.speed[:, 2:] <= 0.12
+    on = np.abs(t.z[:, 2:]) <= MM + TOL
+    return (valid & quiet & on).any(1)
+
+
+def probe(t, s, d):
+    """Test retaining one measured heel at a natural boundary with partial evidence."""
+    _, uncertain = boundaries(t)
+    return narrow(t, s, d, "truncated", dict(visible=dict(no_visible_heel=uncertain & ~heel_support(t))))
+
+
+def measure(spec, *, partial=False):
     m, index = cropped(spec)
     t, d = score(m)
     # score is the full detector on the available source only.
@@ -102,11 +118,13 @@ def measure(spec):
 
     s = SimpleNamespace(masks={"base": d.masks["original"]})
     evaluate(t, s, d, axes(m), d.scores["tracks"], pose(m))
+    if partial:
+        probe(t, s, d)
     old = d.masks["bracketed_low"]
     old_long = long_mask(old, t.cuts, m.dt)
     zone = index
     rows = []
-    for arm in ARMS:
+    for arm in PARTIAL_ARMS if partial else ARMS:
         y = d.masks[arm]
         full = long_mask(y, t.cuts, m.dt)
         rows.append(

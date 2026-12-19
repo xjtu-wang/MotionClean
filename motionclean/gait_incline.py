@@ -112,7 +112,8 @@ def create(spec):
         steep=stride <= 9,
         clearance=0.22 if stride <= 9 else 0.14,
         com_height=0.795,
-        missed_stance=mm / 1000.0,
+        # The lowest point is the heel for negative pitch and toe otherwise.
+        missed_stance=(mm - min(pitch, 0)) / 1000.0,
         pitch_heel=pitch / 1000.0,
     )
     index = (c.step == 6) & (c.phase < 1e-8)

@@ -85,3 +85,33 @@ def test_grid_is_unique_and_must_be_complete():
     assert len(set(trials())) == len(list(trials())) == 1044
     with pytest.raises(ValueError):
         summarize([])
+
+
+@pytest.mark.parametrize("clearance", [0.0, 3.0, 3.5, 5.0, 7.0])
+def test_known_heel_survives_loss_of_other_heel(clearance):
+    from motionclean.gait_visibility import measure as partial
+
+    rows = partial(("run", 30, 8, 3.1, 0.0, clearance, -12, 0, "tail", 5))["cases"]
+    assert [r["hit"] for r in rows] == [3, 3, 0, 3 if clearance <= 3 else 0]
+    assert all(r["missing"] == 5 and r["long_hit"] == 0 for r in rows)
+
+
+@pytest.mark.parametrize("changed", ["speed", "side", "height", "nan"])
+def test_slow_known_heel_must_be_supported(changed):
+    from motionclean.gait_truncation import heel_support
+
+    t = SimpleNamespace(
+        side=np.array([1]),
+        z=np.array([[0.02, 0.22, 0.003, np.nan]]),
+        speed=np.array([[0.15, 0.42, 0.12, np.nan]]),
+    )
+    assert heel_support(t)[0]
+    if changed == "side":
+        t.side[0] = 2
+    if changed == "height":
+        t.z[0, 2] = -0.0035
+    if changed == "nan":
+        t.z[0, 2] = np.nan
+    if changed == "speed":
+        t.speed[0, 2] = 0.121
+    assert not heel_support(t)[0]

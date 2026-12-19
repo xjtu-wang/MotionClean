@@ -124,9 +124,12 @@ def score(archive, root, panel, workers, start, stop):
         "change",
         "anchor",
         "end",
+        "visibility",
         "clock",
     ):
-        if panel == "end":
+        if panel == "visibility":
+            from .gait_visibility import ARMS, measure, trials
+        elif panel == "end":
             from .gait_truncation import ARMS, measure, trials
         elif panel == "anchor":
             from .gait_incline import ARMS, measure, trials
@@ -328,9 +331,12 @@ def publish(dest, lines):
         "change",
         "anchor",
         "end",
+        "visibility",
         "clock",
     ):
-        if receipt["panel"] == "end":
+        if receipt["panel"] == "visibility":
+            from .gait_visibility import summarize
+        elif receipt["panel"] == "end":
             from .gait_truncation import summarize
         elif receipt["panel"] == "anchor":
             from .gait_incline import summarize
@@ -434,6 +440,7 @@ if __name__ == "__main__":
             "change-raw",
             "anchor",
             "end",
+            "visibility",
             "clock",
             "end-raw",
             "end-ik",
