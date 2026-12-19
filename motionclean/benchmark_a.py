@@ -17,17 +17,41 @@ from .evaluate import FAULTS, HIDDEN, inject
 from .inventory import environment, frozen, load_source, parallel
 from .kinematics import landmark_ids, norm
 from .quality_scan import MODES, features, quality_scan
-from .rawclean import FUSION, MODULES, VOTE_POLICIES, fuse_events, inspect_raw, raw_events
+from .rawclean import FUSION, MODULES, V1, VOTE_POLICIES, fuse_events, inspect_raw, raw_events
 
 PRIMARY = MODES + ("rawclean", "raw_adaptive", "fusion")
 METHODS = (
     PRIMARY
     + tuple("raw-no-" + k for k in MODULES)
     + tuple("fusion-no-" + k for k in FUSION)
-    + tuple("fusion-" + p for p in VOTE_POLICIES if p != "multi")
-    + ("raw-no-pace-repeat", "raw-no-surface", "raw-proximity-review")
+    + tuple("fusion-" + p for p in VOTE_POLICIES if p != "vote")
+    + (
+        "raw-no-pace-repeat",
+        "raw-no-surface",
+        "raw-proximity-review",
+        "fusion-v1",
+        "fusion-drift",
+        "A1-pre-restart",
+        "fusion-exact",
+    )
 )
-CHALLENGES = FAULTS + HIDDEN + ("pulse15", "pulse30", "pulse60", "jitter", "twist")
+CHALLENGES = (
+    FAULTS
+    + HIDDEN
+    + (
+        "pulse15",
+        "pulse30",
+        "pulse60",
+        "jitter",
+        "twist",
+        "rounded1",
+        "rounded3",
+        "rounded6",
+        "noisy1",
+        "noisy3",
+        "noisy6",
+    )
+)
 PAIR_SEED = 20261219
 
 
@@ -60,7 +84,7 @@ def observations(m, calibration):
     for name in FUSION:
         arms["fusion-no-" + name] = fuse_events(raw, base, set(FUSION) - {name})
     for policy in VOTE_POLICIES:
-        if policy != "multi":
+        if policy != "vote":
             arms["fusion-" + policy] = fuse_events(raw, base, policy=policy)
     arms["raw-no-pace-repeat"] = raw_events(raw, set(MODULES) - {"pace", "repeat"})
     arms["raw-no-surface"] = raw_events(raw, MODULES[:-4])
@@ -69,6 +93,11 @@ def observations(m, calibration):
         dict(e, action="review", status="uncertain") if e["module"] == "proximity" else e
         for e in arms["rawclean"]
     ]
+    early_base = quality_scan(f, "A1", confirm_restart=False)
+    arms["fusion-v1"] = fuse_events(raw, early_base, V1, policy="multi")
+    arms["fusion-drift"] = fuse_events(raw, base, (*FUSION, "drift"))
+    arms["A1-pre-restart"] = early_base["events"]
+    arms["fusion-exact"] = fuse_events(raw, base, tolerance=1e-8)
     cost["ablation_replay"] = perf_counter() - t
     assert tuple(arms) == METHODS
     return arms, dict(
@@ -80,7 +109,58 @@ def observations(m, calibration):
     )
 
 
+def round_trip(m, j, b, decimals=5, *, noise_deg=0.0, seed=0):
+    """Encode only the interpolated samples in the original BVH channel order and redo FK.
+
+    The original samples are bitwise preserved. The caller retains the key and
+    rounding diagnostics, the detector receives only the reloaded observations.
+    """
+    from .ingest import basis, forward
+
+    clip = m.select(slice(j, b))
+    values = []
+    rng = np.random.default_rng(seed)
+    for i, node in enumerate(m.nodes):
+        if not node.channels:
+            continue
+        p = node.parent
+        axes = [name[0] for name in node.channels if name.endswith("rotation")]
+        positions = [name[0] for name in node.channels if name.endswith("position")]
+        if positions:
+            if not all(c.endswith("position") for c in node.channels[: len(positions)]):
+                raise ValueError("mixed translation order not supported by re-encoder")
+            v = clip.xyz[:, i]
+            if p >= 0:
+                v = np.einsum("nji,nj->ni", clip.world[:, p], v - clip.xyz[:, p])
+            else:
+                v = v @ basis(m.up)
+            v = v / m.scale - np.asarray(node.offset)
+            values.extend(v[:, "XYZ".index(axis)] for axis in positions)
+        if axes:
+            if len(axes) != 3:
+                raise ValueError("requires three rotation channels")
+            angles = Rotation.from_quat(clip.local[:, i]).as_euler("".join(axes), degrees=True)
+            if noise_deg and i in m.human and "Estimated" not in node.name:
+                angles = angles + rng.normal(0, noise_deg, angles.shape)
+            values.extend(angles.T)
+    channel_values = np.stack(values, axis=1)
+    if decimals is not None:
+        channel_values = channel_values.round(decimals)
+    xyz, local, world, valid = forward(m.nodes, channel_values, m.scale, m.up)
+    out = replace(m.select(slice(None)), raw=None)
+    out.xyz[j:b] = xyz
+    out.local[j:b] = local
+    out.world[j:b] = world
+    out.valid[j:b] = valid
+    return out, float(norm(clip.xyz - xyz).max())
+
+
 def _challenge(m, kind, seed, j):
+    if kind.startswith(("rounded", "noisy")):
+        filled, key = inject(m, "fill" + kind[-1], seed, j)
+        noise = 1e-4 if kind.startswith("noisy") else 0.0
+        x, err = round_trip(filled, j, j + key["samples"], noise_deg=noise, seed=seed)
+        return x, dict(key, decimals=5, noise_deg=noise, round_trip_max_m=err)
     if kind.startswith("pulse") and kind != "pulse":
         return inject(m, "pulse", seed, j, int(kind[5:]) / 270.0)
     if kind not in ("jitter", "twist"):

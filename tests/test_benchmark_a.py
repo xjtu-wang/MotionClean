@@ -46,7 +46,7 @@ def test_interventions_are_fresh_and_skeleton_consistent(original):
     before = original.xyz.copy()
     m, j = intervention_window(original, "synthetic", 20261219)
     a, _ = observations(m, {})
-    assert tuple(a) == METHODS and len(set(METHODS)) == 37
+    assert tuple(a) == METHODS and len(set(METHODS)) == 45
     for k in ("jitter", "twist", "pulse15", "hidden6", "drop3", "fill6"):
         x, key = _challenge(m, k, 777, j)
         assert key["start"] == m.frames[j] and x.raw is None
@@ -89,3 +89,15 @@ def test_summary_budget_frontier_and_bootstrap_are_paired():
     mid, lo, hi = bootstrap_delta(values, 5)
     np.testing.assert_array_equal(mid[0], -mid[1])
     np.testing.assert_array_equal(hi[0], -lo[1])
+
+
+@pytest.mark.parametrize("digits,limit", [(None, 1e-12), (5, 1.1e-5), (4, 1.1e-4)])
+def test_original_channel_order_round_trip(clean, digits, limit):
+    from motionclean.benchmark_a import round_trip
+
+    x, key = _challenge(clean, "fill6", 0, 135)
+    observed, bound = round_trip(x, 135, 141, digits)
+    assert bound < limit and observed.raw is None
+    np.testing.assert_array_equal(observed.xyz[:135], x.xyz[:135])
+    np.testing.assert_array_equal(observed.xyz[141:], x.xyz[141:])
+    assert key["action"] == "invalidate"

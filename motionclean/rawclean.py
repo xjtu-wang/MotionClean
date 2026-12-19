@@ -24,7 +24,8 @@ from .kinematics import (
     segment_distance,
     sole_pairs,
 )
-from .quality_scan import LABELS, features, quality_scan, rotation_increment
+from .quality_extras import constant_rotation_run, pulse_residual, recurring_edge
+from .quality_scan import LABELS, features, intact_features, quality_scan, rotation_increment
 from .tempo import pose_channels, survey, tempo_run
 
 MODULES = (
@@ -190,6 +191,8 @@ def _duplicates(ledger, a, b, xyz, scale):
             continue
         sides = [speed[i - 1] if i > 0 else 0.0, speed[j] if j < len(speed) else 0.0]
         action = "invalidate" if min(sides) > 0.12 * scale and max(sides) > 0.4 * scale else "review"
+        h = max(3, round(0.04 / m.dt))
+        after = speed[j + 1 : j + 1 + h]
         ledger.emit(
             a + i + 1,
             a + j + 1,
@@ -200,6 +203,7 @@ def _duplicates(ledger, a, b, xyz, scale):
             (j - i) * m.dt,
             context=2,
             border_speed=sides,
+            restart_median=float(np.median(after)) if len(after) >= 3 else None,
         )
 
 
@@ -711,11 +715,12 @@ def select_votes(raw, policy="multi", *, initial=()):
 
 # Only the following observations are allowed to alter the experimental fused index.
 # Other branches are measured in isolation. No rule grants training authority.
-FUSION = ("pulse", "jump", "repeat", "jitter", "twist", "bone", "sync")
+V1 = ("pulse", "jump", "repeat", "jitter", "twist", "bone", "sync")
+FUSION = (*V1, "burst", "interp", "rescue", "restart")
 VOTE_POLICIES = ("strict", "vote", "scale3", "scale5", "multi", "noise")
 
 
-def fuse_events(raw, base, modules=FUSION, policy="multi"):
+def fuse_events(raw, base, modules=FUSION, policy="vote", *, tolerance=1.05e-6):
     """Do not let weak stage-A warnings reinterpret a high speed action as corrupt."""
     out = [dict(e, module="v3") for e in base["events"]]
     modules = set(modules)
@@ -724,7 +729,14 @@ def fuse_events(raw, base, modules=FUSION, policy="multi"):
         if key not in modules or key == "sync":
             continue
         ev = event.copy()
-        if key == "repeat" and ev["action"] == "review":
+        if key == "repeat" and (
+            ev["action"] == "review"
+            or (
+                "restart" in modules
+                and ev["restart_median"] is not None
+                and ev["border_speed"][1] <= 2 * ev["restart_median"]
+            )
+        ):
             ev.update(action="hint", status="pass")
         if key in ("twist", "jitter", "repeat") and ev["action"] == "invalidate":
             ev.update(action="review", status="uncertain")
@@ -733,10 +745,47 @@ def fuse_events(raw, base, modules=FUSION, policy="multi"):
         if key == "pulse" and ev["reason"] == "return_rad" and "," not in ev["part"]:
             ev.update(action="review", status="uncertain")
         out.append(ev)
+    m = raw["m"]
+    if {"jump", "jitter", "burst"} <= modules:
+        locks = [e for e in out if not (e["module"] == "jump" and e["reason"] == "step_m")]
+        mask, cuts = layers(m.frames, locks)
+        candidates = recurring_edge(raw, out, mask, cuts)
+        for e in out:
+            if e["module"] == "jump" and e["reason"] == "step_m" and e["start"] in candidates:
+                e.update(action="hint", status="pass", reason="oscillating_step_proposal")
     if "sync" in modules:
         out.extend(_respect_cuts(raw, out, select_votes(raw, policy, initial=out)))
     for e in _window_events(raw, out, modules):
         out.append(dict(e, action="review", status="uncertain"))
+    if modules.intersection({"interp", "rescue", "drift"}):
+        mask, cuts = layers(m.frames, out)
+        cache = raw.setdefault("auxiliary_cache", {})
+        key = (np.packbits(mask == 2).tobytes(), np.packbits(cuts).tobytes(), tolerance)
+        if key not in cache:
+            ledger = Ledger(m, [])
+            for a, b in m.pieces(mask != 2, cuts):
+                ledger.bounds = a, b
+                pulse_residual(ledger, raw, a, b)
+                constant_rotation_run(ledger, raw, a, b, tolerance)
+            cache[key] = ledger.events
+        out.extend(e for e in cache[key] if e["module"] in modules)
+        if "drift" in modules:
+            f = intact_features(raw["features"], mask, cuts)
+            ledger = Ledger(m, [])
+            for a, b in m.pieces(mask != 2, cuts):
+                ledger.bounds = a, b
+                value = np.abs(f["drift"][a:b])
+                ledger.runs(
+                    value > 0.065,
+                    a,
+                    "drift",
+                    "slow_drift_or_slope",
+                    "review",
+                    "height",
+                    value / 0.065,
+                    minimum=int(np.ceil(0.525 / m.dt)),
+                )
+            out.extend(ledger.events)
     return sorted(out, key=lambda e: (e["start"], e["end"], e["module"]))
 
 
@@ -791,7 +840,7 @@ def render_quality(m, events, mode, scale):
     )
 
 
-def raw_scan(m, mode="rawclean", calibration=None, *, modules=None, policy="multi"):
+def raw_scan(m, mode="rawclean", calibration=None, *, modules=None, policy="vote"):
     raw = inspect_raw(m, calibration=calibration)
     if mode in ("rawclean", "raw_adaptive"):
         ev = raw_events(

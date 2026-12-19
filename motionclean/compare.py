@@ -117,7 +117,7 @@ def _cause(label, e):
     if kind == "step":
         return reason in ("synchronous_step", "step_m")
     if kind == "pulse":
-        return reason in ("synchronous_pulse", "return_m")
+        return reason in ("synchronous_pulse", "return_m", "paired_root_residual")
     if kind == "jitter":
         return reason == "direction_reversals"
     if kind == "twist":

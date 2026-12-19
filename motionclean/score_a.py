@@ -63,6 +63,8 @@ GROUPS = {
     "explicit": ("drop1", "drop3", "drop6"),
     "hidden": ("hidden1", "hidden3", "hidden6"),
     "filled": ("fill1", "fill3", "fill6"),
+    "rounded": ("rounded1", "rounded3", "rounded6"),
+    "noisy": ("noisy1", "noisy3", "noisy6"),
     "small": ("pulse15", "pulse30", "pulse60"),
     "artifacts": ("jitter", "twist"),
 }
@@ -228,7 +230,9 @@ def aggregate(folder, out):
         for k, m in enumerate(methods):
             report_o.append(dict(**g, method=m, **_original(original.sum(axis=0)[k])))
         cases = {"all_injected": list(range(1, len(faults)))}
-        cases.update({k: [faults.index(f) for f in v] for k, v in GROUPS.items()})
+        cases.update(
+            {k: [faults.index(f) for f in v] for k, v in GROUPS.items() if set(v) <= set(faults)}
+        )
         if wide or g["stratum"] in ("difficulty", "rate"):
             cases.update({f: [i] for i, f in enumerate(faults)})
         for kind, indices in cases.items():

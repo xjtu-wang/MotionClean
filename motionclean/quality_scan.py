@@ -276,7 +276,9 @@ def intact_features(f, mask, cut_edges):
     return out
 
 
-def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut_edges=None):
+def quality_scan(
+    f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut_edges=None, confirm_restart=True
+):
     if mode not in MODES:
         raise ValueError(mode)
     t = thresholds
@@ -443,14 +445,40 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut
                     release = moving[hi, ch]
                     limit = t.catchup_rad if ch else t.catchup_m
                     if baseline > 1e-6 and release > max(4 * baseline, limit):
+                        # A held limb can simply start moving again. Verify that
+                        # the release is also exceptional relative to the next
+                        # intact one-sided motion. Do not fit across the release.
+                        j = a + 1 + hi
+                        last = j + 1
+                        while (
+                            last < min(n, j + 1 + max(3, round(0.04 / dt)))
+                            and not cuts[last]
+                            and mask[last] != 2
+                            and original["valid"][last]
+                        ):
+                            last += 1
+                        seq = (
+                            original["angle"][j + 1 : last, ch - 1]
+                            if ch
+                            else original["body_step"][j + 1 : last]
+                        )
+                        after = (
+                            float(np.median(seq)) if len(seq) >= 3 and np.isfinite(seq).all() else None
+                        )
+                        ordinary = bool(confirm_restart and after is not None and release <= 2.0 * after)
                         add(
                             a + 1 + lo,
                             a + 1 + hi,
-                            1,
-                            "freeze_catchup",
+                            0 if ordinary else 1,
+                            "natural_restart_possible" if ordinary else "freeze_catchup",
                             f["joint"][ch - 1] if ch else "whole_body",
                             release / limit,
                             a + hi,
+                        )
+                        events[-1].update(
+                            release_step=float(release),
+                            following_median=after,
+                            following_span=interval(frame, j, last),
                         )
                         if a + 1 + hi == b and release_at_cut:
                             events[-1]["evidence"][1] = int(frame[b]) + 1
@@ -532,6 +560,7 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut
         thresholds=asdict(t),
         calibration_group=str(f["group"]),
         adaptive_active=bool(learned),
+        confirm_restart=confirm_restart,
         effective_pred_m=pred,
         effective_rad=rad,
     )
