@@ -285,12 +285,52 @@ def interaction_effects(base, d, v, both, dt):
     )
 
 
+def cost_lineage(scan):
+    """Verify each parent once before using the stored costs of cached modules."""
+    chain = []
+    while True:
+        if scan in chain:
+            raise ValueError("cyclic scan lineage")
+        verify_snapshot(scan)
+        chain.append(scan)
+        parent = read(scan / "params.json").get("parent")
+        if parent is None:
+            return tuple(chain)
+        if not parent or Path(parent).name != parent or parent in (".", ".."):
+            raise ValueError("bad cost parent")
+        scan = scan.parent / parent
+
+
+def module_costs(chain, uid, sha256):
+    """Latest actual evaluation per module. Cache hits are not free cold runs."""
+    found = {}
+    sources = {}
+    for scan in chain:
+        case = read(scan / "records" / (uid + ".json"))
+        if case.get("status") != "passed" or case["sha256"] != sha256 or case["id"] != uid:
+            raise ValueError("cost parent source differs")
+        times = case["scene"]["time_s"]
+        for key in ("D", "centroidal", "V"):
+            seconds = times[key]
+            if not np.isfinite(seconds) or seconds < 0:
+                raise ValueError("invalid module duration")
+            # G, V and centroidal are reused together. Friction and sampling
+            # may change independently, in which case D was recomputed.
+            if key in found or (case["reused_geometry"] and (key != "D" or seconds == 0)):
+                continue
+            found[key] = seconds
+            sources[key] = scan.name
+        if len(found) == 3:
+            return found, sources
+    raise ValueError("missing measured module costs for cached run")
+
+
 def _scene(job):
-    m, scan, out, seed = job
+    m, chain, out, seed = job
+    scan = chain[0]
     uid = m["id"]
     f = load_arrays(scan / "cache" / (uid + ".b.npz"))
-    case = read(scan / "records" / (uid + ".json"))
-    costs = case["scene"]["time_s"]
+    costs, cost_sources = module_costs(chain, uid, m["sha256"])
     cfg = SceneConfig(**read(scan / "params.json")["scene"])
     q = f["quality"]
     g = classify(f, cfg, "G")
@@ -349,6 +389,7 @@ def _scene(job):
                     policy_review_s=float(pred["policy_review"].sum() * dt),
                     replayed_s=cost,
                     projected_extra_s=float(estimates),
+                    projected_sources=cost_sources,
                     D_coverage_fraction=float(d_work.mean()) if "+D" in v else 0,
                     V_coverage_fraction=float(v_work.mean()) if "+V" in v else 0,
                     audit_seconds=float(audit.sum() * dt),
@@ -469,7 +510,7 @@ def experiment(run, root, tag, out, workers=1):
     for d in ("gates", "sensitivity", "evaluation_only"):
         (out / d).mkdir(mode=0o700)
     scan = run / "scans" / tag
-    verify_snapshot(scan)
+    chain = cost_lineage(scan)
     inventory = frozen(run)
     seed = read(run / "protocol.json")["seed"]
     ready = {
@@ -493,6 +534,7 @@ def experiment(run, root, tag, out, workers=1):
         dict(
             **environment(),
             snapshot=digest(scan / "checksums.json"),
+            cost_inputs={s.name: digest(s / "checksums.json") for s in chain},
             seed=seed,
             injection_takes=[m["id"] for m in subset],
             sensitivity_takes=[m["id"] for m in real],
@@ -534,7 +576,7 @@ def experiment(run, root, tag, out, workers=1):
     results = []
     diffs = []
     effects = []
-    for data, changes, pairs in parallel(_scene, [(m, scan, out, seed) for m in eligible], workers):
+    for data, changes, pairs in parallel(_scene, [(m, chain, out, seed) for m in eligible], workers):
         results.extend(data)
         diffs.extend(changes)
         effects.extend(pairs)

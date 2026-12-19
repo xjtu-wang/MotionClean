@@ -90,3 +90,25 @@ def test_route_checks_same_candidate_risks_as_exports():
     assert np.array_equal(r == "flat", flat_mask(data))
     # Span numbers can change even when the quality mask has no invalid pose.
     assert np.flatnonzero(execution_mask(data, data["frame"] == 2, 0.15)).tolist() == [0, 1, 2]
+
+
+def test_warm_diagnostic_projects_cold_compute_by_verified_module(tmp_path, fixture_path):
+    from motionclean.ablate import cost_lineage, module_costs
+    from motionclean.scene_scan import SceneConfig
+
+    root = fixture_path.parent
+    run = tmp_path / "run"
+    (meta,) = inventory("synthetic", root, run)
+    scan(root, run, "full")
+    scan(root, run, "warm", previous="full")
+    scan(root, run, "new_mu", previous="warm", config=SceneConfig(friction=0.35))
+    costs, inputs = module_costs(cost_lineage(run / "scans/new_mu"), meta["id"], meta["sha256"])
+    assert inputs == {"centroidal": "full", "D": "new_mu", "V": "full"}
+    assert all(v > 0 for v in costs.values())
+    experiment(run, root, "new_mu", run / "exp")
+    arms = {(r["variant"], r["schedule"]): r for r in rows(run / "exp/B_paired.jsonl")}
+    assert arms["G+D+V", "off"]["projected_extra_s"] == 0
+    assert arms["G+D+V", "all"]["projected_extra_s"] > 0
+    assert arms["G+D+V", "all"]["projected_sources"] == inputs
+    assert arms["G+D+V", "disputed"]["projected_extra_s"] <= arms["G+D+V", "all"]["projected_extra_s"]
+    assert read(run / "scans/new_mu/summary.json")["module_s"]["V"] == 0
