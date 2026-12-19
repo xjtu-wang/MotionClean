@@ -350,7 +350,7 @@ def shape_checks(t, q):
     return out
 
 
-def decide(t, s, w):
+def decide(t, s, w, *, grade=None):
     """Factorize gates for exact leave-one-out and joint costs.
 
     Initial applies to any kept sample including the CJH comparator.
@@ -361,7 +361,8 @@ def decide(t, s, w):
     bridge = Closures(original, t.cuts)
     q, obs = observe(t)
     near = transfers(t, s, q)
-    grade = slopes(t)
+    if grade is None:
+        grade = slopes(t)
     f = s.flags
     base_flags = dict(
         terrain=w["level"],
