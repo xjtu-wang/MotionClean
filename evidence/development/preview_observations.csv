@@ -1,0 +1,7 @@
+case_id,quality,interaction,flat_support,observation,alternative,check
+C42BFC035D,uncertain,unknown,uncertain,472 到 1144 帧人向 X 正方向移动后减速立定。822–826 帧前腿摆动且手臂下垂,小比例图无法排除足端滑动,检查足端相对支撑高度和整段根位移
+C47012F04C,uncertain,push,uncertain,161 到 489 帧躯干转向前倾且双臂前伸。507–511 帧双手仍在胸前,也可能是空手模拟推物,查看手掌到独立道具轨迹的距离
+C811F77CE5,uncertain,unknown,uncertain,67 帧直立，102–106 帧屈膝俯身，229 帧身体近水平，403 帧双臂撑起躯干,身体俯卧时脚跟和脚趾的高差可能来自脚掌翻转,逐部位核对到地面的距离及足底朝向，检查低位手膝候选
+CE869BF76D,uncertain,push,uncertain,283 到 611 帧躯干前倾并向 X 正方向行进，629–633 帧仍双臂前伸，955 帧直立,只凭姿态无法确认负载大小或推力,核对箱体和手臂在接近及分离时的相对速度
+CF5DC7378C,uncertain,unknown,uncertain,291 到 963 帧持续沿 X 轴步进并摆臂，637–641 帧跨步,遮挡或脚底滑动仍可能发生,对照 YZ 与斜视图以及每步接触段的位移
+CF66EFCA14,uncertain,unknown,uncertain,329 帧身体近水平，491 帧跪撑，572–576 帧单膝前移并起身，665 帧恢复站立,低姿态可能被误当作高低地面或座椅,核对足底方向和骨盆手膝先后支撑关系

@@ -16,6 +16,7 @@ from .geometry import (
     body_sites,
     contact_events,
     infer_terrain,
+    mark_level_candidates,
     prop_signals,
     support_margin,
 )
@@ -36,6 +37,18 @@ class SceneConfig:
     dynamics_hz: float = 12.0
     bridge_s: float = 0.18
     transition_s: float = 0.38
+    min_sole_up: float = 2**-0.5
+
+    def __post_init__(self):
+        if (
+            not all(np.isfinite(v) for v in vars(self).values())
+            or self.friction < 0
+            or min(self.smooth_s, self.tolerance, self.min_contact_s, self.speed_limit, self.dynamics_hz)
+            <= 0
+        ):
+            raise ValueError("invalid scene parameters")
+        if not (-1 <= self.min_sole_up <= 1 and 0 < self.semantic <= 1):
+            raise ValueError("invalid evidence thresholds")
 
 
 def _persistence(mask, minimum):
@@ -139,6 +152,7 @@ def scene_features(m, quality_mask, config=SceneConfig()):
         )
         cache["speed"][sl] = speed
         cache["active"][sl] = active
+        mark_level_candidates(m, events, config.min_sole_up)
         fit = infer_terrain(events, config.tolerance)
         plane, terrain, edge = _plane(sites[sl], active, feet, fit, t, config)
         cache["plane"][sl], cache["terrain"][sl], cache["edge"][sl] = plane, terrain, edge

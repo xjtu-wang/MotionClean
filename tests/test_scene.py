@@ -100,3 +100,27 @@ def test_reversible_views_and_family_closure(original):
     with pytest.raises(ValueError, match="leakage"):
         validate_indexes(records, [meta, dict(meta, take="mirror", split="test")])
     assert w.centers(0, 10) is None
+
+
+def test_h1_prone_motion_parked_vertical_heels_are_not_stairs():
+    # H1 development counterexample. No skin or measured floor assumptions.
+    from types import SimpleNamespace
+
+    from motionclean.geometry import mark_level_candidates
+
+    names = ["LeftSoleHeel_Estimated", "RightSoleHeel_Estimated"]
+    world = np.broadcast_to(np.eye(3), (12, 2, 3, 3)).copy()
+    world[4:8, :, 2, 2] = [0.04, 0.13]
+    m = SimpleNamespace(world=world, names=names, frames=np.arange(12), source="hold")
+    events = [
+        dict(event(i, height, side), site=names[side], start=i * 4, end=(i + 1) * 4)
+        for i, height in enumerate([-0.014, 0.22, -0.013])
+        for side in [0, 1]
+    ]
+    assert infer_terrain(events)["terrain"] == "multiple_levels"
+    mark_level_candidates(m, events, SceneConfig().min_sole_up)
+    assert infer_terrain(events)["terrain"] == "single_plane"
+    assert all(e.get("level_warning") == "sole_tilt_ambiguous" for e in events[2:4])
+    world[4:8, :, 2, 2] = 1.0
+    mark_level_candidates(m, events, SceneConfig().min_sole_up)
+    assert infer_terrain(events)["terrain"] == "multiple_levels"

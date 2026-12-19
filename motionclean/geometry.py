@@ -88,10 +88,29 @@ def contact_events(xyz, names, kinds, sides, t, frames, speed_limit=0.27, min_s=
     return speed, active, events
 
 
+def mark_level_candidates(m, events, min_up):
+    """HOLD estimated soles have local +Z normal. A parked, vertical heel is not a step."""
+    for event in events:
+        event["terrain_candidate"] = event["part"] == "foot"
+        if event["part"] != "foot" or m.source != "hold" or not event["site"].endswith("_Estimated"):
+            continue
+        a, b = np.searchsorted(m.frames, [event["start"], event["end"]])
+        normal = float(np.median(m.world[a:b, m.names.index(event["site"]), 2, 2]))
+        event["normal_dot_up"] = normal
+        event["terrain_candidate"] = normal >= min_up
+        if not event["terrain_candidate"]:
+            event["level_warning"] = "sole_tilt_ambiguous"
+
+
 def infer_terrain(events, tolerance=0.045):
     """Only stationary support events vote. A high swing or a single parked foot cannot create a step."""
     keep = [
-        e for e in events if e["part"] == "foot" and e["confidence"] > 0.40 and e["duration_s"] >= 0.095
+        e
+        for e in events
+        if e["part"] == "foot"
+        and e.get("terrain_candidate", True)
+        and e["confidence"] > 0.40
+        and e["duration_s"] >= 0.095
     ]
     default = dict(terrain="unknown", levels=[], slope=None, reason="insufficient_support", drift_m=None)
     if not keep:

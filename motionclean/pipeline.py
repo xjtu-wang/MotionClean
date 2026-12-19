@@ -46,8 +46,15 @@ def _scan_one(item):
             reuse = bool(
                 np.array_equal(prev["quality"] == 2, mask == 2)
                 and all(
-                    old_cfg[k] == asdict(config)[k]
-                    for k in ("speed_limit", "min_contact_s", "tolerance", "smooth_s", "transition_s")
+                    old_cfg.get(k) == asdict(config)[k]
+                    for k in (
+                        "speed_limit",
+                        "min_contact_s",
+                        "tolerance",
+                        "smooth_s",
+                        "transition_s",
+                        "min_sole_up",
+                    )
                 )
             )
         if reuse:
