@@ -47,6 +47,8 @@ python -m motionclean.study synthetic Motion-Curation-v3 runs/my-demo --workers 
 
 ## 真实数据
 
+在 62 的工程根执行 `python scripts/check_archive.py runs/hold-v3 runs/comparison` 可只读比对本轮发布清单和汇总结果。加 `--verify-zips` 核验两个压缩包，无需解压。范围见[复现与撤回](docs/reproduction.md)。
+
 详见 [来源、作者、许可和加工说明](SOURCES.md)。HOLD 只取原比例、非镜像的人体 BVH，文件必须和固定提交中的 Git LFS 指针大小、SHA-256 及头部相符。每个文件按自己的 Frame Time 解码。名义时间不冒充硬件时钟。保留根位移、足尖和未滤波的 FK，按声明的通道顺序处理世界根、人体子树和道具子树。镜像、缩放和 G1 数据均不在样本池内。
 
 仅在 62 的工程根运行以下检查和实验。沿用上一节的环境。每次用新目录名，输出存在时停止覆盖。下列步骤只读取已经校验的服务器数据。

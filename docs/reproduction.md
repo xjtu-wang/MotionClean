@@ -45,7 +45,9 @@ done
 
 ### 验收与撤回
 
-完整跨源复查会逐个核对原件签名，重算 A、B 和独立 B-only，另用所有合法中心上的累计计数验证索引。只写入指定的新目录，不读取测试标签。已有 `source-replay` 是本轮回执。
+**已有批次可以只读核验。** 保持本节开头的 `R=runs/hold-v3`、`C=runs/comparison`，运行 `python scripts/check_archive.py "$R" "$C"`。它比对已发布的冻结清单、6 份扫描校验清单、15 组实验的清单或汇总、配对报告、38 张主表、交付回执与包大小，默认不读原片、缓存内容或压缩包正文。加 `--verify-zips` 会顺序核验两份 ZIP 的 SHA-256，无需解压。校验目标是本次固定发布，重新生成的其他批次请另建回执。小文件核验无法发现保留清单却单独改坏的缓存正文。
+
+完整复查会逐个核对原件签名，重算 A、B 和独立 B-only，另用所有合法中心上的累计计数验证索引。只写入指定的新目录，不读取测试标签。已有 `source-replay` 是本轮回执。
 
 ```bash
 python -m motionclean.replay_check "$R" "$H" "$C/source-replay-next" --workers 6
@@ -56,6 +58,8 @@ python -m pytest -q tests/test_published_evidence.py tests/test_choices.py tests
 校验不通过时先查 `source-replay-next/records.jsonl` 和对应逻辑的原始帧号。保留所有旧版本，将读取指针从 `scans/fusion/views.jsonl` 切回已核验的 `scans/pairedA1/views.jsonl`。如需历史行为，`scans/v3` 是旧代码 `6320a01` 的冻结输出。不同清单的中心和保护窗不可拼接。权重、姿态、坐标及训练器默认值均未改动。
 
 ## 新建一次完整的比较
+
+统一入口的 32 步参数解析和关键路径衔接已在[离线测试](../tests/test_matrix.py)中验证。各阶段的实测批次对应下表中的提交。统一入口新增后从该入口再次运行了 `contact` 至 `wrench` 三步，76 份非协议输出与前一批逐字节相同。没有在同一提交下从零再跑整套 32 步。原有扫描与对照分别占约 8.4 和 1.4 GiB，新增一份完整运行还需要临时空间与渲染时间。
 
 使用已有环境和校验过的 HOLD 目录。下列两条命令分别打印 32 个步骤和执行同一序列。两个参数是同一工程下的不同新输出位置。已有目录不会被覆盖。命令不申请账户、不拉取数据、不安装依赖、不使用 GPU、不执行训练，也不接触盲审标签。
 
