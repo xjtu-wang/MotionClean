@@ -87,7 +87,10 @@ def aligned(source, target, robot, tolerance):
     return ti, ri, tok & rok
 
 
-def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None):
+def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None, *, point_mask=None):
+    for data in (source, target, robot):
+        if "source_sha256" in data and str(data["source_sha256"]) != config.source_sha256:
+            raise ValueError("source reference mismatch")
     ti, ri, valid = aligned(source, target, robot, tolerance)
     if subset is not None:
         valid &= subset
@@ -96,6 +99,11 @@ def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None):
     i, j = ti[valid], ri[valid]
     time = t[valid]
     target_xyz, robot_xyz = target["xyz"][i], robot["xyz"][j]
+    visible = np.isfinite(target_xyz).all(2) & np.isfinite(robot_xyz).all(2)
+    if point_mask is not None:
+        visible &= point_mask[valid]
+    target_xyz = np.where(visible[:, :, None], target_xyz, np.nan)
+    robot_xyz = np.where(visible[:, :, None], robot_xyz, np.nan)
     error = np.linalg.norm(robot_xyz - target_xyz, axis=2)
     metrics = dict(position_m=summary(error, time))
     for key in (
@@ -112,7 +120,9 @@ def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None):
     ):
         metrics[key] = None
     if "quat" in target and "quat" in robot:
-        metrics["orientation_deg"] = summary(_orientation(target["quat"][i], robot["quat"][j]), time)
+        metrics["orientation_deg"] = summary(
+            np.where(visible, _orientation(target["quat"][i], robot["quat"][j]), np.nan), time
+        )
     if "expected_target" in source:
         metrics["target_mapping_error_m"] = summary(
             np.linalg.norm(target_xyz - source["expected_target"][valid], axis=-1), time
@@ -123,12 +133,12 @@ def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None):
         dt = float(np.median(np.diff(t))) if len(t) > 1 else 0.01
         switch = []
         for k in range(stance.shape[1]):
-            for a, b in ranges(stance[:, k], source["frame"][valid], time, dt):
+            for a, b in ranges(stance[:, k] & visible[:, k], source["frame"][valid], time, dt):
                 drift[a:b, k] = np.linalg.norm(robot_xyz[a:b, k] - robot_xyz[a, k], axis=-1)
             if "contact" in robot:
                 from scipy.optimize import linear_sum_assignment
 
-                for lo, hi in ranges(np.ones(len(i), bool), source["frame"][valid], time, dt):
+                for lo, hi in ranges(visible[:, k], source["frame"][valid], time, dt):
                     for direction in (1, -1):
                         goal = time[lo + 1 : hi][np.diff(stance[lo:hi, k].astype(int)) == direction]
                         obs = time[lo + 1 : hi][
@@ -139,7 +149,9 @@ def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None):
                         switch.extend(zip(goal[r], cost[r, c]))
         metrics["stance_drift_m"] = summary(drift, time)
         if "contact" in robot:
-            metrics["contact_mismatch"] = summary(stance != robot["contact"][j].astype(bool), time)
+            metrics["contact_mismatch"] = summary(
+                np.where(visible, stance != robot["contact"][j].astype(bool), np.nan), time
+            )
             metrics["contact_switch_error_s"] = summary([v for _, v in switch], [s for s, _ in switch])
     if "sole_z" in robot and "floor_z" in target:
         floor = target["floor_z"][i]
@@ -163,10 +175,12 @@ def evaluate_track(source, target, robot, config, tolerance=0.001, subset=None):
         config=asdict(config),
         source_n=len(t),
         paired_n=len(indices),
+        paired_points=int(visible.sum()),
+        missing_points=int((~visible).sum()),
         paired_source_frames=source["frame"][indices],
         missing_or_excluded_n=len(t) - len(indices),
         metrics=metrics,
-        status="passed" if len(indices) and np.isfinite(error).any() else "insufficient_labels",
+        status="passed" if len(indices) and visible.all() else "insufficient_labels",
         notes="Metric computation only. No robot acceptance or policy success implied.",
     )
 
@@ -176,21 +190,56 @@ def common_interior(source, full, cut, config, other_config, guard_frames, toler
         raise ValueError("unmatched robot, scaling, initialization or target convention")
     if guard_frames < 0:
         raise ValueError("negative boundary guard")
-    _, _, a = aligned(source, *full, tolerance)
-    _, _, b = aligned(source, *cut, tolerance)
+    at, ar, a = aligned(source, *full, tolerance)
+    bt, br, b = aligned(source, *cut, tolerance)
+    if not np.array_equal(full[0]["names"], cut[0]["names"]):
+        raise ValueError("unmatched target names across runs")
     common = a & b
+
+    def points(pair, ti, ri):
+        both = np.isfinite(pair[0]["xyz"][ti]).all(2) & np.isfinite(pair[1]["xyz"][ri]).all(2)
+        for data, idx in zip(pair, (ti, ri)):
+            if "quat" in data:
+                both &= np.isfinite(data["quat"][idx]).all(2)
+        return both
+
+    pa, pb = points(full, at, ar), points(cut, bt, br)
+    valid = pa & pb
+    drift = np.linalg.norm(full[0]["xyz"][at] - cut[0]["xyz"][bt], axis=-1)
+    if ("quat" in full[0]) != ("quat" in cut[0]):
+        raise ValueError("different target orientation definitions")
+    changed = drift > 1e-7
+    if "quat" in full[0]:
+        changed |= _orientation(full[0]["quat"][at], cut[0]["quat"][bt]) > 1e-4
+    valid &= ~changed
     inside = np.zeros_like(common)
     dt = float(np.median(np.diff(source["time"]))) if len(common) > 1 else 1
     for i, j in ranges(common, source["frame"], source["time"], dt):
         if j - i > 2 * guard_frames:
             inside[i + guard_frames : j - guard_frames] = True
-    return {
-        part: {
-            run: evaluate_track(source, *tracks, config, tolerance, keep)
+    result = dict(
+        clock_coverage=dict(
+            source_n=len(a),
+            full_only=int((a & ~b).sum()),
+            cut_only=int((b & ~a).sum()),
+            both=int(common.sum()),
+            neither=int((~a & ~b).sum()),
+        )
+    )
+    for part, keep in (("common_interior", inside), ("boundary", common & ~inside)):
+        result[part] = {
+            run: evaluate_track(source, *tracks, config, tolerance, keep, point_mask=valid)
             for run, tracks in (("full", full), ("cut", cut))
         }
-        for part, keep in (("common_interior", inside), ("boundary", common & ~inside))
-    }
+        result[part]["coverage"] = dict(
+            target_drift_m=summary(drift[keep], source["time"][keep]),
+            target_changed=int(changed[keep].sum()),
+            full_only=int((pa & ~pb)[keep].sum()),
+            cut_only=int((pb & ~pa)[keep].sum()),
+            neither=int((~pb & ~pa)[keep].sum()),
+            matched_points=int(valid[keep].sum()),
+        )
+    return result
 
 
 def attribute(source_ok, target_ok, robot_ok, boundary_only=False, policy_ok=None):
@@ -230,6 +279,7 @@ if __name__ == "__main__":
         p.add_argument(name, type=Path)
     p.add_argument("--cut-target", type=Path)
     p.add_argument("--cut-robot", type=Path)
+    p.add_argument("--cut-config", type=Path)
     p.add_argument("--guard-frames", type=int)
     p.add_argument("--replay", type=Path)
     p.add_argument("--diagnosis", type=Path, help="external factual flags for root cause attribution")
@@ -243,12 +293,17 @@ if __name__ == "__main__":
     full = load_arrays(a.target), load_arrays(a.robot)
     result = evaluate_track(track, *full, cfg)
     result["inputs"] = {k: digest(getattr(a, k)) for k in ("source", "target", "robot", "config")}
-    if a.cut_target or a.cut_robot or a.guard_frames is not None:
-        if a.cut_target is None or a.cut_robot is None or a.guard_frames is None:
-            p.error("supply both cut tracks and an explicit guard")
+    if a.cut_target or a.cut_robot or a.cut_config or a.guard_frames is not None:
+        if a.cut_target is None or a.cut_robot is None or a.cut_config is None or a.guard_frames is None:
+            p.error("supply both cut tracks, their configuration and an explicit guard")
         cut = load_arrays(a.cut_target), load_arrays(a.cut_robot)
-        result["paired"] = common_interior(track, full, cut, cfg, cfg, a.guard_frames)
-        result["inputs"].update(cut_target=digest(a.cut_target), cut_robot=digest(a.cut_robot))
+        cut_cfg = RobotConfig(**read(a.cut_config))
+        result["paired"] = common_interior(track, full, cut, cfg, cut_cfg, a.guard_frames)
+        result["inputs"].update(
+            cut_target=digest(a.cut_target),
+            cut_robot=digest(a.cut_robot),
+            cut_config=digest(a.cut_config),
+        )
     if a.replay:
         from .render import triplet
 

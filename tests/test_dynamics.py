@@ -75,3 +75,94 @@ def test_phase_and_impact():
     r = impulse(c, v, z, [[], foot(), foot()], 1.7, t)
     assert r["residual"] < 1e-7
     assert r["forces_mg"][:, 2].sum() == pytest.approx(1 + 1 / (G * 0.02))
+
+
+def test_shared_cone_rotations_and_load_non_uniqueness():
+    c = np.array([0.0, 0.0, 0.8])
+    contacts = foot()
+    for amp in (0.3, 0.64, 0.70, 0.735):
+        expected = max(0.0, (amp - 0.6) / np.hypot(1.0, 0.6))
+        for angle in np.arange(0.0, 360.0, 0.5):
+            a = Rotation.from_euler("z", angle, degrees=True).apply([amp * G, 0.0, 0.0])
+            r = solve_frame(c, a, None, contacts, 1.7)
+            assert r["solver"] == "circular_projection" and r["residual"] == pytest.approx(
+                expected, abs=1e-12
+            )
+            assert r["moment_residual"] is None
+            assert np.linalg.norm(r["forces_mg"].sum(0) - (a / G + [0, 0, 1])) == pytest.approx(
+                expected, abs=1e-12
+            )
+    assert solve_frame(c, [0, 0, -2 * G], None, contacts, 1.7)["residual"] == 1
+
+
+def test_wrong_nnls_result_triggers_verified_bvls(monkeypatch):
+    monkeypatch.setattr("motionclean.dynamics.nnls", lambda A, b, maxiter: (np.zeros(A.shape[1]), 0.0))
+    c = [-0.25, 0, 0.8]
+    values = []
+    for contacts in (foot(), foot()[::-1], foot() + foot()):
+        r = solve_frame(c, [0] * 3, [0] * 3, contacts, 1.7)
+        assert r["solver"] == "bvls_verified"
+        values.append(r["residual"])
+    np.testing.assert_allclose(values, values[0], atol=1e-10)
+    for z in (0.45, 1.35):
+        with_seat = foot() + [Contact([-0.30, 0, z])]
+        assert solve_frame(c, [0] * 3, [0] * 3, with_seat, 1.7)["residual"] < 1e-9
+    assert solve_frame(c, [0] * 3, None, foot(), 1.7)["residual"] == 0
+
+
+def test_bad_geometric_evidence_abstains():
+    from motionclean.controls import Constraint, dependency
+
+    seat = Constraint("seat", "pelvis", (-0.34, 0, 0.43), (0, 0, 1), 20, 60, 0.6)
+    for v in ([], [0.0], [np.nan, 0.0, 0.43], [0.1, 0.0, 0.43]):
+        assert not seat.admit(30, {"pelvis": v})
+    assert not seat.admit(30, {"pelvis": seat.point}, tolerance=np.nan)
+    assert dependency([0.05], [0.0], [0.06], trusted=True, duration_s=np.nan) == "uncertain"
+
+
+def test_exact_support_margin_rotation_and_degenerate_hulls():
+    from motionclean.geometry import support_margin
+
+    points = np.broadcast_to(
+        np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [2.0, 2.0, 0.0]]), (5, 4, 3)
+    ).copy()
+    com = np.array([[1.0, 1.0, 1.0], [3.0, 3.0, 1.0], [1.0, 1.0, 1.0], [0.0, 0.0, 1.0], [0.1, 0.1, 1.0]])
+    valid = np.arange(4)[None, :] < np.array([4, 4, 2, 0, 1])[:, None]
+    for deg in (0, 17, 30, 119):
+        r = Rotation.from_euler("z", deg, degrees=True).as_matrix()
+        np.testing.assert_allclose(
+            support_margin(com @ r, points @ r, valid),
+            [-1.0, np.sqrt(2), 1.0, np.nan, np.sqrt(0.02)],
+            atol=1e-10,
+        )
+
+
+def test_polar_zero_friction_and_scaled_normal():
+    c = [0.0, 0.0, 0.8]
+    r = solve_frame(c, [0.0, 0.0, -2 * G], None, [Contact(np.zeros(3), mu=0.0)], 1.7)
+    assert r["residual"] == 1 and r["forces_mg"][0, 2] == 0.0
+    n = np.array([0.02, 0.005, 0.95])
+    n /= np.linalg.norm(n)
+    ans = [
+        solve_frame(
+            c,
+            G * np.array([0.766, 0.10, 0.0]),
+            None,
+            [Contact([0, 0, 0], n), Contact([0.05, 0.0, 0.0], n * k)],
+            1.7,
+        )
+        for k in (1.0, 0.7)
+    ]
+    assert ans[0]["residual"] == pytest.approx(ans[1]["residual"], abs=1e-12)
+    assert all(r["solver"] == "circular_projection" for r in ans)
+
+
+def test_weaker_and_tilted_contact_cannot_make_force_balance_worse():
+    c = [0.0, 0.0, 0.8]
+    a = Rotation.from_euler("z", 22.5, degrees=True).apply([0.735 * G, 0.0, 0.0])
+    r = solve_frame(c, a, None, foot(), 1.7)
+    for mu in (0.0, 0.35):
+        for n in ((0.0, 0.0, 1.0), (-0.05, 0.2, 0.98)):
+            contacts = foot() + [Contact([0.05, 0.0, 0.0], normal=n, mu=mu)]
+            out = solve_frame(c, a, None, contacts, 1.7)
+            assert out["residual"] <= r["residual"] + 1e-7

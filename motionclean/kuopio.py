@@ -174,7 +174,12 @@ def read_c3d(path):
 
 def predict_markers(time, feet):
     """No labels, mass, measured forces or plate geometry enter this prediction."""
-    if feet.shape != (len(time), 2, 2, 3) or np.any(np.diff(time) <= 0) or len(time) < 3:
+    if (
+        feet.shape != (len(time), 2, 2, 3)
+        or not np.isfinite(time).all()
+        or np.any(np.diff(time) <= 0)
+        or len(time) < 3
+    ):
         raise ValueError("invalid marker input")
     center = feet.mean(2)
     height = np.min(feet[:, :, :, 2], axis=2)
@@ -186,10 +191,14 @@ def predict_markers(time, feet):
     contact = (
         (velocity < PREDICTOR["max_speed_m_s"]) & (height <= floor + PREDICTOR["clearance_m"]) & valid
     )
-    return dict(time=time, center=center, height=height, valid=valid, contact=contact)
+    return dict(
+        time=time, center=center, endpoints=feet.copy(), height=height, valid=valid, contact=contact
+    )
 
 
 def calibrate(e, mass):
+    if not np.isfinite(mass) or mass <= 0:
+        raise ValueError("unknown body weight")
     c = e["corners"]
     normals = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 1])
     length = np.linalg.norm(normals, axis=1)
@@ -207,7 +216,11 @@ def calibrate(e, mass):
         or abs(abs(vertical) / bw - 1) > CALIBRATION["static_weight_relative_error"]
     ):
         raise ValueError("static body weight outside tolerance")
-    if np.median(np.linalg.norm(total[:, :2], axis=1)) > 0.12 * bw or np.std(total[:, 2]) > 0.10 * bw:
+    if (
+        not np.isfinite(total).all()
+        or np.median(np.linalg.norm(total[:, :2], axis=1)) > 0.12 * bw
+        or np.std(total[:, 2]) > 0.10 * bw
+    ):
         raise ValueError("no stable standing calibration")
     return dict(
         sign=float(np.sign(vertical)),
@@ -223,12 +236,27 @@ def _inside(points, corners):
     return ((points[..., :2] @ eq[:, :2].T + eq[:, 2]) <= 1e-6).all(-1)
 
 
+def _intersects(feet, corners):
+    """Clip projected heel-to-toe segments against all platform half-spaces."""
+    eq = ConvexHull(corners[:, :2]).equations
+    d = feet[..., :2] @ eq[:, :2].T + eq[:, 2] - 1e-6
+    a, b = d[..., 0, :], d[..., 1, :]
+    step = b - a
+    t = np.divide(-a, step, out=np.zeros_like(a), where=np.abs(step) > 1e-12)
+    low = np.maximum(0, np.max(np.where(step < -1e-12, t, -np.inf), axis=-1))
+    high = np.minimum(1, np.min(np.where(step > 1e-12, t, np.inf), axis=-1))
+    return (low <= high) & ~((np.abs(step) <= 1e-12) & (a > 0)).any(-1)
+
+
 def match_force(pred, e, cal):
     """Match at analog timestamps only for a covered foot, and evaluate CoP only under load."""
     ta = e["time"]
     t = pred["time"]
     if (
-        not np.allclose(cal["corners"], e["corners"], atol=0.003)
+        not np.isfinite(ta).all()
+        or not np.isfinite(t).all()
+        or (np.diff(t) <= 0).any()
+        or not np.allclose(cal["corners"], e["corners"], atol=0.003)
         or not np.isclose(ta[0], t[0])
         or np.any(np.diff(ta) <= 0)
         or ta[-1] >= t[-1] + np.median(np.diff(t)) * 1.01
@@ -244,8 +272,19 @@ def match_force(pred, e, cal):
         cop = e["cop"][k]
         loaded = measured[:, 2] >= CALIBRATION["min_force_N"]
         force_valid = np.isfinite(measured).all(1)
-        within = _inside(pred["center"][ids], corners) & pred["valid"][ids]
-        single = within.sum(1) == 1
+        visible = (
+            pred["valid"][ids]
+            & np.isfinite(pred["center"][ids]).all(2)
+            & np.isfinite(pred["height"][ids])
+        )
+        within = _inside(pred["center"][ids], corners) & visible
+        single = visible.all(1) & (within.sum(1) == 1)
+        overlap = np.zeros(len(ta), bool)
+        if "endpoints" in pred:
+            points = pred["endpoints"][ids]
+            low = pred["height"][ids] <= cal["ground_z"] + CALIBRATION["swing_height_m"]
+            overlap = (_intersects(points, corners) & low & ~within).any(1)
+            single &= ~overlap & np.isfinite(points).all((1, 2, 3))
         swing = single & (
             (pred["height"][ids] > cal["ground_z"] + CALIBRATION["swing_height_m"]) & within
         ).any(1)
@@ -254,7 +293,15 @@ def match_force(pred, e, cal):
             or (~loaded[swing & force_valid]).mean() < CALIBRATION["swing_unloaded_fraction"]
         ):
             output.append(
-                dict(plate=k, status="insufficient_labels", reason="no_verified_unloaded_swing")
+                dict(
+                    plate=k,
+                    status="insufficient_labels",
+                    reason="no_verified_unloaded_swing",
+                    analog_samples=len(ta),
+                    covered_n=0,
+                    cop_n=0,
+                    unknown_n=len(ta),
+                )
             )
             continue
         covered = single & force_valid
@@ -262,12 +309,24 @@ def match_force(pred, e, cal):
         guess = (pred["contact"][ids] & within).any(1)
         onset = []
         offset = []
+        event_counts = {
+            k: dict(reference=0, predicted=0, matched=0, missed=0, extra=0) for k in ("onset", "offset")
+        }
+        from scipy.optimize import linear_sum_assignment
+
         for a, b in ranges(covered):
             for to, out in ((1, onset), (-1, offset)):
                 ref = np.flatnonzero(np.diff(loaded[a:b].astype(int)) == to) + a + 1
                 est = np.flatnonzero(np.diff(guess[a:b].astype(int)) == to) + a + 1
-                if len(ref) == len(est) == 1:
-                    out.append(float(ta[est[0]] - ta[ref[0]]))
+                delta = ta[est][None, :] - ta[ref][:, None]
+                cost = np.abs(delta)
+                u, v = linear_sum_assignment(np.where(cost <= 0.1, cost, len(ref) + len(est) + 1))
+                errors = delta[u, v][cost[u, v] <= 0.1]
+                out.extend(errors.tolist())
+                n = len(errors)
+                row = event_counts["onset" if to == 1 else "offset"]
+                for name, value in zip(row, [len(ref), len(est), n, len(ref) - n, len(est) - n]):
+                    row[name] += value
         comparable = int(covered.sum())
         output.append(
             dict(
@@ -276,6 +335,14 @@ def match_force(pred, e, cal):
                 analog_samples=len(ta),
                 covered_n=comparable,
                 unknown_n=len(ta) - comparable,
+                missing_marker_n=int((~visible.all(1)).sum()),
+                multiple_feet_n=int((within.sum(1) > 1).sum()),
+                coverage_geometry="center_with_opposite_segment_veto"
+                if "endpoints" in pred
+                else "center_only_proxy",
+                opposite_segment_ambiguous_n=int(overlap.sum()),
+                event_counts=event_counts,
+                timing_match_limit_s=0.1,
                 cop_n=int(use.sum()),
                 contact_agreement=float((loaded[covered] == guess[covered]).mean())
                 if comparable

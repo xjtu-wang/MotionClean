@@ -161,14 +161,37 @@ def infer_terrain(events, tolerance=0.045):
 
 
 def support_margin(com, points, valid):
-    """Approximate signed distance outside the convex hull via 32 supporting directions."""
-    theta = np.arange(32) * np.pi / 16
-    d = np.c_[np.cos(theta), np.sin(theta)]
-    projections = points[:, :, :2] @ d.T
-    max_projection = np.max(np.where(valid[:, :, None], projections, -np.inf), axis=1)
-    margin = (com[:, :2] @ d.T - max_projection).max(1)
-    margin[~valid.any(1)] = np.nan
-    return margin
+    """Exact signed distance to the planar hull of a small set of foot points.
+
+    Supporting lines are found using all vertex pairs. Degenerate one- and
+    two-point hulls have no interior. Positive means outside the hull.
+    """
+    p = points[:, :, :2] - com[:, None, :2]
+    ok = valid & np.isfinite(p).all(-1)
+    distance = np.where(ok, np.linalg.norm(p, axis=-1), np.inf).min(1)
+    outside = np.zeros(len(com), bool)
+    dimension2 = np.zeros(len(com), bool)
+    for i, j in zip(*np.triu_indices(p.shape[1], k=1)):
+        x = p[:, i]
+        d = p[:, j] - x
+        length2 = np.sum(d * d, axis=-1)
+        pair = ok[:, i] & ok[:, j] & (length2 > 1e-16)
+        normal = np.c_[-d[:, 1], d[:, 0]]
+        offset = np.sum(x * normal, axis=1)
+        signed = np.einsum("nki,ni->nk", p, normal) - offset[:, None]
+        low = np.where(ok, signed, np.inf).min(1)
+        high = np.where(ok, signed, -np.inf).max(1)
+        # Every valid point lies on the same side of a hull edge.
+        positive = low >= -1e-12
+        negative = high <= 1e-12
+        boundary = pair & (positive | negative)
+        dimension2 |= pair & (high - low > 1e-12)
+        outside |= pair & ((positive & (offset > 1e-12)) | (negative & (offset < -1e-12)))
+        along = np.clip(-np.sum(x * d, axis=-1) / np.maximum(length2, 1e-16), 0, 1)
+        dist = np.linalg.norm(x + along[:, None] * d, axis=1)
+        distance = np.minimum(distance, np.where(boundary, dist, np.inf))
+    distance[~ok.any(1)] = np.nan
+    return np.where(dimension2 & ~outside, -distance, distance)
 
 
 def prop_geometry(m, i, sl):

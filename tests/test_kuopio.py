@@ -108,3 +108,38 @@ def test_c3d_with_analog_plate_round_trip(tmp_path):
     assert len(m["time"]) == 100 and e["force"].shape == (1, 1000, 3)
     assert calibrate(e, 70.0)["sign"] == -1
     np.testing.assert_allclose(m["feet"], 0.05)
+
+
+def test_missing_second_foot_cannot_increase_coverage():
+    pred, e = sensor_control()
+    cal = calibrate(e, 70.0)
+    e["force"][0, :250] = e["force"][0, 750:] = 0
+    feet = np.repeat(pred["center"][:, :, None, :], 2, axis=2)
+    feet[:, :, :, 1] = np.array([-0.105, 0.105])[:, None]
+    feet[:, 0, :, 0] = -0.10
+    feet[28:72, 1, :, 0] = 0.10
+    feet[28:72, 1, :, 2] = 0.02
+    before = match_force(predict_markers(pred["time"], feet), e, cal)[0]
+    assert (before["covered_n"], before["cop_n"]) == (560, 60)
+    feet[28:72, 1, 1] = np.nan
+    after = match_force(predict_markers(pred["time"], feet), e, cal)[0]
+    assert after["covered_n"] <= 560 and after["cop_n"] <= 60 and after["missing_marker_n"] >= 440
+    pred["contact"][42:45, 0] = False
+    out = match_force(pred, e, cal)[0]
+    for name in ("onset", "offset"):
+        assert out["event_counts"][name] == dict(predicted=2, reference=1, matched=1, missed=0, extra=1)
+
+
+@pytest.mark.parametrize("offset", [0.0, 0.002])
+def test_partial_foot_on_plate_veto(offset):
+    pred, e = sensor_control()
+    cal = calibrate(e, 70.0)
+    e["force"][0, :250] = e["force"][0, 750:] = 0
+    feet = pred["endpoints"]
+    feet[:, 0, :, 0] = -0.10
+    feet[28:72, 1, :, 0] = 0.10
+    feet[28:72, 1, :, 1] = np.array([0.144, 0.354]) + offset
+    feet[28:72, 1, :, 2] = 0.02
+    r = match_force(predict_markers(pred["time"], feet), e, cal)[0]
+    assert (r["covered_n"], r["cop_n"]) == (560, 60)
+    assert r["opposite_segment_ambiguous_n"] == (440 if offset else 0)

@@ -127,3 +127,16 @@ def test_no_clock_leak_and_valid_interpolated_fk(clean, d):
             np.testing.assert_allclose(dist, np.linalg.norm(node.offset), atol=1e-8)
     for m in (fill, hidden):
         assert not quality_scan(features(m), "A0")["events"]
+
+
+def test_catchup_preserved_at_a_new_cut(still):
+    from motionclean.evaluate import inject
+
+    still.xyz[:, :, 0] += 0.4 * still.time[:, None]
+    m, key = inject(still, "freeze300", 113, start=150)
+    a = quality_scan(features(m), "A4sim")
+    assert a["cut_edges"] == [186] and a["review_intervals"] == [(150, 186)]
+    assert next(e for e in a["events"] if e["reason"] == "freeze_catchup")["evidence"][1] == 187
+    q = quality_scan(features(m), cut_edges=[186])
+    assert not q["review_intervals"]
+    assert not a["invalid_frames"]

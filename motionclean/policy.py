@@ -34,19 +34,28 @@ def duration(r):
 
 def _draw(records, budget, seed):
     """Select whole source centers in seeded chunks, never changing the parent window."""
-    rng = np.random.default_rng(seed)
     chunks = []
     for r in records:
         stride = max(1, round(3 / r["dt"]))
         for start in range(r["center_start"], r["center_end"], stride):
             chunks.append(dict(r, center_start=start, center_end=min(start + stride, r["center_end"])))
-    rng.shuffle(chunks)
+
+    def priority(r):
+        return stable_seed(
+            (r.get("source"), r.get("parent_take", r.get("take")), r["center_start"], r["center_end"]),
+            seed,
+        )
+
+    chunks.sort(key=priority)
     out = []
     for r in chunks:
         take = min(r["center_end"] - r["center_start"], int(np.floor((budget + 1e-9) / r["dt"])))
         if take <= 0:
             continue
-        j = int(rng.integers(r["center_start"], r["center_end"] - take + 1))
+        j = r["center_start"]
+        if take < r["center_end"] - r["center_start"]:
+            rng = np.random.default_rng(priority(r))
+            j = int(rng.integers(j, r["center_end"] - take + 1))
         chosen = dict(r, center_start=j, center_end=j + take)
         out.append(chosen)
         budget -= duration(chosen)
@@ -116,7 +125,7 @@ def cohorts(views, seed, robot_views=None):
         full["AB_robot"] = robot_views
     seconds = {name: sum(map(duration, items)) for name, items in full.items()}
     budget = min(seconds.values())
-    equal = {k: _draw(v, budget, stable_seed("uniform/" + k, seed)) for k, v in full.items()}
+    equal = {k: _draw(v, budget, stable_seed("uniform", seed)) for k, v in full.items()}
     groups = defaultdict(lambda: defaultdict(list))
     for arm, items in full.items():
         for r in items:
@@ -132,7 +141,7 @@ def cohorts(views, seed, robot_views=None):
             )
         )
         for arm in full:
-            matched[arm].extend(_draw(table[arm], target, stable_seed((fam, diff, arm), seed)))
+            matched[arm].extend(_draw(table[arm], target, stable_seed((fam, diff), seed)))
     return dict(full=full, equal_random=equal, matched=matched), matching
 
 
@@ -207,25 +216,43 @@ def commands(config, cohort, seed, job):
     ]
 
 
-def paired_cluster(rows_in, baseline, candidate, metric, seed=32, n_boot=2000):
+def paired_cluster(rows_in, baseline, candidate, metric, seed=32, n_boot=2000, *, planned=None):
     """Cluster bootstrap over the same takes and independent variation over paired seeds."""
     by = {}
+    seen = set()
     for r in rows_in:
-        if r["arm"] not in (baseline, candidate) or r.get(metric) is None:
+        if r["arm"] not in (baseline, candidate):
             continue
         key = (r["arm"], r["seed"], r["cluster"])
-        if key in by:
+        if key in seen:
             raise ValueError("aggregate repeated trials per seed and cluster before inference")
+        seen.add(key)
+        if r.get(metric) is None:
+            continue
         v = float(r[metric])
         if not np.isfinite(v):
             raise ValueError("nonfinite outcome")
         by[key] = v
-    seeds = sorted({x[1] for x in by})
-    clusters = sorted({x[2] for x in by})
+    grid = (
+        seen
+        if planned is None
+        else {(r["arm"], r["seed"], r["cluster"]) for r in planned if r["arm"] in (baseline, candidate)}
+    )
+    if not seen <= grid:
+        raise ValueError("unplanned paired scores")
+    seeds = sorted({x[1] for x in grid})
+    clusters = sorted({x[2] for x in grid})
     if not seeds or not clusters:
         return dict(status="insufficient_labels", paired_seeds=0, delta=None)
     if len(by) != 2 * len(seeds) * len(clusters):
-        return dict(status="insufficient_labels", reason="incomplete paired matrix", delta=None)
+        return dict(
+            status="insufficient_labels",
+            reason="incomplete paired matrix",
+            delta=None,
+            expected=2 * len(seeds) * len(clusters),
+            observed=len(by),
+            missing=2 * len(seeds) * len(clusters) - len(by),
+        )
     d = np.array([[by[candidate, s, c] - by[baseline, s, c] for c in clusters] for s in seeds])
     rng = np.random.default_rng(seed)
 

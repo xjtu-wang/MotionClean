@@ -20,8 +20,13 @@ class Constraint:
     mu: float
 
     def admit(self, frame, observed, *, tolerance=0.025):
+        position = np.asarray(observed.get(self.body_site, []), dtype=float)
         if (
-            self.body_site not in observed
+            position.shape != (3,)
+            or not np.isfinite(position).all()
+            or not np.isfinite(self.point).all()
+            or not np.isfinite(tolerance)
+            or tolerance < 0
             or not self.start <= frame < self.end
             or np.linalg.norm(np.asarray(observed[self.body_site]) - self.point) > tolerance
         ):
@@ -31,7 +36,7 @@ class Constraint:
 
 def dependency(flat, alternative, negative, *, trusted, duration_s, impact=False):
     """Provisional synthetic diagnostic. Missing inertia or alternative evidence forces review."""
-    if not trusted or impact or duration_s < 0.12:
+    if not trusted or impact or not np.isfinite(duration_s) or duration_s < 0.12 or not len(flat):
         return "uncertain"
     if any(r is None or not np.isfinite(r) for r in flat):
         return "uncertain"

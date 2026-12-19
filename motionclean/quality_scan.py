@@ -350,6 +350,8 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut
         add(j + 1, j + 2, 2, "clock_gap", "clock", (f["time"][j + 1] - f["time"][j]) / dt, edge=True)
 
     if mode != "A0":
+        source_cuts = cuts.copy()
+        original = f
         for a, b in ranges(f["valid"], frame, f["time"], dt, cuts.copy()):
             if b - a < 2:
                 add(a, b, 1, "insufficient_context", "all", 1)
@@ -425,7 +427,11 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut
                 j = i + int(np.argmax(residual[i:k]))
                 add(a + i, a + k, 1, "prediction_residual", "root", residual[j] / pred, a + j, 2)
             # Exact repeats require a subsequent catch-up and independent prior motion.
-            moving = np.c_[f["body_step"][a + 1 : b], angle[a + 1 : b]]
+            # A catch-up can itself cause a cut. Admit the raw release increment as
+            # evidence about the preceding exact repeats, never in a derivative.
+            release_at_cut = b < n and cuts[b] and not source_cuts[b] and mask[b] != 2 and f["valid"][b]
+            stop = b + int(release_at_cut)
+            moving = np.c_[original["body_step"][a + 1 : stop], original["angle"][a + 1 : stop]]
             duration = max(2, round(t.freeze_s / dt))
             for ch in np.flatnonzero((moving < 1e-7).sum(0) >= duration):
                 if not len(moving) or (ch and np.max(moving[:, ch]) < t.catchup_rad):
@@ -446,6 +452,8 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut
                             release / limit,
                             a + hi,
                         )
+                        if a + 1 + hi == b and release_at_cut:
+                            events[-1]["evidence"][1] = int(frame[b]) + 1
             for i, k in ranges(f["prox"][a:b] < 0.022):
                 add(
                     a + i,

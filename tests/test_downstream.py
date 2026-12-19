@@ -192,3 +192,60 @@ def test_robot_selection_reapplies_context_without_mutating_AB():
     views = [dict(v, view=name) for name in ("minimum", "quality_pool", "b_only", "flat_candidate")]
     tables, groups = cohorts(views, 25, chosen)
     assert "AB_robot" in tables["matched"] and groups[0]["target_s"] == pytest.approx(0.11)
+
+
+def test_equal_pool_sampling_and_missing_hard_takes():
+    views = [
+        dict(
+            view=v,
+            parent_take=f"t{i}",
+            split="development",
+            family="walk",
+            difficulty="slow",
+            center_start=30,
+            center_end=1234 if v != "flat_candidate" else 478,
+            dt=0.01,
+        )
+        for v in ["minimum", "quality_pool", "b_only", "flat_candidate"]
+        for i in range(4)
+    ]
+    pools, _ = cohorts(views, 45)
+    for mode in ("equal_random", "matched"):
+
+        def ids(arm):
+            return [(r["parent_take"], r["center_start"], r["center_end"]) for r in pools[mode][arm]]
+
+        assert ids("minimum") == ids("A") == ids("B")
+    cells = [
+        dict(arm=arm, seed=s, cluster=k, value=(0.5 if arm == "a" else (0.65 if k < 2 else 0.0)))
+        for s in range(3)
+        for k in range(3)
+        for arm in ("a", "b")
+    ]
+    assert paired_cluster(cells, "a", "b", "value")["delta"] == pytest.approx(-1 / 15)
+    for row in cells:
+        if row["cluster"] == 2:
+            row["value"] = None
+    assert paired_cluster(cells, "a", "b", "value")["missing"] == 6
+    assert (
+        paired_cluster([r for r in cells if r["value"] is not None], "a", "b", "value", planned=cells)[
+            "delta"
+        ]
+        is None
+    )
+
+
+def test_equal_finite_points_and_target_identity():
+    cfg, s, t, r = reference()
+    r["xyz"][9, 0, 0] = 0.07
+    cut = dict(r, xyz=r["xyz"].copy())
+    cut["xyz"][9, 0] = np.nan
+    pair = common_interior(s, (t, r), (t, cut), cfg, cfg, 2)["common_interior"]
+    assert pair["full"]["paired_points"] == pair["cut"]["paired_points"] == 31
+    assert pair["coverage"]["full_only"] == 1 and pair["cut"]["status"] == "insufficient_labels"
+    other = common_interior(
+        s, (t, r), (dict(t, xyz=t["xyz"] + 0.5), dict(r, xyz=r["xyz"] + 0.5)), cfg, cfg, 2
+    )["common_interior"]
+    assert other["coverage"]["target_changed"] == 32 and other["full"]["paired_points"] == 0
+    with pytest.raises(ValueError, match="names"):
+        common_interior(s, (t, r), (dict(t, names=["x", "b"]), dict(r, names=["x", "b"])), cfg, cfg, 2)
