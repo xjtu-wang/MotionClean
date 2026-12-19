@@ -77,8 +77,10 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel in ("speed", "register", "stance-raw", "clock-raw", "moments-raw"):
-        if panel == "moments-raw":
+    if panel in ("speed", "register", "stance-raw", "clock-raw", "moments-raw", "sensitivity-raw"):
+        if panel == "sensitivity-raw":
+            from .gait_sensitivity import ARMS, run
+        elif panel == "moments-raw":
             from .gait_feasibility import ARMS, run
         elif panel == "clock-raw":
             from .gait_clock import SCHEDULES as ARMS
@@ -273,6 +275,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "sensitivity-raw":
+            from .gait_sensitivity import raw_summary
+
+            save(dest, raw_summary(pack), receipt)
+            return
         if receipt["panel"] == "moments-raw":
             from .gait_feasibility import raw_summary
 
@@ -426,6 +433,7 @@ if __name__ == "__main__":
             "anchor-ik",
             "clock-raw",
             "moments-raw",
+            "sensitivity-raw",
             "change-batch",
             "change-single",
             "change-ik",
