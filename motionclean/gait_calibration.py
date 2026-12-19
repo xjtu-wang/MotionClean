@@ -67,7 +67,7 @@ def fit(train, held, *, ridge=0.25, centers=True):
     a = np.concatenate([row.columns[:, :, :n] for row in train])
     b = np.concatenate([row.target for row in train])
     if len(b) < n:
-        raise ValueError("insufficient unbracketed flight samples")
+        raise ValueError("insufficient interior flight samples")
     x = np.zeros(n)
     for _ in range(8):
         err = norm(b + a @ x)
@@ -82,6 +82,8 @@ def fit(train, held, *, ridge=0.25, centers=True):
 
 
 def parameters(row, coeff):
+    if np.shape(coeff) != (15,) or not np.isfinite(coeff).all() or np.max(np.abs(coeff)) > 1 + 1e-10:
+        raise ValueError("coefficients outside the assumed interval")
     mass = row.mass.copy()
     mass[1:] *= 1 + 0.25 * coeff[:7]
     mass[0] = 1.0 - mass[1:].sum()
@@ -99,7 +101,7 @@ def correction(row, coeff):
 def observed_changes(t, w, delta):
     """Change only COM-local tests, leaving the original capture immutable."""
     alternate = copy(t)
-    if delta.shape != t.com.shape:
+    if delta.shape != t.com.shape or not np.isfinite(delta[np.isfinite(t.com).all(1)]).all():
         raise ValueError("changed source length")
     alternate.com = t.com + delta
     flags = point_flags(alternate)
