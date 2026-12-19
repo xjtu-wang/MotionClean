@@ -60,12 +60,15 @@ class SceneConfig:
     terrain_mode: str = "local"
     posture_review: bool = True
     verify_empty: bool = False
+    guard_empty: bool = False
 
     @classmethod
     def from_snapshot(cls, params):
         return cls(**{"terrain_mode": "global", **params})
 
     def __post_init__(self):
+        if type(self.guard_empty) is not bool or (self.guard_empty and not self.verify_empty):
+            raise ValueError("guard_empty requires verify_empty")
         if type(self.verify_empty) is not bool:
             raise ValueError("invalid no-contact replay option")
         if self.terrain_mode not in ("local", "global") or type(self.posture_review) is not bool:
@@ -377,6 +380,7 @@ def _contact_schedule(f, grounded, step, *, verify_empty=False):
             ):
                 flight[a:b] = True
     scheduled = (f["frame"] % step == 0) | dense
+    extra = np.zeros(n, bool)
     if verify_empty:
         # The duration of a gap is not a certificate of free flight. Check
         # every previously unsolved no-contact sample, even on a long arc.
@@ -384,7 +388,7 @@ def _contact_schedule(f, grounded, step, *, verify_empty=False):
         extra = ~scheduled & ~grounded.any(1) & (f["span"] >= 0)
         dense |= extra
         scheduled |= extra
-    return scheduled, dense, landing, gap, flight
+    return scheduled, dense, landing, gap, flight, extra
 
 
 def _slide_evidence(f, grounded):
@@ -442,7 +446,7 @@ def replay_dynamics(f, config=SceneConfig(), every_frame=False):
     status = np.full(n, "not_sampled", dtype="<U20")
     eligible = f["derivative_ok"] & np.isfinite(f["plane"]) & (f["span"] >= 0)
     grounded = f["active"] & (np.abs(f["sites"][:, :, 2] - f["plane"][:, None]) <= config.tolerance)
-    scheduled, dense, land, gap, flight = _contact_schedule(
+    scheduled, dense, land, gap, flight, extra = _contact_schedule(
         f, grounded, step, verify_empty=config.verify_empty
     )
     slide = _slide_evidence(f, grounded)
@@ -500,6 +504,7 @@ def replay_dynamics(f, config=SceneConfig(), every_frame=False):
         d_stride=np.array(step),
         d_verify_empty=np.array(config.verify_empty),
         d_dense=dense,
+        d_empty_extra=extra,
         contact_gap=gap,
         flight=flight,
         **slide,
@@ -533,7 +538,7 @@ def _v4_flags(f, variant, omitted):
     return out & (f["span"] >= 0), terrain & (f["span"] >= 0)
 
 
-def _force_disagreement(f, sl, limit):
+def _force_disagreement(f, sl, limit, *, guard_empty=False):
     high = (f["dynamic"][sl] > limit) | (f["d_status"][sl] == "solver_failed")
     stride = int(f["d_stride"])
     if stride == 1:
@@ -542,7 +547,12 @@ def _force_disagreement(f, sl, limit):
     # measured low residual with an adjacent high sparse sample.
     dense = f["d_dense"][sl]
     sparse = maximum_filter1d((high & ~dense).astype(np.uint8), stride) > 0
-    return high | (sparse & ~dense & (f["d_status"][sl] == "not_sampled") & f["derivative_ok"][sl])
+    propagate = ~dense & (f["d_status"][sl] == "not_sampled")
+    if guard_empty:
+        # Retain earlier intervals of disagreement in the optional one-way
+        # audit. The extra point estimate is still recorded independently.
+        propagate |= f["d_empty_extra"][sl]
+    return high | (sparse & propagate & f["derivative_ok"][sl])
 
 
 def _object_interactions(f, sl, config, trigger):
@@ -634,7 +644,9 @@ def classify(f, config=SceneConfig(), variant="G+D+V", trigger=None):
             status = np.ones(b - a, np.int8)
             status[base & nearby & guard & ~f["edge"][sl]] = 2
             if use_d:
-                disagreement = _force_disagreement(f, sl, config.dynamic_limit)
+                disagreement = _force_disagreement(
+                    f, sl, config.dynamic_limit, guard_empty=config.guard_empty
+                )
                 if omitted != "slide":
                     disagreement |= f["slide_review"][sl]
                 conflict[sl] = disagreement & trigger[sl] & (status == 2)

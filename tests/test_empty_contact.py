@@ -81,3 +81,35 @@ def test_reuse_resolves_empty_frames_in_both_caches(tmp_path, fixture_path):
         assert d["d_verify_empty"]
         for key in ("d_status", "dynamic", "support", "conflict", "cut_edges"):
             np.testing.assert_array_equal(d[key], g[key])
+
+
+@pytest.mark.parametrize("ballistic", [True, False])
+def test_additional_probe_cannot_override_earlier_review_in_one_way_mode(ballistic):
+    from motionclean.scene_controls import _motion
+
+    m = control_motion("static", 60)
+    raw = m.raw.copy()
+    x = np.clip((m.time - 2) / 0.4, 0, 1)
+    raw[:, 2] += 0.5 * 9.81 * 0.4**2 * x * (1 - x) if ballistic else 0.075 * np.sin(np.pi * x) ** 2
+    m = _motion(m, m.nodes, raw, 60)
+    results = []
+    for cfg in (
+        SceneConfig(),
+        SceneConfig(verify_empty=True),
+        SceneConfig(verify_empty=True, guard_empty=True),
+    ):
+        f, _ = scene_scan(m, np.zeros(len(m.frames)), cfg)
+        f.update(classify(f, cfg, "fusion"))
+        results.append(flat_mask(f))
+        if cfg.guard_empty:
+            t = run_arms(m, f, cfg, priors=("reference",), sweep=False)
+            np.testing.assert_array_equal(t.masks["reference", "toe", "source", "force"], results[-1])
+    old, recheck, guard = results
+    np.testing.assert_array_equal(guard, old & recheck)
+    if ballistic:
+        assert guard[124:141].all()
+    else:
+        assert not f["flight"].any()
+        assert recheck[131:134].all()
+        assert not guard[131:134].any()
+        assert (f["dynamic"][131:134] < 0.14).all()

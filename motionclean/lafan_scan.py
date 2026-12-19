@@ -187,6 +187,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--verify-empty", action="store_true", help="solve every eligible no-contact frame"
     )
+    parser.add_argument(
+        "--guard-empty",
+        action="store_true",
+        help="also retain original sparse conflicts during no-contact replay",
+    )
     parser.add_argument("--dynamics-hz", type=float, default=SceneConfig.dynamics_hz)
     parser.add_argument("--terrain-mode", choices=("global", "local"), default="local")
     args = parser.parse_args()
@@ -194,7 +199,10 @@ if __name__ == "__main__":
         args.archive,
         args.dest,
         SceneConfig(
-            terrain_mode=args.terrain_mode, verify_empty=args.verify_empty, dynamics_hz=args.dynamics_hz
+            terrain_mode=args.terrain_mode,
+            verify_empty=args.verify_empty or args.guard_empty,
+            guard_empty=args.guard_empty,
+            dynamics_hz=args.dynamics_hz,
         ),
         args.workers,
     )

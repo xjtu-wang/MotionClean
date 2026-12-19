@@ -46,6 +46,7 @@ class Schedule:
     parts: tuple
     gap: np.ndarray
     flight: np.ndarray
+    retain: np.ndarray
 
     def decision(self, high):
         high = high & self.scheduled
@@ -57,7 +58,8 @@ class Schedule:
             if not sparse.any():
                 continue
             near = maximum_filter1d(sparse, self.stride) > 0
-            conflicts[a:b] |= near & ~self.dense[a:b] & ~self.scheduled[a:b] & self.eligible[a:b]
+            inherited = (~self.dense[a:b] & ~self.scheduled[a:b]) | self.retain[a:b]
+            conflicts[a:b] |= near & inherited & self.eligible[a:b]
         return self.gate & ~conflicts
 
 
@@ -65,7 +67,9 @@ def schedule(f, cfg, source, eligible, distance):
     """Reschedule after changing a contact. The old mask is never filled across holes."""
     stride = max(1, round(1 / float(f["dt"]) / cfg.dynamics_hz)) if source == "source" else 1
     on = contacts(f, cfg)
-    sampled, dense, _, gap, flight = _contact_schedule(f, on, stride, verify_empty=cfg.verify_empty)
+    sampled, dense, _, gap, flight, extra = _contact_schedule(
+        f, on, stride, verify_empty=cfg.verify_empty
+    )
     slide = _slide_evidence(f, on)
     solved = eligible & sampled
     counts = np.where(on.any(1), "solved", "flight_check")
@@ -78,6 +82,7 @@ def schedule(f, cfg, source, eligible, distance):
         d_stride=np.array(stride),
         d_verify_empty=np.array(cfg.verify_empty),
         d_dense=dense,
+        d_empty_extra=extra,
         d_status=np.where(solved, counts, "not_sampled"),
         dynamic=np.where(solved, 0.0, np.nan),
         mu=np.array(cfg.friction),
@@ -89,7 +94,9 @@ def schedule(f, cfg, source, eligible, distance):
             np.testing.assert_array_equal(f[field], state[field])
     quality = f["valid"] & (f["quality"] == 0)
     gate = quality & flat_mask(state)
-    result = Schedule(solved, dense, eligible, gate, stride, tuple(_spans(f)), gap, flight)
+    result = Schedule(
+        solved, dense, eligible, gate, stride, tuple(_spans(f)), gap, flight, extra & cfg.guard_empty
+    )
     # Independent production classifier replay checks the accelerated gate.
     state["dynamic"] = np.where(solved, distance, np.nan)
     state.update(classify(state, cfg, "fusion"))

@@ -35,6 +35,11 @@ def main():
             cmd.add_argument(
                 "--verify-empty", action="store_true", help="solve every eligible no-contact frame"
             )
+            cmd.add_argument(
+                "--guard-empty",
+                action="store_true",
+                help="also retain original sparse conflicts during no-contact replay",
+            )
             cmd.add_argument("--dynamics-hz", type=float, default=SceneConfig.dynamics_hz)
             cmd.add_argument("--terrain-mode", choices=["global", "local"], default="local")
             cmd.add_argument("--mu", type=float, default=0.6)
@@ -56,7 +61,8 @@ def main():
         cfg = SceneConfig(
             friction=a.mu,
             terrain_mode=a.terrain_mode,
-            verify_empty=a.verify_empty,
+            verify_empty=a.verify_empty or a.guard_empty,
+            guard_empty=a.guard_empty,
             dynamics_hz=a.dynamics_hz,
             smooth_s=a.smooth,
             tolerance=a.contact_tol,

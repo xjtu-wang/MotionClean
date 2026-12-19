@@ -88,7 +88,7 @@ def _scan_one(item):
             )
         if reuse:
             previous_config = SceneConfig.from_snapshot(old_cfg)
-            reschedule = any(
+            reschedule = (config.guard_empty and "d_empty_extra" not in prev) or any(
                 getattr(previous_config, key) != getattr(config, key)
                 for key in ("friction", "dynamics_hz", "verify_empty")
             )
