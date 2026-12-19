@@ -207,18 +207,21 @@ def _duplicates(ledger, a, b, xyz, scale):
         )
 
 
-def _jitter(ledger, a, dx, names, scale):
+def _jitter(ledger, a, dx, names, scale, *, amplitude=1.0, min_fraction=0.4608):
+    """The keyword overrides are used only by paired threshold replays."""
+    if not np.isfinite(amplitude) or amplitude <= 0 or not 0 < min_fraction <= 1:
+        raise ValueError("invalid jitter sensitivity")
     dt = ledger.motion.dt
     w = max(5, round(0.095 / dt))
     v = norm(dx)
-    rev = (cosine(dx[:-1], dx[1:]) < -0.5) & (np.minimum(v[:-1], v[1:]) > 0.003 * scale)
+    rev = (cosine(dx[:-1], dx[1:]) < -0.5) & (np.minimum(v[:-1], v[1:]) > 0.003 * scale * amplitude)
     if len(dx) < w - 1:
         return np.zeros(len(dx) + 1)
     count = uniform_filter1d(rev.astype(float), w - 2, axis=0, mode="constant")
     # RMS amplitude of the deviation from the midpoint of the two neighbors.
     amp = norm((dx[1:] - dx[:-1]) * 0.5)
     rms = np.sqrt(np.maximum(0, uniform_filter1d(amp**2, w - 2, axis=0, mode="constant")))
-    score = np.minimum(count / 0.4608, rms / (0.00432 * scale))
+    score = np.minimum(count / min_fraction, rms / (0.00432 * scale * amplitude))
     near = maximum_filter1d(score, w - 2, axis=0, mode="constant")
     hit = rev & (near >= 1.0)
     for i in np.flatnonzero(hit.any(0)):
