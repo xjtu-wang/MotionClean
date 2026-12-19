@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from .core import interval, ranges
+from .core import edge_mask, interval, ranges
 from .ingest import Motion
 
 LABELS = ("pass", "uncertain", "corrupt")
@@ -121,6 +121,9 @@ def features(m: Motion):
     f["angle"] = np.full((n, k), np.nan)
     f["local_residual"] = np.full((n, k), np.nan)
     f["vector"] = np.full((n, 3), np.nan)
+    f["repeat_lags"] = np.full((n, 3), np.nan)
+    f["clock_valid"] = m.clock_valid
+    f["human_valid"] = m.human_valid
     for a, b in m.pieces():
         p = root[a:b]
         sl = slice(a + 1, b)
@@ -153,9 +156,10 @@ def features(m: Motion):
                     f["drift"][a + half : b - half] = env[2 * half :] - env[: -2 * half]
         # Compare root-relative poses at lags. Exact repeats alone are never a defect.
         rel = m.xyz[a:b, articulated] - p[:, None]
-        for lag in (round(0.5 / m.dt), round(1 / m.dt), round(2 / m.dt)):
+        for i, lag in enumerate((round(0.5 / m.dt), round(1 / m.dt), round(2 / m.dt))):
             if 0 < lag < len(rel):
                 r = np.sqrt(np.mean((rel[lag:] - rel[:-lag]) ** 2, axis=(1, 2)))
+                f["repeat_lags"][a + lag : b, i] = r
                 f["repeat"][a + lag : b] = np.fmin(f["repeat"][a + lag : b], r)
     v = f["jump"] / f["dt_step"]
     f["activity"] = np.array(np.nanquantile(v, 0.95) if np.isfinite(v).any() else 0.0)
@@ -198,10 +202,10 @@ def fit_calibration(records, min_takes=3):
     return result
 
 
-def height_hints(f, mask, thresholds):
+def height_hints(f, mask, thresholds, cuts=None):
     """Report offsets from a local low envelope. No measured surface, no mask changes."""
     hints = []
-    for a, b in ranges(f["valid"] & (mask != 2), f["frame"], f["time"], float(f["dt"])):
+    for a, b in ranges(f["valid"] & (mask != 2), f["frame"], f["time"], float(f["dt"]), cuts):
         h = f["height"][a:b]
         if np.isfinite(h).sum() < 5:
             continue
@@ -232,7 +236,47 @@ def height_hints(f, mask, thresholds):
     return sorted(hints, key=lambda r: r["start"])
 
 
-def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
+def intact_features(f, mask, cut_edges):
+    """Rebuild window-dependent evidence independently on each usable piece.
+
+    Raw one- and two-step deltas survive only when every operand is in this piece.
+    The old v3 cache contains minimum repeat scores only. For that cache abstain
+    until the longest lag is in the piece rather than borrowing outside poses.
+    """
+    from scipy.ndimage import percentile_filter
+
+    dt = float(f["dt"])
+    out = dict(f)
+    valid = f["valid"] & (mask != 2)
+    widths = dict(
+        dt_step=1, jump=1, body_step=1, sync=1, vector=1, angle=1, residual=2, local_residual=2, jerk=3
+    )
+    for name in (*widths, "drift", "repeat"):
+        out[name] = np.full_like(f[name], np.nan)
+    if "repeat_lags" in f:
+        out["repeat_lags"] = np.full_like(f["repeat_lags"], np.nan)
+    w = max(2, round(0.30 / dt))
+    half = max(w, round(0.75 / dt))
+    for a, b in ranges(valid, f["frame"], f["time"], dt, cut_edges):
+        for name, k in widths.items():
+            out[name][a + k : b] = f[name][a + k : b]
+        if b - a > 2 * half:
+            h = f["height"][a:b]
+            if np.isfinite(h).all():
+                env = percentile_filter(h, percentile=15, size=w, mode="nearest")
+                out["drift"][a + half : b - half] = env[2 * half :] - env[: -2 * half]
+        if "repeat_lags" in f:
+            for i, s in enumerate((0.5, 1.0, 2.0)):
+                start = a + round(s / dt)
+                out["repeat_lags"][start:b, i] = f["repeat_lags"][start:b, i]
+            out["repeat"][a:b] = np.fmin.reduce(out["repeat_lags"][a:b], axis=1)
+        else:
+            start = a + round(2 / dt)
+            out["repeat"][start:b] = f["repeat"][start:b]
+    return out
+
+
+def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None, *, cut_edges=None):
     if mode not in MODES:
         raise ValueError(mode)
     t = thresholds
@@ -241,23 +285,33 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
     mask = np.zeros(n, np.int8)
     events = []
     dt = float(f["dt"])
+    cuts = edge_mask(frame, cut_edges).copy()
+    cuts[1:] |= (np.diff(frame) != 1) | (np.diff(f["time"]) > 1.5 * dt)
     adaptive = mode in {"A2", "A4", "A4sim"}
     learned = (calibration or {}).get(str(f["group"])) if adaptive else None
     pred = learned["residual"] if learned else t.prediction_m
     rad = learned["angle"] if learned else t.local_step_rad
 
-    def add(a, b, level, kind, part, score, peak=None, context=1):
+    def add(a, b, level, kind, part, score, peak=None, context=1, *, edge=False):
         if a >= b:
             return
-        mask[a:b] = np.maximum(mask[a:b], level)
+        if edge:
+            cuts[a] = True
+        else:
+            mask[a:b] = np.maximum(mask[a:b], level)
         start, end = interval(frame, a, b)
         lo, hi = int(frame[a]), int(frame[b - 1]) + 1
         for _ in range(context):
             left = a - (start - lo) - 1
             right = b + (hi - end)
-            if left >= 0 and frame[left] == lo - 1 and f["valid"][left]:
+            if (
+                left >= 0
+                and frame[left] == lo - 1
+                and f["valid"][left]
+                and (not cuts[left + 1] or (edge and left + 1 == a))
+            ):
                 lo -= 1
-            if right < n and frame[right] == hi and f["valid"][right]:
+            if right < n and frame[right] == hi and f["valid"][right] and not cuts[right]:
                 hi += 1
         events.append(
             dict(
@@ -266,6 +320,9 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
                 peak=int(frame[a if peak is None else peak]),
                 evidence=[lo, hi],
                 status=LABELS[level],
+                action="cut"
+                if edge
+                else ("invalidate" if level == 2 else "review" if level else "hint"),
                 reason=kind,
                 part=str(part),
                 score=float(score),
@@ -284,15 +341,16 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
                 evidence=[lo - 1, hi + 1],
                 status="corrupt",
                 reason="missing_frames",
+                action="missing",
                 part="all",
                 score=hi - lo,
             )
         )
     for j in np.flatnonzero((np.diff(f["time"]) > 1.5 * dt) & (np.diff(frame) == 1)):
-        add(j + 1, j + 2, 1, "clock_gap", "clock", (f["time"][j + 1] - f["time"][j]) / dt)
+        add(j + 1, j + 2, 2, "clock_gap", "clock", (f["time"][j + 1] - f["time"][j]) / dt, edge=True)
 
     if mode != "A0":
-        for a, b in ranges(f["valid"], frame, f["time"], dt):
+        for a, b in ranges(f["valid"], frame, f["time"], dt, cuts.copy()):
             if b - a < 2:
                 add(a, b, 1, "insufficient_context", "all", 1)
                 continue
@@ -324,13 +382,11 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
                     "whole_body",
                     jump[j] / t.jump_m,
                     context=2,
+                    edge=not impulse,
                 )
-            suspicious = (np.nan_to_num(residual) > pred) & (jump > 0.025) & (~candidate)
-            for i, k in ranges(suspicious[a:b]):
-                j = a + i + int(np.argmax(residual[a + i : a + k]))
-                if j > a and candidate[j - 1]:
-                    continue
-                add(a + i, a + k, 1, "prediction_residual", "root", residual[j] / pred, j, 2)
+        # Isolate independent one-joint failures after removing whole-body discontinuities.
+        for a, b in ranges(f["valid"] & (mask != 2), frame, f["time"], dt, cuts.copy()):
+            angle, step = f["angle"], f["dt_step"]
             large = (angle[a + 1 : b] > rad) & (
                 angle[a + 1 : b] > t.local_speed_rad_s * step[a + 1 : b, None]
             )
@@ -356,13 +412,23 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
                         angle[peak, joint] / rad,
                         j if impulsive else peak,
                         2,
+                        edge=bool(k - i == 1 and isolated and angle[peak, joint] > 1.35),
                     )
 
+        if cuts.any() or (mask == 2).any():
+            f = intact_features(f, mask, cuts)
+        for a, b in ranges(f["valid"] & (mask != 2), frame, f["time"], dt, cuts):
+            angle = f["angle"]
+            residual = f["residual"][a:b]
+            suspicious = (residual > pred) & (f["jump"][a:b] > 0.025)
+            for i, k in ranges(suspicious):
+                j = i + int(np.argmax(residual[i:k]))
+                add(a + i, a + k, 1, "prediction_residual", "root", residual[j] / pred, a + j, 2)
             # Exact repeats require a subsequent catch-up and independent prior motion.
             moving = np.c_[f["body_step"][a + 1 : b], angle[a + 1 : b]]
             duration = max(2, round(t.freeze_s / dt))
             for ch in np.flatnonzero((moving < 1e-7).sum(0) >= duration):
-                if ch and np.max(moving[:, ch]) < t.catchup_rad:
+                if not len(moving) or (ch and np.max(moving[:, ch]) < t.catchup_rad):
                     continue
                 for lo, hi in ranges(moving[:, ch] < 1e-7):
                     if hi - lo < duration or hi >= len(moving) or lo == 0:
@@ -419,9 +485,9 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
     events.sort(key=lambda e: (e["start"], e["end"], e["reason"]))
     records = []
     for code, label in enumerate(LABELS):
-        for a, b in ranges(mask == code, frame, f["time"], dt):
+        for a, b in ranges(mask == code, frame, f["time"], dt, cuts):
             start, end = interval(frame, a, b)
-            hits = [e for e in events if e["start"] < end and e["end"] > start]
+            hits = [e for e in events if e["start"] < end and e["end"] > start and e["action"] != "cut"]
             records.append(
                 dict(
                     start=start,
@@ -444,11 +510,16 @@ def quality_scan(f, mode="A1", thresholds=Thresholds(), calibration=None):
                     evidence=[e["evidence"]],
                 )
             )
+    hints = height_hints(f, mask, t, cuts) if mode != "A0" else []
     return dict(
         mask=mask,
+        invalid_frames=frame[mask == 2].tolist(),
+        cut_edges=frame[cuts].tolist(),
+        review_intervals=[(e["start"], e["end"]) for e in records if e["status"] == "uncertain"],
+        quality_hints=hints + [e for e in events if e["action"] == "hint"],
         quality_intervals=sorted(records, key=lambda r: r["start"]),
         events=events,
-        hints=height_hints(f, mask, t) if mode != "A0" else [],
+        hints=hints,
         mode=mode,
         thresholds=asdict(t),
         calibration_group=str(f["group"]),

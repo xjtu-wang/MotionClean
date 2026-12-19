@@ -92,8 +92,24 @@ class Motion:
             else []
         )
 
-    def pieces(self, mask=None):
-        return ranges(self.valid if mask is None else self.valid & mask, self.frames, self.time, self.dt)
+    @property
+    def clock_valid(self):
+        """Frame-to-frame clock continuity. A broken edge does not invalidate a pose."""
+        diff = np.diff(self.time)
+        return np.r_[True, (np.diff(self.frames) == 1) & (diff > 0) & (diff <= 1.5 * self.dt)]
+
+    @property
+    def human_valid(self):
+        return self.valid
+
+    @property
+    def prop_valid(self):
+        return {self.names[i]: np.isfinite(self.xyz[:, self.subtree(i)]).all((1, 2)) for i in self.props}
+
+    def pieces(self, mask=None, cut_edges=None):
+        return ranges(
+            self.valid if mask is None else self.valid & mask, self.frames, self.time, self.dt, cut_edges
+        )
 
     def select(self, index):
         values = {
@@ -122,6 +138,9 @@ class Motion:
             frame_range=[int(self.frames[0]), int(self.frames[-1]) + 1],
             samples=len(self.frames),
             valid=int(self.valid.sum()),
+            human_valid=int(self.human_valid.sum()),
+            clock_gaps=self.frames[~self.clock_valid].tolist(),
+            prop_valid={k: int(v.sum()) for k, v in self.prop_valid.items()},
             props=[self.names[i] for i in self.props],
             joints=self.names,
         )
@@ -213,27 +232,42 @@ def parse_channels(body, n, width):
     except ValueError:
         values = np.full((n, width), np.nan)
         for i, line in enumerate(body.rstrip().splitlines()):
-            try:
-                parts = line.split()
-                if len(parts) == width:
-                    values[i] = np.array(parts, dtype=float)
-            except ValueError:
-                continue
+            parts = line.split()
+            if len(parts) == width:
+                for j, token in enumerate(parts):
+                    try:
+                        values[i, j] = float(token)
+                    except ValueError:
+                        pass
     return values
 
 
 def forward(nodes, values, scale, up):
     if not np.isfinite(scale) or scale <= 0:
         raise ValueError("invalid metric scale")
-    valid = np.isfinite(values).all(1)
-    data = np.where(valid[:, None], values, 0)
+    if values.ndim != 2 or values.shape[1] != sum(len(x.channels) for x in nodes):
+        raise ValueError("incorrect channel count")
+    finite = np.isfinite(values)
+    data = np.where(finite, values, 0)
     n, j = len(values), len(nodes)
+    ok = np.ones((n, j), bool)
+    root = (
+        next((i for i, x in enumerate(nodes) if x.name == "Hips"), 0)
+        if nodes[0].name == "Z_UP_WORLD_ORIGIN"
+        else 0
+    )
+    human = {root}
     xyz = np.empty((n, j, 3))
     world = np.empty((n, j, 3, 3))
     local = np.empty((n, j, 4))
     k = 0
     for i, node in enumerate(nodes):
         p = node.parent
+        if p in human:
+            human.add(i)
+        ok[:, i] = finite[:, k : k + len(node.channels)].all(1)
+        if p >= 0:
+            ok[:, i] &= ok[:, p]
         R0 = world[:, p] if p >= 0 else np.broadcast_to(basis(up), (n, 3, 3))
         vel = np.broadcast_to(np.array(node.offset), (n, 3)).copy()
         R = np.broadcast_to(np.eye(3), (n, 3, 3))
@@ -254,10 +288,11 @@ def forward(nodes, values, scale, up):
         xyz[:, i] = (xyz[:, p] if p >= 0 else 0) + np.einsum("nij,nj->ni", R0, vel) * scale
         world[:, i] = R0 @ R
         local[:, i] = Rotation.from_matrix(R).as_quat()
-    valid &= np.isfinite(xyz).all((1, 2))
-    xyz[~valid] = np.nan
-    local[~valid] = np.nan
-    world[~valid] = np.nan
+        ok[:, i] &= np.isfinite(xyz[:, i]).all(1)
+    valid = ok[:, sorted(human)].all(1)
+    xyz[~ok] = np.nan
+    local[~ok] = np.nan
+    world[~ok] = np.nan
     return xyz, local, world, valid
 
 

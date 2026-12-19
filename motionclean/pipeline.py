@@ -10,7 +10,7 @@ from time import perf_counter
 import numpy as np
 
 from .build_views import build_views, unique_seconds, validate_indexes
-from .core import digest, lines, read, write
+from .core import digest, edge_mask, lines, read, write
 from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .quality_scan import MODES, Thresholds, calibration_row, fit_calibration, quality_scan
 from .scene_scan import SceneConfig, classify, replay_dynamics, scene_intervals, scene_scan
@@ -36,6 +36,7 @@ def _scan_one(item):
         af = load_arrays(a_path)
         a = quality_scan(af, mode, levels, cal)
         mask = a.pop("mask")
+        cuts = edge_mask(af["frame"], a["cut_edges"])
         ta = perf_counter() - t0
         # An A change that adds/removes a corrupt cut invalidates derivative windows.
         previous = None if base is None else read(base / "records" / path.name)
@@ -45,6 +46,9 @@ def _scan_one(item):
             prev = load_arrays(base / "cache" / (uid + ".b.npz"))
             reuse = bool(
                 np.array_equal(prev["quality"] == 2, mask == 2)
+                and "cut_edges" in prev
+                and np.array_equal(prev["cut_edges"], cuts)
+                and read(base / "params.json").get("geometry_version") == GEOMETRY_VERSION
                 and all(
                     old_cfg.get(k) == asdict(config)[k]
                     for k in (
@@ -70,11 +74,11 @@ def _scan_one(item):
             evidence["time_s"] = dict(G=0.0, V=0.0, centroidal=0.0, D=float(bf["d_elapsed"]))
         else:
             motion = load_source(root, meta)
-            bf, evidence = scene_scan(motion, mask, config)
+            bf, evidence = scene_scan(motion, mask, config, False, cuts)
         bf["valid"] = af["valid"]
         b_only = None
         b_errors = []
-        if (mask == 2).any():
+        if (mask == 2).any() or cuts.any():
             # B-only deliberately does not receive the A mask. Failures stay in the denominator.
             try:
                 if reuse:
@@ -87,7 +91,7 @@ def _scan_one(item):
                 if not af["valid"].all():
                     b_errors.append("malformed_input")
                 _save(out / "cache" / (uid + ".b_only.npz"), b_only)
-            except (ValueError, RuntimeError, FloatingPointError) as exc:
+            except (ValueError, OSError, RuntimeError, FloatingPointError) as exc:
                 b_errors.append(str(exc))
                 b_only = {**bf, "support": np.zeros_like(bf["support"])}
         windows = build_views(meta, bf, b_only=b_only)
@@ -134,6 +138,7 @@ def _scan_one(item):
             fallback = {
                 **af,
                 "quality": mask,
+                "cut_edges": cuts,
                 "support": zeros,
                 "terrain": zeros,
                 "interaction_bits": zeros,
@@ -151,6 +156,9 @@ def _scan_one(item):
             result["scene"]["time_s"] = {}
     write(path, result)
     return uid, result["status"], result.get("reason", "")
+
+
+GEOMETRY_VERSION = 2
 
 
 def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thresholds(), previous=None):
@@ -183,6 +191,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
         dict(
             **environment(),
             mode=mode,
+            geometry_version=GEOMETRY_VERSION,
             thresholds=asdict(levels),
             scene=asdict(config),
             parent=previous,
@@ -201,6 +210,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
     scene = []
     events = []
     hints = []
+    boundaries = []
     views = []
     errors = []
     elapsed = Counter()
@@ -248,6 +258,9 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
         quality.extend({**ref, **x} for x in r["quality"]["quality_intervals"])
         events.extend({**ref, **x} for x in r["quality"]["events"])
         hints.extend({**ref, **x} for x in r["quality"]["hints"])
+        boundaries.append(
+            {**ref, **{k: r["quality"][k] for k in ("invalid_frames", "cut_edges", "review_intervals")}}
+        )
         for err in r["b_only_errors"]:
             errors.append(dict(ref, module="B_only", reason=err, status="failed"))
         elapsed.update(r["scene"]["time_s"])
@@ -261,6 +274,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
         ("scene_intervals", scene),
         ("quality_events", events),
         ("quality_hints", hints),
+        ("quality_boundaries", boundaries),
         ("views", views),
         ("errors", errors),
         ("results", outputs),

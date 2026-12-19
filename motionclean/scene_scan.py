@@ -8,7 +8,7 @@ from time import perf_counter
 import numpy as np
 from scipy.ndimage import distance_transform_edt, maximum_filter1d
 
-from .core import interval, ranges
+from .core import edge_mask, interval, ranges
 from .dynamics import Contact, centroidal, human_segments, solve_frame
 from .geometry import (
     INTERACTIONS,
@@ -95,7 +95,7 @@ def _plane(pts, active, feet, fit, t, config):
     return plane, terrain, edge
 
 
-def scene_features(m, quality_mask, config=SceneConfig()):
+def scene_features(m, quality_mask, config=SceneConfig(), cut_edges=None):
     start = perf_counter()
     n = len(m.time)
     if np.shape(quality_mask) != (n,) or not np.isin(quality_mask, [0, 1, 2]).all():
@@ -103,6 +103,7 @@ def scene_features(m, quality_mask, config=SceneConfig()):
     sites, names, kinds, sides = body_sites(m)
     feet = kinds == "foot"
     spans = np.full(n, -1, dtype=np.int32)
+    cuts = edge_mask(m.frames, cut_edges) | ~m.clock_valid
 
     def blank(*dims):
         return np.full((n, *dims), np.nan)
@@ -112,6 +113,10 @@ def scene_features(m, quality_mask, config=SceneConfig()):
         time=m.time,
         dt=np.array(m.dt),
         quality=np.array(quality_mask, copy=True),
+        cut_edges=cuts,
+        valid=m.valid,
+        clock_valid=m.clock_valid,
+        prop_valid=np.column_stack(list(m.prop_valid.values())) if m.props else np.empty((n, 0), bool),
         span=spans,
         sites=sites,
         names=names,
@@ -138,7 +143,7 @@ def scene_features(m, quality_mask, config=SceneConfig()):
     fits = []
     v_seconds = 0.0
     d_seconds = 0.0
-    for span, (a, b) in enumerate(m.pieces(quality_mask != 2)):
+    for span, (a, b) in enumerate(m.pieces(quality_mask != 2, cuts)):
         sl = slice(a, b)
         spans[sl] = span
         t = m.time[sl]
@@ -419,8 +424,8 @@ def scene_intervals(f, assets):
     return out
 
 
-def scene_scan(m, quality_mask, config=SceneConfig(), every_frame=False):
-    f, evidence = scene_features(m, quality_mask, config)
+def scene_scan(m, quality_mask, config=SceneConfig(), every_frame=False, cut_edges=None):
+    f, evidence = scene_features(m, quality_mask, config, cut_edges)
     f.update(replay_dynamics(f, config, every_frame))
     f.update(classify(f, config))
     evidence["time_s"]["D"] = float(f["d_elapsed"])

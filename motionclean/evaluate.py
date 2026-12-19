@@ -9,7 +9,7 @@ from scipy.optimize import linear_sum_assignment
 from scipy.spatial.transform import Rotation
 
 from .core import count, union
-from .ingest import Motion
+from .ingest import Motion, basis
 
 FAULTS = (
     "pulse",
@@ -24,11 +24,36 @@ FAULTS = (
     "wrist",
     "knee",
 )
+HIDDEN = tuple(f"{kind}{n}" for kind in ("hidden", "fill") for n in (1, 3, 6))
+
+
+def interpolate_pose(out, start, end):
+    """Interpolate local translations and shortest-arc rotations, then rerun FK."""
+    from scipy.spatial.transform import Slerp
+
+    ids = [start - 1, end]
+    alpha = np.arange(1, end - start + 1) / (end - start + 1)
+    for i, node in enumerate(out.nodes):
+        p = node.parent
+        vel = out.xyz[ids, i]
+        base = basis(out.up)
+        pos = 0.0
+        if p >= 0:
+            vel = np.einsum("nij,ni->nj", out.world[ids, p], vel - out.xyz[ids, p])
+            base = out.world[start:end, p]
+            pos = out.xyz[start:end, p]
+        else:
+            vel = vel @ base
+        local = Slerp([0, 1], Rotation.from_quat(out.local[ids, i]))(alpha)
+        out.local[start:end, i] = local.as_quat()
+        out.world[start:end, i] = base @ local.as_matrix()
+        x = vel[0] + alpha[:, None] * (vel[1] - vel[0])
+        out.xyz[start:end, i] = pos + (base @ x[..., None])[..., 0]
 
 
 def inject(m: Motion, kind: str, seed: int, start=None, severity=1.0):
     """Exactly one perturbation on a new trajectory. Ground truth stays outside Motion."""
-    if kind not in FAULTS or not 0 < severity <= 2:
+    if kind not in FAULTS + HIDDEN or not 0 < severity <= 2:
         raise ValueError("invalid fault")
     if not m.valid.all() or (np.diff(m.frames) != 1).any():
         raise ValueError("injections require contiguous, readable originals")
@@ -37,8 +62,8 @@ def inject(m: Motion, kind: str, seed: int, start=None, severity=1.0):
     fault_len = 1
     if kind.startswith("freeze") or kind == "local_freeze":
         fault_len = max(2, round((0.3 if kind in ("freeze300", "local_freeze") else 0.1) / m.dt))
-    if kind.startswith("drop"):
-        fault_len = int(kind[4:])
+    if kind.startswith(("drop", "hidden", "fill")):
+        fault_len = int(kind[-1])
     if kind == "drift":
         fault_len = min(len(m.frames) - max(margin, start or margin) - margin - 1, round(3 / m.dt))
     if fault_len < 1 or len(m.frames) <= fault_len + margin * 2:
@@ -52,8 +77,19 @@ def inject(m: Motion, kind: str, seed: int, start=None, severity=1.0):
     part = "all"
     amplitude = None
     unit = None
-    if kind.startswith("drop"):
+    if kind.startswith(("drop", "hidden")):
         out = m.select(np.r_[0:j, b : len(m.frames)])
+        if kind.startswith("hidden"):
+            # Neither frame IDs, timestamps nor a side channel reveal the deleted samples.
+            size = len(out.frames)
+            out = replace(
+                out,
+                frames=m.frames[:size].copy(),
+                time=m.time[0] + np.arange(size) * m.dt,
+                clock="nominal_frame_time",
+            )
+    elif kind.startswith("fill"):
+        interpolate_pose(out, j, b)
     elif kind in ("step", "pulse"):
         end = j + 1 if kind == "pulse" else len(m.frames)
         amplitude, unit = 0.27 * severity, "m"
@@ -95,14 +131,22 @@ def inject(m: Motion, kind: str, seed: int, start=None, severity=1.0):
         amplitude=amplitude,
         unit=unit,
         start=int(m.frames[j]),
-        end=int(m.frames[b]),
+        end=int(m.frames[j] + 1 if kind.startswith("hidden") else m.frames[b]),
+        deleted_source_interval=[int(m.frames[j]), int(m.frames[b])]
+        if kind in HIDDEN or kind.startswith("drop")
+        else None,
         peak=int(m.frames[j]),
         affected_end=int(m.frames[-1]) + 1 if kind in ("step", "drift") else int(m.frames[b]),
         samples=fault_len,
         start_s=float(m.time[j]),
         seconds=float(m.time[b] - m.time[j]),
         dt=m.dt,
-        matching="peak" if kind in ("pulse", "wrist", "knee") else "iou",
+        action="cut"
+        if kind == "step" or kind.startswith("hidden")
+        else ("missing" if kind.startswith("drop") else "invalidate"),
+        matching="peak"
+        if kind in ("pulse", "wrist", "knee", "step") or kind.startswith("hidden")
+        else "iou",
     )
     return replace(out, raw=None), key
 
@@ -133,6 +177,33 @@ def overlap(a, b):
     return sum(max(0, min(j, v) - max(i, u)) for i, j in union(a) for u, v in union(b))
 
 
+def unsafe_centers(events, limits, guard):
+    """Center c uses [c-H-D,c+F+D]. Never count centers outside the original source."""
+    before, after = guard
+    lo, hi = limits[0] + after, limits[1] - before
+    blocked = []
+    for r in events:
+        start = max(lo, r["start"] - before)
+        end = min(hi, (r["start"] if r.get("action") == "cut" else r["end"]) + after)
+        if start < end:
+            blocked.append((start, end))
+    return union(blocked)
+
+
+def center_cost(truth, predicted, limits, guard):
+    bad = unsafe_centers(truth, limits, guard)
+    lost = unsafe_centers(predicted, limits, guard)
+    common = overlap(bad, lost)
+    n = max(0, limits[1] - limits[0] - sum(guard))
+    return dict(
+        base_centers=n,
+        required_blocked=count(bad),
+        usable_centers=n - count(lost),
+        unsafe_centers=count(bad) - common,
+        excess_lost_centers=count(lost) - common,
+    )
+
+
 def event_metrics(truth, predicted, limits, dt, guard=(0, 0), tolerance=0.05, min_iou=0.5):
     a, b = limits
     true = [(t["start"], t["end"]) for t in truth]
@@ -141,6 +212,7 @@ def event_metrics(truth, predicted, limits, dt, guard=(0, 0), tolerance=0.05, mi
     normal = b - a - count(true)
     found = overlap(true, est)
     return dict(
+        **center_cost(truth, predicted, limits, guard),
         event_count=len(truth),
         matches=len(matched),
         recall=len(matched) / len(truth) if truth else None,

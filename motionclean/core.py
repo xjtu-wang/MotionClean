@@ -63,14 +63,34 @@ def rows(path):
         yield from (json.loads(line) for line in f if line.strip())
 
 
-def ranges(mask, frames=None, time=None, dt=None):
-    """Array slices of contiguous true runs, broken on missing IDs or clock gaps."""
+def edge_mask(frames, cut_edges):
+    """Convert source IDs to a boolean vector. True at j means break BEFORE sample j."""
+    if cut_edges is None:
+        return np.zeros(len(frames), bool)
+    ids = np.asarray(cut_edges)
+    if ids.dtype.kind == "b":
+        if ids.shape != (len(frames),):
+            raise ValueError("wrong edge mask length")
+        return ids
+    if ids.ndim != 1 or (len(ids) and ids.dtype.kind not in "iu"):
+        raise ValueError("cut edges must be integer source IDs")
+    out = np.isin(frames, ids)
+    if out.sum() != len(np.unique(ids)):
+        raise ValueError("edge is outside the source timeline")
+    return out
+
+
+def ranges(mask, frames=None, time=None, dt=None, cut_edges=None):
+    """Array slices split on missing IDs, clock gaps or explicit source boundaries."""
     mask = np.asarray(mask, dtype=bool)
     if not len(mask):
         return
     cuts = mask[1:] != mask[:-1]
     if frames is not None:
         cuts |= np.diff(frames) != 1
+    if cut_edges is not None:
+        index = np.arange(len(mask)) if frames is None else frames
+        cuts |= edge_mask(index, cut_edges)[1:]
     if time is not None:
         diff = np.diff(time)
         cuts |= (diff <= 0) | ~np.isfinite(diff) | (diff > 1.5 * dt)
