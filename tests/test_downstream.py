@@ -146,3 +146,49 @@ def test_triplet_render_uses_only_aligned_supplied_tracks(tmp_path):
         triplet(source, target, dict(robot, time=robot["time"] + 0.003), tmp_path / "invalid.mp4")
     with pytest.raises(ValueError):
         triplet(source, target, dict(robot, kind="human_fk"), tmp_path / "unsupported.mp4")
+
+
+def test_robot_selection_reapplies_context_without_mutating_AB():
+    from motionclean.policy import robot_increment
+
+    v = dict(
+        take="a",
+        sha256="s",
+        view="flat_candidate",
+        split="development",
+        start=50,
+        end=150,
+        center_start=53,
+        center_end=146,
+        t_start_s=0.5,
+        t_end_s=1.5,
+        dt=0.01,
+        windows=dict(history=2, future=3, derivative=1),
+        family="walk",
+        difficulty="active",
+    )
+    row = dict(
+        take="a",
+        sha256="s",
+        robot_sha256="r",
+        parameters_sha256="cfg",
+        initialization="default",
+        target_convention="m",
+        scale=1,
+        start=63,
+        end=81,
+        decision="viable",
+    )
+    chosen = robot_increment([v], [row, dict(row, start=81, end=120, decision="unknown")], "r")
+    assert (chosen[0]["center_start"], chosen[0]["center_end"]) == (66, 77)
+    assert chosen[0]["t_start_s"] == pytest.approx(0.63)
+    assert (v["start"], v["end"]) == (50, 150)
+    with pytest.raises(ValueError, match="unpaired"):
+        robot_increment([v], [dict(row, sha256="wrong")], "r")
+    with pytest.raises(ValueError, match="drift"):
+        robot_increment([v], [row, dict(row, scale=2)], "r")
+    with pytest.raises(ValueError, match="overlapping"):
+        robot_increment([v], [row, row], "r")
+    views = [dict(v, view=name) for name in ("minimum", "quality_pool", "b_only", "flat_candidate")]
+    tables, groups = cohorts(views, 25, chosen)
+    assert "AB_robot" in tables["matched"] and groups[0]["target_s"] == pytest.approx(0.11)

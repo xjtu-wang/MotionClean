@@ -71,6 +71,8 @@ def aligned(source, target, robot, tolerance):
     t = source["time"]
     if np.any(np.diff(source["frame"]) <= 0) or len(source["frame"]) != len(t):
         raise ValueError("invalid source frames")
+    if source["xyz"].ndim != 3 or source["xyz"].shape[0] != len(t) or source["xyz"].shape[-1] != 3:
+        raise ValueError("invalid human source shape")
     ti, tok = align(target["time"], t, tolerance)
     ri, rok = align(robot["time"], t, tolerance)
     if not np.array_equal(target["names"], robot["names"]) or len(set(target["names"])) != len(
@@ -178,7 +180,8 @@ def common_interior(source, full, cut, config, other_config, guard_frames, toler
     _, _, b = aligned(source, *cut, tolerance)
     common = a & b
     inside = np.zeros_like(common)
-    for i, j in ranges(common, source["frame"]):
+    dt = float(np.median(np.diff(source["time"]))) if len(common) > 1 else 1
+    for i, j in ranges(common, source["frame"], source["time"], dt):
         if j - i > 2 * guard_frames:
             inside[i + guard_frames : j - guard_frames] = True
     return {
@@ -225,11 +228,35 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "target", "robot", "config", "out"):
         p.add_argument(name, type=Path)
+    p.add_argument("--cut-target", type=Path)
+    p.add_argument("--cut-robot", type=Path)
+    p.add_argument("--guard-frames", type=int)
+    p.add_argument("--replay", type=Path)
+    p.add_argument("--diagnosis", type=Path, help="external factual flags for root cause attribution")
     a = p.parse_args()
+    if a.out.exists():
+        raise FileExistsError(a.out)
     cfg = RobotConfig(**read(a.config))
     track = load_arrays(a.source)
     if str(track["source_sha256"]) != cfg.source_sha256:
         p.error("source reference mismatch")
-    result = evaluate_track(track, load_arrays(a.target), load_arrays(a.robot), cfg)
+    full = load_arrays(a.target), load_arrays(a.robot)
+    result = evaluate_track(track, *full, cfg)
     result["inputs"] = {k: digest(getattr(a, k)) for k in ("source", "target", "robot", "config")}
+    if a.cut_target or a.cut_robot or a.guard_frames is not None:
+        if a.cut_target is None or a.cut_robot is None or a.guard_frames is None:
+            p.error("supply both cut tracks and an explicit guard")
+        cut = load_arrays(a.cut_target), load_arrays(a.cut_robot)
+        result["paired"] = common_interior(track, full, cut, cfg, cfg, a.guard_frames)
+        result["inputs"].update(cut_target=digest(a.cut_target), cut_robot=digest(a.cut_robot))
+    if a.replay:
+        from .render import triplet
+
+        triplet(track, *full, a.replay)
+        result["replay_sha256"] = digest(a.replay)
+    if a.diagnosis:
+        result["attribution"] = attribute(**read(a.diagnosis))
+        result["inputs"]["diagnosis"] = digest(a.diagnosis)
+    else:
+        result["attribution"] = "unresolved"
     write(a.out, result)

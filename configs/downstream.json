@@ -3,6 +3,7 @@
   "trainer": null,
   "evaluator": null,
   "robot": null,
+  "robot_decisions": null,
   "architecture": null,
   "train_steps": null,
   "policy_params": null,

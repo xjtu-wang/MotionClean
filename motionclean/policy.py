@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .build_views import Windows
 from .core import digest, lines, read, rows, stable_seed, write
 from .inventory import environment, frozen
 from .pipeline import verify_snapshot
@@ -52,7 +53,57 @@ def _draw(records, budget, seed):
     return out
 
 
-def cohorts(views, seed):
+def robot_increment(views, records, robot_sha256):
+    """Recompute valid centers after externally adjudicated robot cuts. Never edit the parent pool."""
+    eligible = [r for r in views if r["view"] == "flat_candidate" and r["split"] == "development"]
+    index = defaultdict(list)
+    keys = {(v["take"], v["sha256"]) for v in eligible}
+    contract = None
+    for r in records:
+        key = (r["take"], r["sha256"])
+        if (
+            r["robot_sha256"] != robot_sha256
+            or key not in keys
+            or r["end"] <= r["start"]
+            or r["decision"] not in ("viable", "failed", "unknown")
+        ):
+            raise ValueError("unpaired robot selection")
+        config = (r["parameters_sha256"], r["initialization"], r["target_convention"], r["scale"])
+        if not all(config) or contract and contract != config:
+            raise ValueError("robot configuration drift")
+        contract = config
+        index[key].append(r)
+    for group in index.values():
+        group.sort(key=lambda x: x["start"])
+        if any(a["end"] > b["start"] for a, b in zip(group, group[1:])):
+            raise ValueError("overlapping robot decisions")
+    result = []
+    for v in eligible:
+        w = Windows(**v["windows"])
+        for r in index[v["take"], v["sha256"]]:
+            if r["decision"] != "viable":
+                continue
+            a, b = max(r["start"], v["start"]), min(r["end"], v["end"])
+            center = w.centers(a, b)
+            if center:
+                result.append(
+                    dict(
+                        v,
+                        view="robot_increment",
+                        start=a,
+                        end=b,
+                        t_start_s=v["t_start_s"] + (a - v["start"]) * v["dt"],
+                        t_end_s=v["t_start_s"] + (b - v["start"]) * v["dt"],
+                        center_start=center[0],
+                        center_end=center[1],
+                        robot_sha256=robot_sha256,
+                        parameters_sha256=r["parameters_sha256"],
+                    )
+                )
+    return result
+
+
+def cohorts(views, seed, robot_views=None):
     full = {
         name: [
             r
@@ -61,6 +112,8 @@ def cohorts(views, seed):
         ]
         for name, v in ARMS.items()
     }
+    if robot_views is not None:
+        full["AB_robot"] = robot_views
     seconds = {name: sum(map(duration, items)) for name, items in full.items()}
     budget = min(seconds.values())
     equal = {k: _draw(v, budget, stable_seed("uniform/" + k, seed)) for k, v in full.items()}
@@ -202,7 +255,31 @@ def plan(run, tag, out, config, seeds=(11, 29, 47)):
     out.mkdir(exist_ok=False, parents=True)
     checks = validate_preflight(config)
     seed = read(run / "protocol.json")["seed"]
-    tables, match = cohorts(views, seed)
+    fingerprints = {
+        k: digest(Path(v))
+        for k, v in config.items()
+        if k
+        in {
+            "retargeter",
+            "trainer",
+            "evaluator",
+            "robot",
+            "policy_params",
+            "confirmed_flat_tests",
+            "independent_labels",
+            "robot_decisions",
+        }
+        and v
+        and Path(v).is_file()
+    }
+    robot = None
+    if config.get("robot_decisions"):
+        if "robot" not in fingerprints or "robot_decisions" not in fingerprints:
+            checks.append("missing robot selection evidence")
+        else:
+            robot = robot_increment(views, rows(config["robot_decisions"]), fingerprints["robot"])
+            lines(out / "robot_increment.jsonl", robot)
+    tables, match = cohorts(views, seed, robot)
     lines(out / "matching.jsonl", match)
     lines(out / "robot_eval.jsonl", (missing(m) for m in inventory))
     tests = [
@@ -220,7 +297,8 @@ def plan(run, tag, out, config, seeds=(11, 29, 47)):
         if m["status"] != "ready":
             checks.append(f"unreadable take {m['id']}")
     errors = list(rows(scan / "errors.jsonl"))
-    lines(out / "b_only_failures.jsonl", errors)
+    failures = [r for r in errors if r["module"] in ("B_only", "ingest_or_quality", "scene_or_export")]
+    lines(out / "b_only_failures.jsonl", failures)
     result = []
     for condition, table in tables.items():
         for arm, items in table.items():
@@ -241,6 +319,7 @@ def plan(run, tag, out, config, seeds=(11, 29, 47)):
                         clips=len(items),
                         takes=len({x["parent_take"] for x in items}),
                         families=Counter(r["family"] for r in items),
+                        source_failure_count=len(failures) if arm == "B" else None,
                         status="missing_data" if checks or not items else "ready",
                         commands=commands(config, file, s, job),
                         metrics={k: None for k in METRICS},
@@ -256,9 +335,12 @@ def plan(run, tag, out, config, seeds=(11, 29, 47)):
             source_seconds=sum(m["duration_s"] or 0 for m in inventory),
             view_hash=digest(scan / "views.jsonl"),
             failed_inputs=len(errors),
-            b_only_failures=len(errors),
+            b_only_failures=len(failures),
             training_launched=False,
-            robot_increment="missing_data",
+            robot_increment="missing_data"
+            if robot is None
+            else ("ready" if robot else "insufficient_labels"),
+            input_hashes=fingerprints,
             reasons=checks,
             authority="plan_only",
             paired_seeds=list(seeds),
