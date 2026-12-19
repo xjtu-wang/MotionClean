@@ -1,0 +1,5 @@
+amplitude_g,expected,headings,misses_interval,circular_mismatches,circular_unresolved,pyramid_mismatches,pyramid_unresolved,max_error_1e15
+0.6,0.0,720,0,0,0,0,0,1.2213846
+0.7,0.0857493,720,0,0,0,0,0,0.2220446
+0.735,0.1157615,720,0,0,0,440,0,0.2775558
+0.77,0.1457738,720,0,0,0,0,0,0.2775558

@@ -1,0 +1,7 @@
+split,takes,slips,opposite_most_of_event,arm,centers_s,review_s
+calibration,54,141,97,no_slip,2847.094445,1.799928
+calibration,54,141,97,raw,2677.91153,31.866529
+calibration,54,141,97,sensitivity,2794.118126,10.991857
+development,168,406,302,no_slip,10561.146084,6.686313
+development,168,406,302,raw,10091.559236,92.70219
+development,168,406,302,sensitivity,10450.037813,28.728031

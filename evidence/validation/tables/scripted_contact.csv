@@ -1,0 +1,10 @@
+setting,frames,observed,contact_errors,mode,paired_n,unpaired_n,known_vs_analytic,added,lost,shared,default_flips,variant_flips,lost_default_flips
+default,4347,3373,377,force_only,3361,986,0,10,119,,,,
+default,4347,3373,377,known_moment,3304,1043,0,10,344,,,,
+default,4347,3373,377,strict_static,1387,2960,0,0,213,,,,
+low_friction,4347,3373,377,force_only,3361,986,0,10,119,3361,129,129,0
+low_friction,4347,3373,377,known_moment,3304,1043,0,10,344,3304,354,354,0
+low_friction,4347,3373,377,strict_static,1387,2960,0,0,213,1387,213,213,0
+tight_height,4347,3181,43,force_only,3169,1178,0,10,10,3169,31,20,98
+tight_height,4347,3181,43,known_moment,3112,1235,0,10,10,3112,256,20,98
+tight_height,4347,3181,43,strict_static,1351,2996,0,0,0,1351,213,0,0

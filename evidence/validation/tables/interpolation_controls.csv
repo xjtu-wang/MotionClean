@@ -1,0 +1,14 @@
+arm,cases,positive,sinusoid_positive,center_loss_s
+reference,97,7,0,13.65
+loose,97,9,0,15.7583333
+very_loose,97,9,0,15.8416667
+root,97,0,0,0.0
+contrast,97,5,0,8.8416667
+contrast_root,97,0,0,0.0
+channel,97,7,2,14.7916667
+union,97,7,2,14.7916667
+union_root,97,2,2,5.95
+dual,97,7,2,14.7916667
+dual_root,97,2,2,5.95
+asymmetric,97,3,0,4.7916667
+asymmetric_root,97,0,0,0.0
