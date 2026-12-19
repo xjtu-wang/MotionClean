@@ -363,9 +363,9 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
     stats = protocol["summary"]
     info = [
         f"样本覆盖 {protocol['total_originals']} 条原始记录，已知时长 {summary['source_seconds_known']:.1f} 秒。精审 {len(public)} 例，预估 {minutes:.0f} 分钟，按每例看两段视频并记录 45 秒估算。",
-        "开发集分层抽样，事件窗口可重叠。以下为入样数和候选数，不代表总体故障率。",
+        "开发集先抽随机通过和排除对照，再按剩余的互斥时间段分层。前后画面可以重叠。以下为各阶段入样数和候选数，不代表总体故障率。",
         "　".join(f"{k} {v}/{stats['available'][k]}" for k, v in stats["drawn"].items())
-        + f"。不足名额调配 {stats['redistributed']} 个。",
+        + f"。不足名额调配 {stats['redistributed']} 个，未补足 {stats.get('unfilled', 0)} 个。",
         "各动作族原始开发录制数　"
         + "　".join(f"{k} {v}" for k, v in protocol["original_denominators"].items()),
         "尚无独立质量真值、反事实支撑标签、实测负载或机器人评测结果。全部视图仅供复核。",

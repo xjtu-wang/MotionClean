@@ -111,6 +111,7 @@ details[open] summary{padding-bottom:6px}
 </main>
 <form id="verdict">
   <h2>独立裁决</h2>
+  <p class="small" id="anchor"></p>
   <p class="small">三项分别记录。无法从骨架确认时，请保留未知。</p>
   <fieldset><legend>记录质量</legend><div class="options" id="quality"></div></fieldset>
   <fieldset><legend>交互类型 · 可多选</legend><div class="options" id="interaction"></div></fieldset>
@@ -203,6 +204,7 @@ function show(i){
  text('code',c.case_id);el('prev').disabled=!i;el('next').disabled=i===cases.length-1
  el('keys').replaceChildren()
  const ok=c.render_status==='passed'
+ text('anchor',ok?'裁决针对中间源帧 '+c.keys[2].frame+'，前后画面用于判断上下文。':'缺少可用画面，请保留未评估。')
  el('error').hidden=ok;el('viewer').hidden=!ok
  el('overviewMap').hidden=el('detailMap').hidden=!ok
  el('reveal').hidden=!c.evidence||!ok

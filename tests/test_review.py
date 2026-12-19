@@ -135,3 +135,89 @@ def test_ballots_are_a_new_version_and_keep_unresolved(tmp_path):
     with pytest.raises(FileExistsError):
         adjudicate(folder, tmp_path / "v1.json", out)
     assert digest(folder / "index.jsonl") == before
+
+
+def test_human_opinions_are_not_counterfactual_truth():
+    from motionclean.assess import compare_human, independent_support
+
+    key = dict(case_id="A", sha256="file", peak=25)
+    vote = dict(quality="pass", interaction=["push", "touch"], flat_support="dependent")
+    r = dict(
+        case_id="A", id="take", pred_quality="uncertain", interaction=["touch", "push"], ballot=vote
+    )
+    summary = compare_human([r, dict(r, ballot=None)])
+    assert (
+        summary["unsubmitted"] == 1
+        and summary["independent_takes"] == 1
+        and summary["interaction_agreements"] == 1
+    )
+    reference = dict(
+        case_id="A",
+        source_sha256="file",
+        source_frame=25,
+        evidence="matched_counterfactual",
+        evidence_id="test",
+        protocol="synthetic",
+        flat_support="dependent",
+    )
+    assert independent_support([], [key]) == {}
+    assert independent_support([reference], [key]) == {"A": "dependent"}
+    for invalid in (
+        dict(reference, evidence="skeleton"),
+        dict(reference, evidence="observed_contact"),
+        dict(reference, source_frame=26),
+    ):
+        with pytest.raises(ValueError):
+            independent_support([invalid], [key])
+
+
+def test_sealed_synthetic_assessment(tmp_path, fixture_path, original, monkeypatch):
+    from motionclean import inventory as inv
+    from motionclean.assess import assess
+    from motionclean.core import digest, lines, write
+    from motionclean.pipeline import scan
+    from motionclean.review import blind_app
+
+    # A new synthetic-only evaluation batch. No real split or task label is used.
+    monkeypatch.setattr(inv, "freeze", lambda records, seed: [r.update(split="test") for r in records])
+    run = tmp_path / "unit"
+    (m,) = inv.inventory("synthetic", fixture_path.parent, run)
+    scan(fixture_path.parent, run, "test")
+    batch = run / "study"
+    private = batch / "evaluation_only"
+    blind = batch / "blind"
+    case = dict(
+        case_id="CAAAAAA001",
+        start=138,
+        peak=145,
+        end=154,
+        sampling_group="uniform_time",
+        id=m["id"],
+        sha256=m["sha256"],
+    )
+    lines(private / "test_key.jsonl", [case])
+    write(
+        private / "protocol.json",
+        dict(
+            snapshot=digest(run / "scans/test/checksums.json"),
+            keys=dict(test=digest(private / "test_key.jsonl")),
+        ),
+    )
+    lines(blind / "index.jsonl", [render_case(original, case, blind / case["case_id"])])
+    write(private / "render_status.json", dict(blind=dict(index_sha256=digest(blind / "index.jsonl"))))
+    blind_app(batch)
+    vote = dict(
+        case_id=case["case_id"],
+        recorded=True,
+        quality="corrupt",
+        interaction=["unknown"],
+        flat_support="dependent",
+    )
+    write(
+        tmp_path / "ballot.json",
+        dict(package_id=read(blind / "batch.json")["package_id"], schema=1, decisions=[vote]),
+    )
+    res = assess(run, "test", batch, tmp_path / "ballot.json", tmp_path / "scored")
+    assert res["opinion"]["quality_matrix"] == {"corrupt/corrupt": 1}
+    assert res["status"] == "insufficient_labels" and not res["approved"]
+    assert res["variants"]["G+D+V"]["R"] is None and res["counterfactual_draws"] == 0
