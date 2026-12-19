@@ -1,0 +1,24 @@
+{
+  "source": "hold",
+  "version": "f80b04d384d4ec8922c88deada878c88597a3cf9",
+  "url": "https://github.com/rai-opensource/hold",
+  "license": "CC BY 4.0",
+  "scope": "data/bvh/100_percent_scale, tracked originals excluding mirrored paths",
+  "data_root": "/data1/wang_hu/dataset/hold",
+  "acquisition": "Server-side Git LFS original objects through a dedicated server Mihomo route. The transfer route was shut down after verification.",
+  "complete_files": 276,
+  "bytes": 1663087409,
+  "checks": ["tracked pointer size", "SHA-256", "HIERARCHY header", "independent offline manifest comparison", "prepare_open_data.py check hold"],
+  "manifest_files": ["runs/acquisition/hold-2.json", "runs/acquisition/hold-offline.json"],
+  "manifest_sha256": "41e1f40bf54fba393e4aefad75bc328cc45637bb30fa12c42ac95c6496bb38f0",
+  "status": "passed",
+  "optional_source": {
+    "source": "kuopio",
+    "version": "1.0.0",
+    "doi": "10.5281/zenodo.10559504",
+    "status": "missing_data",
+    "server_attempts": "Zenodo readme returned HTTP 403 on repeated attempts via server Mihomo. Some other routes timed out or ended TLS early.",
+    "verified_archive": false,
+    "human_sensor_metrics": null
+  }
+}

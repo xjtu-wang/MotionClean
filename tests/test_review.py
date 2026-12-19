@@ -242,3 +242,39 @@ def test_targeted_pairs_reuse_one_cell_once_and_disclose_absence():
     assert report["contrasts"]["walking"]["selection"] == "existing_context"
     assert report["contrasts"]["high_swing"]["status"] == "missing_data"
     assert batch[1]["inclusion_probability"] == 1
+
+
+def test_second_pass_preserves_lock_and_original_ballot_space(tmp_path):
+    from motionclean.core import digest, lines, rows, write
+    from motionclean.reconsider import add_checks
+    from motionclean.review import write_app
+
+    desk = tmp_path / "first"
+    key = "C099988877"
+    note = dict(case_id=key, observation="test observation")
+    media = dict(case_id=key, evidence=dict(fields={}))
+    raw = dict(
+        case_id=key,
+        agent=note,
+        human=None,
+        prediction=dict(quality="uncertain"),
+        regression_triggered=False,
+    )
+    lines(desk / "agent_lock.jsonl", [note])
+    write(desk / "agent_lock.json", dict(sha256=digest(desk / "agent_lock.jsonl")))
+    lines(desk / "agent_review.jsonl", [raw])
+    write(desk / "report.json", dict(protocol=dict(source="synthetic")))
+    lines(desk / "index.jsonl", [media])
+    (desk / "cases.csv").write_text("case_id\n" + key)
+    write_app(desk, [media], blind=False, prefix="raw/", source="synthetic", info=[])
+    changes = tmp_path / "changes.csv"
+    changes.write_text("case_id,checked,after,regression\n")
+    final = tmp_path / "next"
+    with pytest.raises(ValueError, match="incomplete"):
+        add_checks(desk, changes, final)
+    changes.write_text("case_id,checked,after,regression\n" + key + ",feet,unresolved,\n")
+    add_checks(desk, changes, final)
+    assert read(desk / "batch.json")["package_id"] != read(final / "batch.json")["package_id"]
+    assert next(rows(final / "agent_review.jsonl"))["prediction"] == raw["prediction"]
+    assert next(rows(desk / "agent_review.jsonl")) == raw
+    assert digest(final / "agent_lock.jsonl") == digest(desk / "agent_lock.jsonl")
