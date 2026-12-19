@@ -152,6 +152,61 @@ def _observation(f, j):
     return interaction_names(int(f["interaction_bits"][j]), observed)
 
 
+def _paired_fields(c):
+    """Explain local retention under shared eligibility separately from end-to-end export."""
+    if "paired" not in c:
+        return {}
+    compare = c["paired"]
+
+    def show(label, key):
+        value = compare[key]
+        choice = "留" if value["peak"] else "出"
+        return f"{label} {choice} {value['seconds']:.2f} s"
+
+    fields = {
+        "配对读法": "留或出表示峰帧入选与否，时长为本窗入选秒数。旧方法按文档可用分支复现。下方 B 对照共享 A1 和同一导出规则。",
+        "记录筛选": " · ".join(
+            (
+                show("Rawclean", "raw_pass"),
+                show("加 1 秒门槛", "raw_kept"),
+                show("A1", "quality"),
+                show("融合 A", "fusion_quality"),
+            )
+        ),
+        "旧版分支": " · ".join(show(k, k) for k in ("HOI_sem", "HOI_kin", "HOI_v4")),
+        "场景筛选": " · ".join(show(k, k) for k in ("S", "G", "G+D", "G+V", "G+D+V", "fusion")),
+        "实际导出": " · ".join(
+            (
+                show("旧流程", "legacy_kept"),
+                show("旧中心", "legacy_centers"),
+                show("联合", "joint"),
+                show("联合中心", "joint_centers"),
+            )
+        ),
+        "保留上下文": " · ".join((show("交互", "hoi"), show("地形", "terrain"))),
+    }
+    if c.get("pair"):
+        fields["追加抽样"] = (
+            f"{c['pair']} 组 {c['sampling_group'].removeprefix('paired_')}，可抽 {c['eligible_s']:.2f} 秒，本帧单次概率 {c['draw_probability']:.3g}。"
+        )
+    return fields
+
+
+def _review_flags(f, j, frames):
+    rows = []
+    for name, key in (
+        ("道具可观测", "interaction_observed"),
+        ("道具复核", "asset_review"),
+        ("接触策略复核", "policy_review"),
+        ("旧规则复核", "v4_review"),
+        ("力学争议", "conflict"),
+        ("断边", "cut_edges"),
+    ):
+        if key in f:
+            rows.append(f"{name} {'是' if f[key][j] else '否'}（{np.count_nonzero(f[key][frames])} 帧）")
+    return " · ".join(rows) or "旧缓存未分项记录"
+
+
 def _evidence(job):
     m, c, note, scan, root, folder, prior, raw = job
     start = perf_counter()
@@ -244,7 +299,11 @@ def _evidence(job):
         rank = 5 if c["flat_excluded_at_peak"] else 6
     elif c.get("rare") and c.get("flat_excluded_at_peak"):
         rank = 0
-    elif amended or f["conflict"][frames].any() or c["sampling_group"] == "disagreement":
+    elif (
+        amended
+        or f["conflict"][frames].any()
+        or c["sampling_group"] in {"disagreement", "paired_gained", "paired_lost"}
+    ):
         rank = 1
     elif c["sampling_group"] == "severe" or k:
         rank = 2
@@ -264,7 +323,9 @@ def _evidence(job):
     if np.isfinite(plane):
         facts += f"该帧最低足端与候选平面的竖直距离为 {(min(feet) - plane) * 100:+.1f} 厘米。"
     if np.isfinite(close):
-        facts += f"第 {j0} 帧手臂至推断道具外框约 {close * 100:.1f} 厘米。"
+        facts += (
+            f"第 {j0} 帧手臂到估计道具框的最小有符号距离 {close * 100:+.1f} 厘米。负值表示在估计框内。"
+        )
     if b_events:
         facts += f"该帧有 {len(b_events)} 处低速提议，{sum(e['surface'] == 'horizontal_candidate' for e in b_events)} 处接近候选平面。"
     force = (
@@ -281,11 +342,14 @@ def _evidence(job):
         "反证检查": note["check"],
         "原帧核对": facts,
         "力学依据": force,
+        "峰值与窗内": _review_flags(f, j, frames),
+        "载荷限制": "没有实测载荷或策略验证。未知交互可能保留低风险平地候选，仍需核实。",
         "自审初判": f"质量{Q_TEXT[note['quality']]} · {'、'.join(I_TEXT[x] for x in note['interaction'].split('+'))} · 平地{SUPPORT_TEXT[note['flat_support']]}",
         "复核结论": note.get("after") or "保留观察和算法分歧，等待人工裁决。",
         "版本比较": before_after,
         "缺失证据": "、".join(missing) or "仍需独立标签",
     }
+    fields.update(_paired_fields(c))
     if c.get("contrast_probes"):
         fields["易混淆对照"] = (
             "、".join(
@@ -452,6 +516,11 @@ def build(run, tag, root, folder, observations, final, workers=1, previous=None)
         "尚无独立质量真值、反事实支撑标签、实测负载或机器人评测结果。全部视图仅供复核。",
         "旧版保留在 scans 目录，切换到原版本名后先运行 verify。人工记录导出为新文件，不能改写预测。",
     ]
+    if "extension" in protocol:
+        supplement = protocol["extension"]
+        info.append(
+            f"另有 {sum(supplement['counts'].values())} 例按开发集原时长有放回追加。A 比较 Rawclean 和融合 A，B 比较 HOI v4 和融合 B，G 比较 G+D+V 和融合 B，full 比较两套完整导出。每个有样本的格抽 {supplement['n_each']} 次，可与首批重叠。"
+        )
     write_app(final, public, blind=False, prefix="raw/", source=protocol["source"].upper(), info=info)
     write(
         final / "report.json",

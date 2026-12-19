@@ -278,3 +278,27 @@ def test_second_pass_preserves_lock_and_original_ballot_space(tmp_path):
     assert next(rows(final / "agent_review.jsonl"))["prediction"] == raw["prediction"]
     assert next(rows(desk / "agent_review.jsonl")) == raw
     assert digest(final / "agent_lock.jsonl") == digest(desk / "agent_lock.jsonl")
+
+
+def test_paired_evidence_does_not_confuse_eligibility_and_centers():
+    from collections import defaultdict
+
+    from motionclean.review import _paired_fields, _review_flags
+
+    assert _paired_fields({}) == {}
+    bits = defaultdict(lambda: dict(peak=False, seconds=0.0))
+    bits["joint"] = dict(peak=True, seconds=1.1)
+    fields = _paired_fields(
+        dict(
+            paired=bits,
+            pair="full",
+            sampling_group="paired_gained",
+            eligible_s=90,
+            draw_probability=0.0001,
+        )
+    )
+    assert "联合 留 1.10" in fields["实际导出"] and "联合中心 出" in fields["实际导出"]
+    assert "full 组 gained" in fields["追加抽样"]
+    assert "道具可观测 否（2 帧）" in _review_flags(
+        {"interaction_observed": np.array([True, False, True])}, 1, slice(None)
+    )
