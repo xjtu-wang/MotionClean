@@ -14,6 +14,7 @@ from time import perf_counter
 import numpy as np
 
 from .core import digest, ranges
+from .gait_admission import BENCHMARK, motion_decision
 from .gait_bank import capture, inputs
 from .gait_contact import adjudicate
 from .gait_controls import sequence
@@ -162,12 +163,18 @@ def audit(t, c, choice, masks):
     return out
 
 
-def decision(m):
+def measure(m, extended):
+    if extended:
+        return motion_decision(m)
     t = trace(m)
     s = plan(m, t)
     pack, _ = capture(m, t, s, full=False)
-    d = adjudicate(*inputs(pack))
-    before, after = d.diagnostic["located"]
+    return t, adjudicate(*inputs(pack))
+
+
+def decision(m, extended=False):
+    t, d = measure(m, extended)
+    before, after = d.diagnostic["bounded" if extended else "located"]
     trusted = heel_path(m, np.array([[0.0, -0.04, -0.08]] * 2))
     transition, mismatch = measured_height(t, trusted)
     corrections = transition | mismatch
@@ -177,19 +184,22 @@ def decision(m):
         key: d.masks[key]
         for key in ("base", "phase", "graded", "no_visible_depth", "no_open", "located", "open_pitch")
     }
+    if extended:
+        candidates.update({k: d.masks[k] for k in BENCHMARK})
     candidates["known_heel"] = toy
     return t, candidates, trusted
 
 
 def experiment(job):
-    hz, p, kind, level, aligned = job
+    hz, p, kind, level, aligned, *extra = job
+    extended = bool(extra and extra[0])
     c = sequence(kind, level, hz, phase=p, align_toes=aligned)
     cases = []
     for tag, a, b in trims(c, hz):
         chosen = slice(a, b)
         m = c.motion.select(chosen)
         np.testing.assert_array_equal(m.frames, c.motion.frames[chosen])
-        t, masks, known = decision(m)
+        t, masks, known = decision(m, extended)
         np.testing.assert_allclose(known[:, :, 1:], c.heel[chosen], rtol=0, atol=2e-9)
         for row in audit(t, c, chosen, masks):
             cases.append(
@@ -210,7 +220,8 @@ def experiment(job):
 
 
 def source_edges(args):
-    archive, r, refs = args
+    archive, r, refs, *extra = args
+    extended = bool(extra and extra[0])
     m, _ = load(archive, r["member"])
     if m.sha256 != r["sha256"]:
         raise ValueError("wrong BVH")
@@ -234,14 +245,15 @@ def source_edges(args):
         if lft < 0 or end > len(x):
             raise ValueError("crop outside source")
         piece = m.select(slice(lft, end))
-        t = trace(piece)
-        s = plan(piece, t)
-        pack, _ = capture(piece, t, s, full=False)
-        d = adjudicate(*inputs(pack))
+        t, d = measure(piece, extended)
         toe = np.min(np.where(np.isfinite(t.z[:, :2]), t.z[:, :2], np.inf), axis=1)
         deep = toe < -0.020 - 1e-9
         earlier = wide[lft:end]
-        for name in ("base", "phase", "graded", "no_open", "no_visible_depth", "located", "open_pitch"):
+        for name in (
+            BENCHMARK
+            if extended
+            else ("base", "phase", "graded", "no_open", "no_visible_depth", "located", "open_pitch")
+        ):
             y = d.masks[name]
             long = long_mask(y, t.cuts, piece.dt)
             out.append(
@@ -269,7 +281,7 @@ def source_edges(args):
     return out
 
 
-def study(archive, root, dest, workers):
+def study(archive, root, dest, workers, extended=False):
     if not 1 <= workers <= 6 or dest.exists():
         raise ValueError("destination or worker count")
     at = perf_counter()
@@ -277,12 +289,12 @@ def study(archive, root, dest, workers):
     items = records(archive, root)
     refs = read_refs(ROOT, items)
     from_source = []
-    real = [(archive, r, refs[k]) for k, r in items.items() if r["family"] == "obstacles"]
+    real = [(archive, r, refs[k], extended) for k, r in items.items() if r["family"] == "obstacles"]
     for case in parallel(source_edges, real, workers):
         from_source.extend(case)
         print("source", len(from_source), flush=True)
     real_summary = grouped(from_source, ("arm", "edge"), skip=("take", "kind", "parent", "start", "end"))
-    todo = list(edge_grid())
+    todo = [(*q, extended) for q in edge_grid()]
     rows = []
     for j, x in enumerate(parallel(experiment, todo, workers), 1):
         rows.extend(x)
@@ -300,6 +312,7 @@ def study(archive, root, dest, workers):
         dict(
             authority="review_only",
             panel="boundaries",
+            extended=extended,
             archive_sha256=ARCHIVE_SHA256,
             environment=env,
             parent=digest(root / PARENT / "checksums.json"),
@@ -314,4 +327,5 @@ if __name__ == "__main__":
     for key in ("archive", "root", "dest"):
         p.add_argument(key, type=Path)
     p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--extended", action="store_true")
     study(**vars(p.parse_args()))

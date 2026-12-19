@@ -14,6 +14,7 @@ from time import perf_counter
 import numpy as np
 
 from .core import digest
+from .gait_admission import BENCHMARK, motion_decision
 from .gait_bank import capture, inputs
 from .gait_boundary import audit
 from .gait_challenge import pinned
@@ -71,6 +72,14 @@ def demand(n, pattern, seed=0):
             q[j, 1] = 0.65
         else:
             q[j, 2] = 0.65 if pattern.endswith("up") else -0.65
+    elif pattern in ("tensile_pair", "tensile_one", "tensile_late", "return_pair"):
+        if n != 6:
+            raise ValueError("two shifted peaks require six airborne samples")
+        q[:, 2] = 0.17
+        if pattern != "tensile_late":
+            q[0, 2] = -0.65
+        if pattern != "tensile_one":
+            q[3, 2] = 0.65 if pattern == "return_pair" else -0.65
     elif pattern in MODES:
         high, low = dict(
             alternate=(0.65, -0.23),
@@ -120,7 +129,14 @@ def prescribe(c, force):
     return controlled
 
 
-def protocol():
+def protocol(extended=False):
+    if extended:
+        for h, p in product(
+            (0.003, 0.005, 0.009, 0.017),
+            (0.01, 0.06, 0.12, 0.24, 0.40, 0.50, 0.60, 0.66, 0.67, 0.68, 0.75, 0.93, 0.99),
+        ):
+            yield "tensile", 30, p, h, 6, 0, 0.0
+
     # Paired sample-level force edits separated from continuous IK positives.
     for fps, p, h, n in product((30, 60, 120), (0.0, 0.51), (0.005, 0.021, 0.045), (4, 5, 6)):
         yield "edges", fps, p, h, n, 0, 0.0
@@ -151,10 +167,13 @@ def evaluate(m):
 
 
 def air_job(job):
-    panel, hz, phase, height, n, seed, noise = job
+    panel, hz, phase, height, n, seed, noise, *extra = job
+    extended = bool(extra and extra[0])
     args = dict(fps=hz, phase=phase, low_gap=height, clearance=0.09, airtime=n)
     if panel == "noise":
         patterns = ("gravity", "stall")
+    elif panel == "tensile":
+        patterns = ("arc", "tensile_pair", "tensile_one", "tensile_late", "return_pair")
     elif panel == "unequal":
         patterns = ("arc", "positive_pair", "opposed_pair", "delayed", "random")
     else:
@@ -176,14 +195,16 @@ def air_job(job):
             q = demand(int(ref.air.sum()), mode, seed + j)
             c = prescribe(ref, q)
             m = c.motion
-        t, d = evaluate(m)
+        t, d = motion_decision(m) if extended else evaluate(m)
         core = c.air
         baseline = d.masks["base"]
         prev = long_mask(baseline, t.cuts, m.dt)
         original = baseline[core].all() and not (t.cuts[1:] & core[:-1] & core[1:]).any()
-        peak = norm(required(com_prior(c.motion), m.dt)[core[1:-1]]) > 0.45
+        reaction = required(com_prior(c.motion), m.dt)[core[1:-1]]
+        peak = norm(reaction) > 0.45
+        negative = reaction[:, 2] < -0.45
         v = d.scores["support"]
-        for arm in LABELS:
+        for arm in BENCHMARK if extended else LABELS:
             y = d.masks[arm]
             long = long_mask(y, t.cuts, m.dt)
             full = y[core].all() and not (t.cuts[1:] & core[:-1] & core[1:]).any()
@@ -207,6 +228,10 @@ def air_job(job):
                     peak_kept=int(y[core][peak].sum()),
                     peak_gain=int((y & ~baseline)[core][peak].sum()),
                     peak_long=int(long[core][peak].sum()),
+                    tensile=int(negative.sum()),
+                    tensile_kept=int(y[core][negative].sum()),
+                    tensile_gain=int((y & ~baseline)[core][negative].sum()),
+                    tensile_long=int(long[core][negative].sum()),
                     severe=int(v["severe"][core].sum()),
                     above_mm=int((v["min_change"][core] > 0.001).sum()),
                     kept=int(y[core].sum()),
@@ -235,17 +260,18 @@ def tilts():
 
 
 def level_job(job):
-    hz, kind, height, p, frac, tilt = job
+    hz, kind, height, p, frac, tilt, *extra = job
+    extended = bool(extra and extra[0])
     c = sequence(kind, height, hz, phase=p, align_toes=True, pitch_fraction=frac, pitch_wave=tilt)
-    t, d = evaluate(c.motion)
-    kept = {k: d.masks[k] for k in LABELS}
+    t, d = motion_decision(c.motion) if extended else evaluate(c.motion)
+    kept = {k: d.masks[k] for k in (BENCHMARK if extended else LABELS)}
     return [
         dict(hz=hz, kind=kind, mm=round(height * 1000), phase=p, fraction=frac, tilt=tilt, **row)
         for row in audit(t, c, slice(None), kept)
     ]
 
 
-def study(archive, root, dest, workers):
+def study(archive, root, dest, workers, extended=False):
     if dest.exists() or not 1 <= workers <= 6:
         raise ValueError("new destination and 1–6 workers required")
     start = perf_counter()
@@ -253,7 +279,7 @@ def study(archive, root, dest, workers):
     records(archive, root)
     data = {}
     for name, func, grid in [("cases", air_job, protocol), ("foot", level_job, tilts)]:
-        work = list(grid())
+        work = [(*x, extended) for x in (grid(extended) if grid is protocol else grid())]
         rows = []
         for i, entry in enumerate(parallel(func, work, workers), 1):
             rows.extend(entry)
@@ -276,6 +302,7 @@ def study(archive, root, dest, workers):
         data,
         dict(
             panel="local_support",
+            extended=extended,
             authority="review_only",
             archive_sha256=ARCHIVE_SHA256,
             parent=digest(root / PARENT / "checksums.json"),
@@ -291,4 +318,5 @@ if __name__ == "__main__":
     for key in ("archive", "root", "dest"):
         p.add_argument(key, type=Path)
     p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--extended", action="store_true")
     study(**vars(p.parse_args()))

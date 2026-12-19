@@ -132,3 +132,37 @@ def classify(t, s, w, d, tracks, *, detail=False):
         if (y & (~t.f["valid"] | (t.f["quality"] != 0))).any() or (y & ~base & ~s.flags["seen"]).any():
             raise ValueError("source eligibility changed for " + arm)
     return d
+
+
+BENCHMARK = (
+    "base",
+    "phase",
+    "selected",
+    "guarded",
+    "balanced",
+    "negative",
+    "common5",
+    "bounded",
+    "restricted",
+    "time",
+    "less",
+    "check_model",
+    "check_force",
+)
+
+
+def motion_decision(m):
+    """Full reference path from FK without synthetic labels or stored results."""
+    from .gait_bank import capture, inputs
+    from .gait_consistency import assess
+    from .gait_impact import pitch_ratio
+    from .run_flight import trace
+    from .run_gait import plan
+
+    t = trace(m)
+    s = plan(m, t)
+    measurements, _ = capture(m, t, s)
+    data = inputs(measurements)
+    d = assess(*data, pitch_ratio(m))
+    classify(*data[:3], d, data[-1]["tracks"])
+    return t, d
