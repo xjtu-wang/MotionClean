@@ -10,7 +10,7 @@
 
 ## 已完成的运行
 
-真实原件和大文件仅位于 62。下文在服务器上从 `/data1/wang_hu/MotionClean` 执行。无需重新下载。原片、身份表、私有映射、完整动作索引和视频压缩包不在 Git 中。仓库仅保留代码、文档、离线示范、去身份的开发自审记录和汇总证据。代码在本地 `/home/wang/Dataclean` 用 Git 管理。云端同步和服务器发布分别由本地 `git push origin main` 与 `.venv/bin/python scripts/deploy.py` 完成，二者均取已提交版本。
+本轮实际使用的完整 HOLD 原件、扫描缓存和两份精审包都在 62。下文在服务器上从 `/data1/wang_hu/MotionClean` 执行。无需重新下载。原片、身份表、私有映射、完整动作索引和视频压缩包不在 Git 中。仓库仅保留代码、文档、离线示范、去身份的开发自审记录和汇总证据。代码在本地 `/home/wang/Dataclean` 用 Git 管理。云端同步和服务器发布分别由本地 `git push origin main` 与 `.venv/bin/python scripts/deploy.py` 完成，二者均取已提交版本。
 
 ```bash
 cd /data1/wang_hu/MotionClean
@@ -44,6 +44,8 @@ done
 | `$R/release/` | 两个已验签的独立包与 `receipt.json`，只向独立审阅者提供盲审包 |
 
 ### 验收与撤回
+
+本轮 `bcbffbb` 本地 425 项测试通过。服务器先在 `6d7ba5c` 通过 422 项，随后只改了文档、测试和只读核验脚本，服务器另跑两份相关测试文件共 4 项均通过。两个版本的清洗与实验代码一致。原始离线包验证通过。浏览器回归覆盖两套离线页面的交互与窄屏排版。
 
 **已有批次可以只读核验。** 保持本节开头的 `R=runs/hold-v3`、`C=runs/comparison`，运行 `python scripts/check_archive.py "$R" "$C"`。它比对已发布的冻结清单、6 份扫描校验清单、15 组实验的清单或汇总、配对报告、38 张主表、交付回执与包大小，默认不读原片、缓存内容或压缩包正文。加 `--verify-zips` 会顺序核验两份 ZIP 的 SHA-256，无需解压。校验目标是本次固定发布，重新生成的其他批次请另建回执。小文件核验无法发现保留清单却单独改坏的缓存正文。
 
