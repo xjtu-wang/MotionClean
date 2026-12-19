@@ -119,12 +119,25 @@ def _quality(c):
             "split method fault takes event_count matches prior_hit new_hit strict exact same_part same_cause same_action raw_missed_s raw_normal_loss_s guarded_leak_s required_blocked_s unsafe_centers_s excess_lost_centers_s review_cost_centers_s",
         )
         if r["stratum"] == "all":
-            if r["method"] in PRIMARY or r["fault"] == "all_injected":
-                by_fault.append(data)
+            by_fault.append(data)
         elif r["fault"] in ("all_injected", "hidden") and r["method"] in ("A1", "rawclean", "fusion"):
             by_group.append(dict(**fields(r, "stratum group"), **data))
     yield "faults", by_fault
     yield "fault_groups", by_group
+    yield (
+        "quality_subgroups",
+        (
+            dict(
+                **fields(r, "split stratum group method reference fault takes gains losses"),
+                **triplets(
+                    r,
+                    "new_hit strict unsafe_centers_s excess_lost_centers_s original_center_s original_review_s",
+                ),
+            )
+            for r in subset(a / "paired.jsonl", ("source", "family", "difficulty", "rate"))
+            if r["fault"] == "all_injected" and r["method"] in PRIMARY
+        ),
+    )
     yield (
         "quality_paired",
         (
@@ -237,6 +250,20 @@ def _scene(c):
 
     yield "scene", (arm(r) for r in subset(b / "arms.jsonl"))
     yield (
+        "scene_subgroups",
+        (
+            dict(
+                **fields(r, "split stratum group method reference takes more_centers fewer_centers"),
+                **triplets(
+                    r,
+                    "flat_s center_s review_s rejected_s unassessed_s unknown_in_flat_s asset_review_s",
+                ),
+            )
+            for r in subset(b / "paired.jsonl", ("source", "family", "difficulty", "rate", "assets"))
+            if r["method"] in ("fusion", "G+v4", "HOI_v4", "G+D+V", "G+D", "G+V")
+        ),
+    )
+    yield (
         "scene_paired",
         (
             dict(
@@ -265,7 +292,6 @@ def _scene(c):
                 "case fps variant samples compatible interacting push pull carry asset_review policy_review conflict v4_seat v4_step v4_jump v4_platform terrain terrain_transition flat_s centers center_s",
             )
             for r in rows(c / "b-v1/controls.jsonl")
-            if r["variant"] in ("S", "HOI_v4", "G", "G+D+V", "fusion", "fusion-no-V")
         ),
     )
     legacy = list(subset(b / "legacy.jsonl"))
