@@ -10,9 +10,9 @@ from motionclean.core import digest, encode, read, rows
 from motionclean.dynamics import G
 
 
-def inspect(case, fps=60, setting="default"):
+def inspect(case, fps=60, setting="default", *, terrain="local"):
     trace = ca.make_trace(case, fps)
-    cfg = ca.SETTINGS[setting]
+    cfg = replace(ca.SETTINGS[setting], terrain_mode=terrain)
     f = ca.infer(trace, cfg)
     return trace, f, list(ca.frame_rows(trace, f, cfg, setting))
 
@@ -113,9 +113,9 @@ def test_no_inertia_is_not_zero_moment_and_no_plane_is_not_free_flight():
 
 
 @pytest.mark.parametrize("fps", ca.RATES)
-def test_one_frame_gap_at_fast_transfer_and_no_gap_in_slow_control(fps):
+def test_global_plane_one_frame_gap_at_fast_transfer_and_no_gap_in_slow_control(fps):
     for case, count in (("fast_handoff", 1), ("slow_handoff", 0)):
-        tr, f, r = inspect(case, fps)
+        tr, f, r = inspect(case, fps, terrain="global")
         assert tr.touching.any(1).all()
         assert f["contact_gap"].sum() == count
         assert ca._site_errors(tr, f)["no_site_when_touching"] == count
@@ -164,8 +164,8 @@ def test_height_tolerance_and_unavailable_denominator():
         assert ca._mode_stats(r, "force_only")["conflict"]["lost"] == 0
         assert ca._mode_stats(tight, "known_moment")["conflict"]["lost"] == 0
         assert ca._site_errors(tr, f)["sites"]["palm"]["extra"] == 2 * missed
-    _, _, base = inspect("low_hover", 60)
-    _, _, tight = inspect("low_hover", 60, "tight_height")
+    _, _, base = inspect("low_hover", 60, terrain="global")
+    _, _, tight = inspect("low_hover", 60, "tight_height", terrain="global")
     assert ca._mode_stats(base, "force_only")["conflict"]["lost"] > 0
     stats = ca._mode_stats(tight, "force_only")
     assert stats["paired_n"] == 0 and stats["conflict"]["flip_fraction"] is None
@@ -276,3 +276,37 @@ def test_matched_sensitivity_distinguishes_lost_observations_from_corrected_flip
     assert change["changed_known"] == change["lost"] == change["variant_flips"] == 0
     with pytest.raises(ValueError, match="unpaired"):
         ca._matched_settings(base, tight[::-1], "known_moment")
+
+
+@pytest.mark.parametrize("fps", ca.RATES)
+def test_local_handoff_requires_observable_return_to_ground(fps):
+    # At opposite clip ends a foot is stationary 16 cm above the floor.
+    # True contact is scripted on a flat surface but these observations alone
+    # admit a split-level explanation. Preserve that loss in the denominator.
+    for case, gap in (("fast_handoff", 1), ("slow_handoff", 0)):
+        tr, f, r = inspect(case, fps)
+        assert tr.touching.any(1).all()
+        assert f["contact_gap"].sum() == gap
+        assert f["mixed_support"].any()
+        assert ca._site_errors(tr, f)["observed"] == 0
+        for mode in ("force_only", "known_moment"):
+            stats = ca._mode_stats(r, mode)
+            assert stats["paired_n"] == 0 and stats["unpaired_n"] == len(tr.time)
+            assert stats["status"] == {"unresolved_terrain": len(tr.time)}
+            assert stats["conflict"]["flip_fraction"] is None
+
+
+def test_local_hover_at_tight_tolerance_has_no_resolved_ground():
+    _, f, tight = inspect("low_hover", 60, "tight_height")
+    assert f["level_drift"].all() and not np.isfinite(f["plane"]).any()
+    stats = ca._mode_stats(tight, "force_only")
+    assert stats["paired_n"] == 0 and stats["status"] == {"no_plane": len(tight)}
+
+
+def test_explicit_terrain_selection_roundtrips_on_synthetic_protocol(tmp_path):
+    for key in ("global", "local"):
+        out = tmp_path / key
+        ca.experiment(out, rates=(30,), cases=("fast_handoff",), settings=("default",), terrain_mode=key)
+        assert read(out / "protocol.json")["settings"]["default"]["terrain_mode"] == key
+        entry = next(rows(out / "paired.jsonl"))
+        assert entry["force_only"]["paired_n"] == (33 if key == "global" else 0)

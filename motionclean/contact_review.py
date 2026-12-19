@@ -514,9 +514,8 @@ def _describe(f, hip, cfg):
     return flags, dict(arms=arms, conditions=condition, events=events, impulse_status=counts)
 
 
-def controls(rates=RATES):
+def controls(rates=RATES, *, cfg=SceneConfig()):
     """Run geometry and generated-time controls separately from the original cache."""
-    cfg = SceneConfig()
     for fps in rates:
 
         def scripts():
@@ -695,6 +694,7 @@ def run_study(out, *, run=None, tag=None, workers=1, rates=RATES):
     if not 1 <= workers <= 8 or len(set(rates)) != len(rates) or not set(rates) <= set(RATES):
         raise ValueError("invalid worker count or sample rates")
     work, receipt = ([], None) if run is None else _jobs(Path(run), tag)
+    control_cfg = SceneConfig() if receipt is None else SceneConfig.from_snapshot(receipt["scene"])
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
     write(
@@ -702,6 +702,7 @@ def run_study(out, *, run=None, tag=None, workers=1, rates=RATES):
         dict(
             environment=environment(),
             scan=receipt,
+            control_scene=vars(control_cfg),
             rates=rates,
             workers=workers,
             comparison=PAIRS,
@@ -730,7 +731,7 @@ def run_study(out, *, run=None, tag=None, workers=1, rates=RATES):
 
     def scripted():
         nonlocal controls_count
-        for r in controls(rates):
+        for r in controls(rates, cfg=control_cfg):
             controls_count += 1
             yield r
 

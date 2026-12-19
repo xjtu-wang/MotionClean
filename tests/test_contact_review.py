@@ -13,13 +13,15 @@ from motionclean.pipeline import scan, verify_snapshot
 from motionclean.scene_scan import SceneConfig, classify, scene_scan
 from motionclean.training import Windows
 
-
-def observed(tr):
-    return cr.infer(tr, SceneConfig()), cr._markers(tr).xyz[:, 0]
+GLOBAL = SceneConfig(terrain_mode="global")
 
 
-def fk(m):
-    f, _ = scene_scan(m, np.zeros(len(m.frames), np.int8))
+def observed(tr, cfg=SceneConfig()):
+    return cr.infer(tr, cfg), cr._markers(tr).xyz[:, 0]
+
+
+def fk(m, cfg=SceneConfig()):
+    f, _ = scene_scan(m, np.zeros(len(m.frames), np.int8), cfg)
     return f, m.xyz[:, m.root]
 
 
@@ -97,8 +99,9 @@ def test_negative_controls_do_not_generate_recovery_claims(case):
     "change", ["cut", "span", "frame", "clock", "plane", "invalid", "review", "edge"]
 )
 def test_switch_and_impulse_never_bridge_boundaries(change):
+    # This cropped trace needs the archived whole-take plane hypothesis.
     tr = cr.make_trace("fast_handoff", 60)
-    f, hip = observed(tr)
+    f, hip = observed(tr, GLOBAL)
     k = round(0.60 * tr.fps)
     assert cr.diagnose(f, hip)[0]["switch_probe"][k]
     if change == "cut":
@@ -126,8 +129,9 @@ def test_switch_and_impulse_never_bridge_boundaries(change):
     "change", ["velocity", "clock", "height", "excess", "unsampled", "solver_failed"]
 )
 def test_unobservable_or_conflicting_momentum_blocks_even_a_geometric_switch(change):
+    # This cropped trace needs the archived whole-take plane hypothesis.
     tr = cr.make_trace("fast_handoff", 60)
-    f, hip = observed(tr)
+    f, hip = observed(tr, GLOBAL)
     k = round(0.6 * tr.fps)
     if change == "velocity":
         f["velocity"][k - 3] = np.nan
@@ -151,11 +155,11 @@ def test_unobservable_or_conflicting_momentum_blocks_even_a_geometric_switch(cha
 
 
 @pytest.mark.parametrize("fps", [30, 59.941, 60, 120])
-def test_prone_horizontal_motion_adds_only_policy_review(fps):
+def test_global_prone_horizontal_motion_adds_only_policy_review(fps):
     for case in ("prone_still", "prone_sweep", "prone_clear"):
         m = cr.prone(case, fps)
-        f, hip = fk(m)
-        flags, _ = cr.diagnose(f, hip)
+        f, hip = fk(m, GLOBAL)
+        flags, _ = cr.diagnose(f, hip, GLOBAL)
         assert np.min(m.xyz[:, m.human, 2]) >= -1e-10
         assert np.allclose(hip[:, 2], 0.0841, atol=0.0001)
         assert np.nanmin(f["static_margin"]) > 0.85
@@ -308,3 +312,40 @@ def test_invalid_or_mismatched_evidence_is_rejected(tmp_path):
         cr.run_study(tmp_path / "out", run=tmp_path, tag="../other")
     with pytest.raises(ValueError, match="gait"):
         cr.gait(30, 0.299)
+
+
+@pytest.mark.parametrize("fps", [30, 59.941, 60, 120])
+def test_local_prone_lacks_a_foot_plane_and_cannot_certify_contact(fps):
+    for case in ("prone_still", "prone_sweep", "prone_clear"):
+        f, hip = fk(cr.prone(case, fps))
+        flags, _ = cr.diagnose(f, hip)
+        base = classify(f, variant="fusion")
+        assert f["low_pelvis"].all() and flags["plane_unresolved"].all()
+        assert not flags["force_checked"].any()
+        assert base["policy_review"].all()
+        assert not flat_mask({**f, **base}).any()
+        assert all(r["centers_n"] == 0 for r in cr.compare(f, flags))
+
+
+@pytest.mark.parametrize("change", ["cut", "clock", "invalid", "span", "plane"])
+def test_local_switch_checks_are_bounded_by_the_same_span(change):
+    f, hip = observed(cr.gait(60, 0.0))
+    k = 36
+    baseline = cr.diagnose(f, hip)[0]["switch_probe"]
+    assert baseline[k] and baseline.sum() == 11
+    if change == "cut":
+        f["cut_edges"][k] = True
+    elif change == "clock":
+        f["time"][k] += 0.001
+    elif change == "invalid":
+        f["valid"][k - 1] = False
+    elif change == "span":
+        f["span"][k:] += 1
+    else:
+        # Perturb one frame. A permanent plane-only shift would also move
+        # the observed sole off the plane at every subsequent transfer.
+        f["plane"][k] += 0.15
+    flags, _ = cr.diagnose(f, hip)
+    baseline[k] = False
+    np.testing.assert_array_equal(flags["switch_probe"], baseline)
+    assert not flags["impact_probe"][k]

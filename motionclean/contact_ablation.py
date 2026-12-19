@@ -649,11 +649,12 @@ def _summary(rows, impacts, settings, changes):
     )
 
 
-def experiment(out, rates=RATES, cases=CASES, settings=tuple(SETTINGS)):
+def experiment(out, rates=RATES, cases=CASES, settings=tuple(SETTINGS), *, terrain_mode="local"):
     """Write one new run. Existing evidence cannot be overwritten."""
     for values, permitted in ((rates, RATES), (cases, CASES), (settings, SETTINGS)):
         if not values or len(set(values)) != len(values) or not set(values).issubset(permitted):
             raise ValueError("empty, repeated or unsupported experimental factors")
+    configs = {k: replace(SETTINGS[k], terrain_mode=terrain_mode) for k in settings}
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
     (out / "traces").mkdir()
@@ -667,7 +668,7 @@ def experiment(out, rates=RATES, cases=CASES, settings=tuple(SETTINGS)):
             rates_hz=rates,
             cases=cases,
             site_index=SITES,
-            settings={name: vars(SETTINGS[name]) for name in settings},
+            settings={name: vars(configs[name]) for name in settings},
             modes=MODES,
             contact_truth="scripted geometric touch on z=0, can carry zero force",
             inferred="unchanged scene_features and replay_dynamics grounded, single plane, proposal guard",
@@ -705,7 +706,7 @@ def experiment(out, rates=RATES, cases=CASES, settings=tuple(SETTINGS)):
                     arrays["ldot_per_kg"] = trace.ldot
                 batches = {}
                 for name in settings:
-                    cfg = SETTINGS[name]
+                    cfg = configs[name]
                     f = infer(trace, cfg)
                     for key in ("grounded", "plane", "availability", "speed"):
                         arrays[name + "_" + key] = f[key]
@@ -760,5 +761,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("out", type=Path)
     cli.add_argument("--rates", type=int, nargs="+", choices=RATES, default=RATES)
+    cli.add_argument("--terrain-mode", choices=("local", "global"), default="local")
     args = cli.parse_args()
-    print(encode(experiment(args.out, rates=args.rates)))
+    print(encode(experiment(args.out, rates=args.rates, terrain_mode=args.terrain_mode)))
