@@ -1,0 +1,17 @@
+{
+  "authority": "opportunity_only",
+  "condition": "all selected contacts would require independent confirmation",
+  "confirmed": 0,
+  "dt": 0.033333,
+  "inputs": {
+    "bridge": "4d362a5246e9657e4b631b15c365d8762269637bacf3d108645433c866a36c03",
+    "bridge-checks": "360b63b6abfe2412243744b7fc7d57be105cfa75cb4ae3f2363c4e13128c8e18",
+    "bridge-stress": "89b3be1e742ce73cfb78c8e1490020c85460d15918152d76e4b3bffce4f88e3f"
+  },
+  "reviews": "one per gap, each budget computed separately, conditional on the same frozen screened parent",
+  "rows": {
+    "budgets.csv": "85f227d012d2e2f332b715b881e965737d7c60ba387c4879e8d463a10019380a",
+    "selections.csv": "711ba76e6f7da8af9f7bea627ac2cc0fdcca4366fbdbd81bd36b5738535debc9"
+  },
+  "threshold_frames": 61
+}
