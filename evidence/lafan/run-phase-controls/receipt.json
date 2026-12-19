@@ -1,0 +1,61 @@
+{
+  "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "authority": "diagnostic",
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "0ef1aa45a78a57476366368754b476f82d9597e9",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "footprints": 380,
+  "methods": [
+    "base",
+    "R",
+    "P",
+    "RP",
+    "E",
+    "RE",
+    "PE",
+    "RPE",
+    "fit_edges",
+    "fit10",
+    "fit_support",
+    "fit_observed",
+    "fit_restricted",
+    "fit_attach",
+    "strict_attach",
+    "ref_attach",
+    "shape4",
+    "shape6",
+    "rms14",
+    "rms50",
+    "peak14",
+    "unloaded",
+    "rms_attach",
+    "unloaded_attach",
+    "curve",
+    "curve_attach",
+    "sole8",
+    "sole5",
+    "sole3"
+  ],
+  "noise_seed": 97131,
+  "paired_controls": 1748,
+  "parents": {
+    "run-balance-r1": "6119b3a55c0f3f57c498d27a18515214079f467bc6e435027e3d36374992007c",
+    "run-phase-r1": "ea7562aa01e1ced542b8f71812f77be9131990b3fa70c08040fad06b13c087fd"
+  },
+  "scene_controls": 267,
+  "source": "ae4f234943ed3b30f9cf47910a47ed160b2aea89c5f4cc982906ff1c15c9f66c",
+  "wall_s": 73.069,
+  "workers": 2
+}
