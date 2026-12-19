@@ -128,7 +128,11 @@ def read_truth(folder, row):
 
 
 def raw_output(t, s, d, info, ref, *, extended=False):
-    if extended == "tilt":
+    if extended == "pivot":
+        from .gait_pivot import ARMS
+
+        methods, details, gap_arms, shown = ARMS, ARMS, ("moving", "moving_strict"), "moving"
+    elif extended == "tilt":
         from .gait_tilt import METHODS
 
         methods, details, gap_arms, shown = METHODS, METHODS, ("relative", "uncalibrated"), "relative"
@@ -214,7 +218,7 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = MAIN if extended else TRIALS
-    if extended in ("rim", "tilt"):
+    if extended in ("rim", "tilt", "pivot"):
         from .gait_rim import ARMS, axes
         from .gait_rim import evaluate as check_rim
 
@@ -222,11 +226,16 @@ def evaluate(job):
         obs = orientation(archive, key) if c is None else axes(c.motion)
         methods = ARMS
         check_rim(t, s, w, d, available(parts, archive, key), obs)
-        if extended == "tilt":
+        if extended in ("tilt", "pivot"):
             from .gait_tilt import METHODS, review
 
             methods = METHODS
             review(t, s, d, obs)
+            if extended == "pivot":
+                from .gait_pivot import ARMS, compare
+
+                methods = ARMS
+                compare(t, s, d, obs)
     elif extended in ("level", "edge"):
         from .gait_levels import relative
 
@@ -294,7 +303,11 @@ def evaluate(job):
 
 def aggregate(packs, panel, *, extended=False):
     methods = MAIN if extended else TRIALS
-    if extended == "tilt":
+    if extended == "pivot":
+        from .gait_pivot import ARMS
+
+        methods = ARMS
+    elif extended == "tilt":
         from .gait_tilt import METHODS
 
         methods = METHODS

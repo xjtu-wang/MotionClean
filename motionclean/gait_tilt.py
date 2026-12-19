@@ -33,7 +33,7 @@ def roll_delta(p, q):
     return np.rad2deg(2 * np.arcsin(np.clip(sine, -1, 1)))
 
 
-def stable(t, obs):
+def stable(t, obs, *, speed_limit=0.18):
     """One representative per continuous slow interval on one surface.
 
     A foot can start to roll before the toe starts moving. Narrow the
@@ -47,7 +47,7 @@ def stable(t, obs):
         toe = t.z[:, side] + t.f["plane"]
         z = toe + obs.offset[:, side]
         speed = t.speed[:, side]
-        use = valid & np.isfinite(z) & np.isfinite(toe) & (speed <= 0.18)
+        use = valid & np.isfinite(z) & np.isfinite(toe) & (speed <= speed_limit)
         for a, b in ranges(use, cut_edges=t.cuts):
             if b - a < width:
                 continue

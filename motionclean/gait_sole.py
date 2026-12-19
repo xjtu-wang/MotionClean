@@ -35,7 +35,20 @@ def corners(m, half):
 
 
 def run_roll(
-    *, fps=30, half=0.055, degrees=20, count=3, phase=0.0, rise=0.0, speed=0.97, first=6, outside=False
+    *,
+    fps=30,
+    half=0.055,
+    degrees=20,
+    count=3,
+    phase=0.0,
+    rise=0.0,
+    speed=0.97,
+    first=6,
+    outside=False,
+    stride=12,
+    airtime=4,
+    clearance=0.087,
+    pivot=None,
 ):
     """Roll during the designated steps, or outside them for reverse tests.
 
@@ -44,11 +57,8 @@ def run_roll(
     """
     if not (0 <= degrees <= 45 and 0 < half < 0.2 and 1 <= count <= 5):
         raise ValueError("invalid control settings")
-    # Shift the physical elevated box to start at step 6, if requested.
     if rise and first != 5:
         raise ValueError("the reference box begins at step 5")
-    stride = 12
-    airtime = 4
     c = sequence(
         "box" if rise else "gravity",
         rise,
@@ -58,7 +68,7 @@ def run_roll(
         speed=speed,
         stride=stride,
         airtime=airtime,
-        clearance=0.087,
+        clearance=clearance,
     )
     m = c.motion
     _, mass, fixed = _body(fps)
@@ -80,6 +90,25 @@ def run_roll(
     pitch = 0.04 * mass[4] * (1 - np.cos(angle)).sum(1)
     target = c.target.copy()
     target[:, 1] -= pitch
+    swing = np.zeros_like(angle)
+    if pivot is not None:
+        base, amplitude, rate, offset = pivot
+        if not (base >= 0 and amplitude >= 0 and base + 2 * amplitude < np.pi / 2 and rate > 0):
+            raise ValueError("a planted rear corner needs a nonnegative pitch")
+        # Roll followed by forward pitch about the lowest rear corner.
+        # Solve for the ankle that leaves that material point stationary.
+        swing = base + amplitude * (
+            1 + np.sin(2 * np.pi * rate * s[:, None] + offset + 1.87 * np.arange(2))
+        )
+        sa, ca = np.sin(swing), np.cos(swing)
+        depth = 0.08 + dz
+        ankles[:, :, 0] += 0.04 * (ca - 1) - depth * sa
+        ankles[:, :, 1] += 0.04 * sa + depth * (ca - 1)
+        # pelvis() assumes the ankle-to-toe vector [0, .16, -.08].
+        # Apply its rotated midpoint before recovering the knee and hip.
+        height = 0.04 * np.cos(angle)
+        target[:, 0] -= mass[4] * (0.08 * (ca - 1) + height * sa).sum(1)
+        target[:, 1] -= mass[4] * (0.08 * sa + height * (1 - ca)).sum(1)
     p = pelvis(target, ankles, mass, fixed)
     raw = m.raw.copy()
     raw[:, 1:3] = p
@@ -88,7 +117,11 @@ def run_roll(
         dy, dz = (ankles[:, side] - p).T
         theta = np.arctan2(dy, -dz)
         phi = np.arccos(np.clip(np.hypot(dy, dz) / 0.86, 0, 1))
-        for joint, x in (("Hip", theta + phi), ("Knee", -2 * phi), ("Ankle", phi - theta)):
+        for joint, x in (
+            ("Hip", theta + phi),
+            ("Knee", -2 * phi),
+            ("Ankle", phi - theta + swing[:, side]),
+        ):
             raw[:, channels.index((key + joint, "Xrotation"))] = np.rad2deg(x)
         raw[:, channels.index((key + "Ankle", "Yrotation"))] = np.rad2deg(angle[:, side])
     new = _motion(m, m.nodes, raw, fps)
@@ -98,6 +131,10 @@ def run_roll(
     np.testing.assert_allclose(contact[:, :, 2].min(axis=1), c.level[idx], atol=2e-9, rtol=0)
     for k in np.unique(c.step[idx]):
         f = contact[c.step[idx] == k]
+        if pivot is not None:
+            # The toe may move. The same rear corner must stay planted.
+            rear = [0, 2][int(f[0, 2, 2] < f[0, 0, 2])]
+            f = f[:, rear]
         if np.ptp(f, axis=0).max() > 2e-9:
             raise ArithmeticError("sliding during stationary support")
     ankle = [new.names.index(k + "Ankle") for k in names]
