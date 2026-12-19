@@ -77,24 +77,8 @@ def hydrate(root, r, proxy):
         # out-of-scope blob in a partial clone. Keep the canonical LFS cache.
         try:
             sp.run(
-                [
-                    "git",
-                    "-C",
-                    str(root),
-                    "-c",
-                    "credential.helper=",
-                    "-c",
-                    "http.proxy=" + proxy,
-                    "-c",
-                    "lfs.dialtimeout=10",
-                    "-c",
-                    "lfs.activitytimeout=25",
-                    "-c",
-                    "lfs.transfer.maxretries=1",
-                    "lfs",
-                    "smudge",
-                    r["path"],
-                ],
+                ["git-lfs", "smudge", r["path"]],
+                cwd=root,
                 input=dst.read_bytes(),
                 stdout=sp.DEVNULL,
                 stderr=sp.DEVNULL,
@@ -104,9 +88,18 @@ def hydrate(root, r, proxy):
                     HTTP_PROXY=proxy,
                     GIT_TERMINAL_PROMPT="0",
                     GIT_LFS_SKIP_SMUDGE="0",
+                    GIT_CONFIG_COUNT="4",
+                    GIT_CONFIG_KEY_0="credential.helper",
+                    GIT_CONFIG_VALUE_0="",
+                    GIT_CONFIG_KEY_1="http.proxy",
+                    GIT_CONFIG_VALUE_1=proxy,
+                    GIT_CONFIG_KEY_2="lfs.activitytimeout",
+                    GIT_CONFIG_VALUE_2="45",
+                    GIT_CONFIG_KEY_3="lfs.transfer.maxretries",
+                    GIT_CONFIG_VALUE_3="2",
                 ),
                 check=True,
-                timeout=120,
+                timeout=1800,
             )
         except (sp.CalledProcessError, sp.TimeoutExpired):
             pass
@@ -135,7 +128,7 @@ def hydrate(root, r, proxy):
                     "--speed-time",
                     "30",
                     "--max-time",
-                    "260",
+                    "1800",
                     "-C",
                     "-",
                     "-o",
@@ -146,7 +139,8 @@ def hydrate(root, r, proxy):
             )
         if not verified(part, r):
             raise ValueError("LFS payload integrity " + r["path"])
-        part.rename(cache)
+        if not cache.exists():
+            part.rename(cache)
     if not verified(cache, r):
         raise ValueError("corrupt local LFS cache")
     tmp = dst.with_suffix(".bvh.part")
