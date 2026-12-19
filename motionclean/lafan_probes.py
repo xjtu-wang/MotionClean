@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import re
 from dataclasses import asdict, replace
-from itertools import product
 from pathlib import Path
 from time import perf_counter
 
@@ -18,13 +17,14 @@ import numpy as np
 from .build_views import flat_mask
 from .core import digest, lines, read, rows, write
 from .dynamics import G
-from .geometry import contact_events, infer_terrain, velocity
+from .geometry import infer_terrain
 from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .lafan import ARCHIVE_SHA256, load, members
 from .lafan_scan import verify
 from .scene_scan import SceneConfig, _plane, classify, replay_dynamics, scene_features
 from .terrain_audit import crate_witness, witnesses
 from .training import Windows, center_mask
+from .virtual_foot import heels
 
 
 def force_distance(acceleration, contact, mu=0.6):
@@ -44,77 +44,7 @@ def force_distance(acceleration, contact, mu=0.6):
 
 def heel_support(m, f, cfg):
     """Rigid virtual heel sensitivity. Fit exclusively within each source span."""
-    result = {}
-    n = len(m.frames)
-    models = list(product((0.02, 0.04, 0.06), (-0.02, 0.0, 0.02)))
-    visible = np.zeros((n, 2), bool)
-    on = np.zeros((len(models), n, 2), bool)
-    tight = np.zeros((n, 2), bool)
-    if not np.any(f["span"] >= 0):
-        return dict(
-            heel=np.zeros(n, bool),
-            heel_any=np.zeros(n, bool),
-            heel_all=np.zeros(n, bool),
-            heel_tight=np.zeros(n, bool),
-            heel_calibrated=np.zeros(n, bool),
-        )
-    for leg, side in enumerate(("Left", "Right")):
-        k = m.names.index(side + "Foot")
-        toe = m.names.index(side + "ToeBase")
-        if not np.allclose(m.xyz[:, toe], m.xyz[:, m.names.index(side + "ToeBase_tip")], equal_nan=True):
-            raise ValueError("this ablation assumes one toe endpoint")
-        for a, b in m.pieces(f["span"] >= 0, f["cut_edges"]):
-            if b - a < 10:
-                continue
-            sl = slice(a, b)
-            r = m.world[sl, k]
-            p = m.xyz[sl, k]
-            tip = m.xyz[sl, toe]
-            height = p[:, 2] - tip[:, 2]
-            floor = f["plane"][sl]
-            v = velocity(m.xyz[sl][:, [k, toe]], m.time[sl])
-            slow = np.linalg.norm(v, axis=2).max(1) < 0.12
-            ok = slow & (np.abs(tip[:, 2] - floor) < 0.025) & (height > 0.045) & (height < 0.105)
-            if ok.sum() < 10:
-                continue
-            # World up expressed in the ankle frame, and a horizontal forward direction.
-            up = np.median(r[ok, 2, :], axis=0)
-            norm = np.linalg.norm(up)
-            if norm < 1e-6:
-                continue
-            up /= norm
-            front = np.median(np.einsum("ni,nij->nj", tip[ok] - p[ok], r[ok]), axis=0)
-            front -= up * (up @ front)
-            if np.linalg.norm(front) < 1e-6:
-                continue
-            front /= np.linalg.norm(front)
-            h = float(np.median(height[ok]))
-            offsets = np.array([-(h + delta) * up - back * front for back, delta in models])
-            pts = p[:, None, :] + np.einsum("tij,kj->tki", r, offsets)
-            k_count = len(models)
-            _, active, _ = contact_events(
-                pts,
-                [side + "Heel"] * k_count,
-                ["foot"] * k_count,
-                [side] * k_count,
-                m.time[sl],
-                m.frames[sl],
-                cfg.speed_limit,
-                cfg.min_contact_s,
-            )
-            gap = np.abs(pts[:, :, 2] - floor[:, None])
-            on[:, sl, leg] = (active & (gap <= cfg.tolerance)).T
-            tight[sl, leg] = active[:, 4] & (gap[:, 4] <= 0.02)
-            visible[sl, leg] = True
-    hits = on.any(2)
-    result.update(
-        heel=hits[4],
-        heel_any=hits.any(0),
-        heel_all=hits.all(0),
-        heel_tight=tight.any(1),
-        heel_calibrated=visible.any(1),
-    )
-    return result
+    return heels(m, f, cfg).summary()
 
 
 def _rescan(m, stored, cfg):
