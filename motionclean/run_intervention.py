@@ -23,7 +23,6 @@ from .inventory import environment, parallel
 from .kinematics import com_prior
 from .lafan import ARCHIVE_SHA256, load, members
 from .lafan_report import grouped, table
-from .lafan_scan import verify
 from .run_flight import LIMIT, arc_fit, episode_features, finite, replay_arms, trace
 
 ARMS = ("source", "gravity", "half", "linear", "kink")
@@ -85,13 +84,23 @@ def probes(points, dt):
     return rms, az, rel, r
 
 
+def verify_audit(d):
+    checks = read(d / "checksums.json")
+    tables = {"arms", "events", "gaps", "spans", "channels", "takes", "noise", "analytic", "summary"}
+    if set(checks) != {"receipt.json"} | {k + ".csv" for k in tables}:
+        raise ValueError("incomplete Run evidence")
+    for name, expected in checks.items():
+        if digest(d / name) != expected:
+            raise ValueError("changed Run evidence " + name)
+    return read(d / "receipt.json")
+
+
 def select(archive, root):
     meta = validate(root)
     if members(archive) != {name: r["member"] for name, r in meta.items()}:
         raise ValueError("changed archive")
     d = root / AUDIT
-    verify(d)
-    receipt = read(d / "receipt.json")
+    receipt = verify_audit(d)
     if receipt["archive_sha256"] != ARCHIVE_SHA256 or receipt["source"] != digest(
         root / "bridge-r1/checksums.json"
     ):
