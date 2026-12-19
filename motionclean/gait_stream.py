@@ -95,8 +95,10 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel in ("sole", "rim-sole", "pivot"):
-        if panel == "pivot":
+    elif panel in ("sole", "rim-sole", "pivot", "clearance"):
+        if panel == "clearance":
+            from .gait_clearance import ARMS, measure, trials
+        elif panel == "pivot":
             from .gait_pivot import ARMS, measure, trials
         elif panel == "rim-sole":
             from .gait_tilt import ARMS, measure, trials
@@ -119,29 +121,20 @@ def score(archive, root, panel, workers, start, stop):
         evidence = hashlib.sha256(encode(todo).encode()).hexdigest()
         func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
-    elif panel == "single" or panel.startswith(("air-", "level-", "edge-", "rim-", "tilt-", "pivot-")):
-        from .gait_replay import MAIN, evaluate
+    elif panel == "single" or panel.startswith(
+        ("air-", "level-", "edge-", "rim-", "tilt-", "pivot-", "clearance-")
+    ):
+        from .gait_replay import evaluate, suite
 
         kind, _, frozen = panel.partition("-")
         if not frozen:
             kind, frozen = True, "single"
-        if kind == "pivot":
-            from .gait_pivot import ARMS
-        if kind == "tilt":
-            from .gait_tilt import METHODS as ARMS
-        if kind == "rim":
-            from .gait_rim import ARMS
-        if kind == "edge":
-            from .gait_transition import ARMS
-        if kind == "level":
-            from .gait_levels import ARMS
+        ARMS = suite(kind)[0]
         folder, receipt, rows = verified(archive, root, frozen)
         evidence = digest(folder / "checksums.json")
         todo = [(archive, folder, frozen, row, kind) for row in rows]
         func = evaluate
         expected = receipt["cases"]
-        if panel == "single":
-            ARMS = MAIN
     else:
         raise ValueError("unsupported stream")
     if start < 0 or start >= len(todo):
@@ -227,8 +220,10 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] in ("sole", "rim-sole", "pivot"):
-        if receipt["panel"] == "pivot":
+    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance"):
+        if receipt["panel"] == "clearance":
+            from .gait_clearance import summarize
+        elif receipt["panel"] == "pivot":
             from .gait_pivot import summarize
         elif receipt["panel"] == "rim-sole":
             from .gait_tilt import summarize
@@ -279,6 +274,11 @@ if __name__ == "__main__":
             "rim-sole",
             "pivot",
             "pivot-raw",
+            "clearance",
+            "clearance-raw",
+            "clearance-ik",
+            "clearance-batch",
+            "clearance-single",
             "speed",
             "pivot-ik",
             "pivot-batch",

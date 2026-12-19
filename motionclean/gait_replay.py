@@ -127,35 +127,47 @@ def read_truth(folder, row):
     return restore(folder / "truth" / f"{row['index']:05d}.npz", row["truth"])
 
 
-def raw_output(t, s, d, info, ref, *, extended=False):
-    if extended == "pivot":
+def suite(extended):
+    """Decision arms, per-Run details, gap ablations and the flag ledger."""
+    if extended == "clearance":
+        from .gait_clearance import ARMS
+
+        gaps = ("clearance", "clearance_strict")
+    elif extended == "pivot":
         from .gait_pivot import ARMS
 
-        methods, details, gap_arms, shown = ARMS, ARMS, ("moving", "moving_strict"), "moving"
+        gaps = ("moving", "moving_strict")
     elif extended == "tilt":
-        from .gait_tilt import METHODS
+        from .gait_tilt import METHODS as ARMS
 
-        methods, details, gap_arms, shown = METHODS, METHODS, ("relative", "uncalibrated"), "relative"
+        gaps = ("relative", "uncalibrated")
     elif extended == "rim":
         from .gait_rim import ARMS
 
-        methods, details, gap_arms, shown = ARMS, ARMS, ("rim_guard", "rim_strict"), "rim_guard"
+        gaps = ("rim_guard", "rim_strict")
     elif extended == "edge":
         from .gait_transition import ARMS
 
-        methods, details, gap_arms, shown = ARMS, ARMS, ("anchored", "transfer"), "anchored"
+        gaps = ("anchored", "transfer")
     elif extended == "level":
         from .gait_levels import ARMS
 
-        methods, details, gap_arms, shown = ARMS, ARMS, ("landing",), "landing"
+        gaps = ("landing",)
     elif extended == "air":
         from .gait_air import ARMS
 
-        methods, details, gap_arms, shown = ARMS, ARMS, ("air", "boundary"), "air"
+        gaps = ("air", "boundary")
+    elif extended is True:
+        return MAIN, DETAIL, EXPLAIN, "bounded"
+    elif extended is False:
+        return TRIALS, RAW, GAPS, "selected"
     else:
-        methods, details, gap_arms, shown = (
-            (MAIN, DETAIL, EXPLAIN, "bounded") if extended else (TRIALS, RAW, GAPS, "selected")
-        )
+        raise ValueError("unexpected replay family")
+    return ARMS, ARMS, gaps, gaps[0]
+
+
+def raw_output(t, s, d, info, ref, *, extended=False):
+    methods, details, gap_arms, shown = suite(extended)
     out = defaultdict(list)
     run = info["family"] == "run"
     base = s.masks["base"]
@@ -217,25 +229,27 @@ def evaluate(job):
     archive, folder, panel, row, extended = job
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
-    methods = MAIN if extended else TRIALS
-    if extended in ("rim", "tilt", "pivot"):
-        from .gait_rim import ARMS, axes
+    methods = suite(extended)[0]
+    if extended in ("rim", "tilt", "pivot", "clearance"):
+        from .gait_rim import axes
         from .gait_rim import evaluate as check_rim
 
         key = row["info"][0].get("take")
         obs = orientation(archive, key) if c is None else axes(c.motion)
-        methods = ARMS
-        check_rim(t, s, w, d, available(parts, archive, key), obs)
-        if extended in ("tilt", "pivot"):
-            from .gait_tilt import METHODS, review
+        tracks = available(parts, archive, key)
+        check_rim(t, s, w, d, tracks, obs)
+        if extended in ("tilt", "pivot", "clearance"):
+            from .gait_tilt import review
 
-            methods = METHODS
             review(t, s, d, obs)
-            if extended == "pivot":
-                from .gait_pivot import ARMS, compare
+        if extended in ("pivot", "clearance"):
+            from .gait_pivot import compare
 
-                methods = ARMS
-                compare(t, s, d, obs)
+            compare(t, s, d, obs)
+        if extended == "clearance":
+            from .gait_clearance import evaluate as low
+
+            low(t, s, d, tracks)
     elif extended in ("level", "edge"):
         from .gait_levels import relative
 
@@ -302,31 +316,7 @@ def evaluate(job):
 
 
 def aggregate(packs, panel, *, extended=False):
-    methods = MAIN if extended else TRIALS
-    if extended == "pivot":
-        from .gait_pivot import ARMS
-
-        methods = ARMS
-    elif extended == "tilt":
-        from .gait_tilt import METHODS
-
-        methods = METHODS
-    elif extended == "rim":
-        from .gait_rim import ARMS
-
-        methods = ARMS
-    elif extended == "edge":
-        from .gait_transition import ARMS
-
-        methods = ARMS
-    elif extended == "level":
-        from .gait_levels import ARMS
-
-        methods = ARMS
-    elif extended == "air":
-        from .gait_air import ARMS
-
-        methods = ARMS
+    methods = suite(extended)[0]
     tables = defaultdict(list)
     for block in packs:
         for k, v in block.items():

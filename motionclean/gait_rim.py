@@ -109,7 +109,7 @@ ARMS = (
 )
 
 
-def unloaded(t, tracks):
+def unloaded(t, tracks, *, clearance=0.010):
     """A uniform acceleration tolerance only for visible flight interiors.
 
     The same cadence-independent lower bound is checked with a stencil
@@ -123,7 +123,9 @@ def unloaded(t, tracks):
     known = (
         t.f["valid"] & (t.f["quality"] == 0) & np.isfinite(t.z).all(1) & np.isfinite(tracks).all((0, 2))
     )
-    high = known & ~t.contact & (t.low_min > 0.010)
+    if not 0 <= clearance < np.inf:
+        raise ValueError("invalid minimum height")
+    high = known & ~t.contact & (t.low_min > clearance)
     low = np.full(n, np.nan)
     for a, b in ranges(high, cut_edges=t.cuts):
         width = max(1, int(np.ceil((0.033332 / dt))))

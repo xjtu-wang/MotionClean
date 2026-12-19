@@ -218,7 +218,7 @@ def summarize(pack):
         WINDOWS
     ):
         raise ValueError("missing actors or speed settings")
-    tables["summary"] = grouped(tables["by_take"], ("method", "arm", "minimum"))
+    tables["summary"] = grouped(tables["by_take"], ("method", "arm", "minimum"), skip=("take",))
     for r in tables["by_take"]:
         if (
             r["continuous"] != r["old_continuous"] + r["added"] - r["displaced"]
