@@ -1,0 +1,129 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from motionclean.core import read
+from motionclean.inventory import inventory
+from motionclean.pipeline import scan
+from motionclean.policy import cohorts, commands, duration, paired_cluster, plan
+from motionclean.robot_eval import (
+    RobotConfig,
+    align,
+    attribute,
+    common_interior,
+    evaluate_track,
+    missing,
+)
+
+
+def reference():
+    cfg = RobotConfig("synthetic", "ref", "fixture", "args", "fixed", "meter", 1.0, "test")
+    t = np.arange(20) * 0.01 + 0.25
+    p = np.zeros((20, 2, 3))
+    q = np.zeros((20, 2, 4))
+    q[:, :, 3] = 1
+    s = dict(frame=np.arange(25, 45), time=t, xyz=p.copy(), expected_target=p.copy())
+    target = dict(
+        kind="target",
+        time=t,
+        names=["a", "b"],
+        xyz=p.copy(),
+        quat=q,
+        stance=np.ones((20, 2), bool),
+        floor_z=np.zeros(20),
+    )
+    robot = dict(
+        kind="robot_fk",
+        time=t,
+        names=["a", "b"],
+        xyz=p.copy(),
+        quat=-q,
+        contact=np.ones((20, 2), bool),
+        sole_z=np.full((20, 2), -0.01),
+        q=np.full((20, 3), 0.7),
+        qmin=np.zeros(3),
+        qmax=np.full(3, 0.6),
+        qd=np.zeros((20, 3)),
+        vmax=np.ones(3),
+        tau=np.ones((20, 3)),
+        taumax=np.full(3, 0.5),
+    )
+    return cfg, s, target, robot
+
+
+def test_time_alignment_and_synthetic_robot_only():
+    cfg, s, t, r = reference()
+    r["xyz"][8, 1, 0] = 0.06
+    r["time"] = r["time"].copy()
+    r["time"][10] += 0.004
+    result = evaluate_track(s, t, r, cfg)
+    assert result["paired_n"] == 19
+    m = result["metrics"]
+    assert m["position_m"]["worst_s"] == pytest.approx(0.33)
+    assert m["position_m"]["n"] == 38
+    assert m["orientation_deg"]["worst"] == 0
+    assert m["stance_drift_m"]["worst"] == pytest.approx(0.06)
+    assert m["penetration_m"]["median"] == 0.01
+    assert m["joint_limit_rad"]["worst"] == pytest.approx(0.1)
+    assert m["joint_torque_excess_Nm"]["worst"] == 0.5
+    assert m["collision_depth_m"] is None
+    assert missing(dict(id="test", sha256="xx"))["metrics"] is None
+    with pytest.raises(ValueError):
+        align([0, 0.2], [0, 0.001], 0.01)
+    with pytest.raises(ValueError):
+        evaluate_track(s, t, dict(r, kind="human_fk"), cfg)
+
+
+def test_boundary_and_diagnosis():
+    cfg, s, t, r = reference()
+    cut = dict(r, xyz=r["xyz"].copy())
+    cut["xyz"][0, 0, 2] = 1.0
+    pair = common_interior(s, (t, r), (t, cut), cfg, cfg, 2)
+    assert pair["common_interior"]["cut"]["metrics"]["position_m"]["worst"] == 0
+    assert pair["boundary"]["cut"]["metrics"]["position_m"]["worst"] == 1.0
+    with pytest.raises(ValueError):
+        common_interior(s, (t, r), (t, cut), cfg, replace(cfg, scale=0.8), 2)
+    assert attribute(True, False, False) == "axis_or_scale"
+    assert attribute(True, True, False) == "morphology_or_solver"
+    assert attribute(True, True, True, policy_ok=False) == "controller_or_termination"
+
+
+def test_cohorts_equal_budget_and_cluster_inference():
+    views = [
+        dict(
+            view=v,
+            family="run",
+            difficulty="fast",
+            center_start=5,
+            center_end=stop,
+            dt=0.01,
+            split="development",
+        )
+        for v, stop in zip(["minimum", "quality_pool", "b_only", "flat_candidate"], [120, 90, 108, 75])
+    ]
+    d, match = cohorts(views + [dict(views[0], split="test")], 44)
+    assert match[0]["target_s"] == pytest.approx(0.7)
+    for mode in ("equal_random", "matched"):
+        assert all(abs(sum(map(duration, r)) - 0.7) < 0.01 for r in d[mode].values())
+        assert all(r["split"] == "development" for v in d[mode].values() for r in v)
+    simulated = [
+        dict(arm=arm, seed=s, cluster=c, value=float(arm == "b") + 0.1 * s)
+        for s in range(3)
+        for c in ["u", "v"]
+        for arm in ["a", "b"]
+    ]
+    rs = paired_cluster(simulated, "a", "b", "value")
+    assert rs["delta"] == pytest.approx(1.0) and rs["status"] == "passed"
+    assert paired_cluster(simulated[:-1], "a", "b", "value")["status"] == "insufficient_labels"
+
+
+def test_downstream_does_not_invent_results(tmp_path, fixture_path):
+    run = tmp_path / "fixture"
+    inventory("synthetic", fixture_path.parent, run)
+    scan(fixture_path.parent, run, "one")
+    jobs = plan(run, "one", run / "plans", {})
+    assert len(jobs) == 36
+    assert all(r["status"] == "missing_data" and r["metrics"]["SR"] is None for r in jobs)
+    assert not read(run / "plans/preflight.json")["training_launched"]
+    assert len(commands({}, run, 1, tmp_path)) == 3
