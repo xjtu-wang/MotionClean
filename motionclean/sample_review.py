@@ -10,6 +10,7 @@ from time import perf_counter
 
 import numpy as np
 
+from .build_views import flat_mask
 from .core import digest, interval, lines, ranges, read, stable_seed, write
 from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .pipeline import verify_snapshot
@@ -129,13 +130,7 @@ def _candidates(meta, scan, rare, seed):
     af = load_arrays(scan.parents[1] / "cache" / (uid + ".a.npz"))
     frames = sf["frame"]
     dt = meta["dt"]
-    flat = (
-        (sf["quality"] == 0)
-        & (sf["support"] == 2)
-        & (sf["terrain"] == 1)
-        & (sf["interaction_bits"] == 0)
-        & np.isfinite(sf["plane"])
-    )
+    flat = (sf["quality"] == 0) & flat_mask(sf)
     probes = contrast_masks(meta, sf, af, flat)
     # Disjoint cells are the primary sampling units. Context may extend into the neighboring cell.
     cells = []
@@ -158,6 +153,8 @@ def _candidates(meta, scan, rare, seed):
             d_high = np.nan_to_num(dynamic) > 0.3
             static = sf["static_margin"][ix]
             active = sf["interaction_bits"][ix] != 0
+            if "asset_review" in sf:
+                active |= sf["asset_review"][ix] | sf["policy_review"][ix]
             near = (
                 (np.abs(dynamic - 0.14) < 0.028)
                 | (np.abs(static) < 0.012)

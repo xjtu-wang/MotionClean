@@ -4,9 +4,9 @@ import argparse
 from pathlib import Path
 
 from .inventory import inventory
-from .pipeline import scan, verify_snapshot
-from .quality_scan import MODES, Thresholds
-from .scene_scan import SceneConfig
+from .pipeline import A_MODES, scan, verify_snapshot
+from .quality_scan import Thresholds
+from .scene_scan import B_ABLATIONS, B_VARIANTS, SceneConfig
 
 
 def main():
@@ -26,7 +26,12 @@ def main():
             cmd.add_argument("--tag", required=True)
         if key == "scan":
             cmd.add_argument("--previous")
-            cmd.add_argument("--mode", choices=MODES, default="A1")
+            cmd.add_argument("--mode", choices=A_MODES, default="A1")
+            cmd.add_argument(
+                "--variant",
+                choices=[v for v in B_VARIANTS + B_ABLATIONS if not v.startswith("HOI_")],
+                default="G+D+V",
+            )
             cmd.add_argument("--mu", type=float, default=0.6)
             cmd.add_argument("--smooth", type=float, default=0.075)
             cmd.add_argument("--contact-tol", type=float, default=0.045)
@@ -51,7 +56,15 @@ def main():
             min_sole_up=a.min_sole_up,
         )
         summary = scan(
-            a.root, a.run, a.tag, a.workers, a.mode, cfg, Thresholds(jump_m=a.jump), a.previous
+            a.root,
+            a.run,
+            a.tag,
+            a.workers,
+            a.mode,
+            cfg,
+            Thresholds(jump_m=a.jump),
+            a.previous,
+            a.variant,
         )
         return int(summary["status"].get("passed", 0) != summary["source_takes"])
     if a.command == "verify":

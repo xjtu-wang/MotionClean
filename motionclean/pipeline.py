@@ -13,7 +13,18 @@ from .build_views import build_views, unique_seconds, validate_indexes
 from .core import digest, edge_mask, lines, read, write
 from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .quality_scan import MODES, Thresholds, calibration_row, fit_calibration, quality_scan
-from .scene_scan import SceneConfig, classify, replay_dynamics, scene_intervals, scene_scan
+from .rawclean import raw_scan
+from .scene_scan import (
+    B_ABLATIONS,
+    B_VARIANTS,
+    SceneConfig,
+    classify,
+    replay_dynamics,
+    scene_intervals,
+    scene_scan,
+)
+
+A_MODES = MODES + ("rawclean", "raw_adaptive", "fusion")
 
 
 def _save(path, values):
@@ -22,7 +33,7 @@ def _save(path, values):
 
 
 def _scan_one(item):
-    root, run, out, meta, mode, levels, config, cal, base = item
+    root, run, out, meta, mode, levels, config, cal, base, variant = item
     uid = meta["id"]
     path = out / "records" / (uid + ".json")
     t0 = perf_counter()
@@ -34,7 +45,19 @@ def _scan_one(item):
         if digest(a_path) != meta["cache_sha256"]:
             raise ValueError("frozen A cache changed")
         af = load_arrays(a_path)
-        a = quality_scan(af, mode, levels, cal)
+        motion = None
+        if mode in MODES:
+            a = quality_scan(af, mode, levels, cal)
+        else:
+            motion = load_source(root, meta)
+            if (
+                not np.array_equal(motion.frames, af["frame"])
+                or not np.array_equal(motion.time, af["time"])
+                or not np.array_equal(motion.valid, af["valid"])
+            ):
+                raise ValueError("cached source differs from decoded human observations")
+            a, diagnostics = raw_scan(motion, mode, cal, thresholds=levels)
+            _save(out / "cache" / (uid + ".raw.npz"), diagnostics)
         mask = a.pop("mask")
         cuts = edge_mask(af["frame"], a["cut_edges"])
         ta = perf_counter() - t0
@@ -69,12 +92,16 @@ def _scan_one(item):
                 bf.update(replay_dynamics(bf, config))
             else:
                 bf["d_elapsed"] = np.array(0.0)
-            bf.update(classify(bf, config))
+            bf.update(classify(bf, config, variant))
             evidence["scene_intervals"] = scene_intervals(bf, evidence["assets"])
-            evidence["time_s"] = dict(G=0.0, V=0.0, centroidal=0.0, D=float(bf["d_elapsed"]))
+            evidence["time_s"] = dict(G=0.0, V=0.0, HOI_v4=0.0, centroidal=0.0, D=float(bf["d_elapsed"]))
         else:
-            motion = load_source(root, meta)
+            if motion is None:
+                motion = load_source(root, meta)
             bf, evidence = scene_scan(motion, mask, config, False, cuts)
+            if variant != "G+D+V":
+                bf.update(classify(bf, config, variant))
+                evidence["scene_intervals"] = scene_intervals(bf, evidence["assets"])
         bf["valid"] = af["valid"]
         b_only = None
         b_errors = []
@@ -85,9 +112,9 @@ def _scan_one(item):
                     b_only = load_arrays(base / "cache" / (uid + ".b_only.npz"))
                     if any(old_cfg[k] != asdict(config)[k] for k in ("friction", "dynamics_hz")):
                         b_only.update(replay_dynamics(b_only, config))
-                    b_only.update(classify(b_only, config))
                 else:
                     b_only, _ = scene_scan(motion, np.zeros_like(mask), config)
+                b_only.update(classify(b_only, config, variant))
                 if not af["valid"].all():
                     b_errors.append("malformed_input")
                 _save(out / "cache" / (uid + ".b_only.npz"), b_only)
@@ -158,11 +185,27 @@ def _scan_one(item):
     return uid, result["status"], result.get("reason", "")
 
 
-GEOMETRY_VERSION = 2
+GEOMETRY_VERSION = 3
 
 
-def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thresholds(), previous=None):
-    if mode not in MODES or not tag or Path(tag).name != tag or tag in {".", ".."}:
+def scan(
+    root,
+    run,
+    tag,
+    workers=1,
+    mode="A1",
+    config=SceneConfig(),
+    levels=Thresholds(),
+    previous=None,
+    variant="G+D+V",
+):
+    if variant not in B_VARIANTS + B_ABLATIONS:
+        raise ValueError("unknown scene variant")
+    if variant.startswith("HOI_"):
+        raise ValueError(
+            "HOI document vetoes are only available in the benchmark, not physical support predictions"
+        )
+    if mode not in A_MODES or not tag or Path(tag).name != tag or tag in {".", ".."}:
         raise ValueError("invalid mode or snapshot")
     run = Path(run)
     records = frozen(run)
@@ -192,6 +235,7 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
             **environment(),
             mode=mode,
             geometry_version=GEOMETRY_VERSION,
+            variant=variant,
             thresholds=asdict(levels),
             scene=asdict(config),
             parent=previous,
@@ -201,7 +245,9 @@ def scan(root, run, tag, workers=1, mode="A1", config=SceneConfig(), levels=Thre
             schedule="all frames for geometry and semantics, sampled force checks plus landing events",
         ),
     )
-    tasks = [(Path(root), run, out, m, mode, levels, config, calibration, base) for m in records]
+    tasks = [
+        (Path(root), run, out, m, mode, levels, config, calibration, base, variant) for m in records
+    ]
     for i, (uid, status, reason) in enumerate(parallel(_scan_one, tasks, workers)):
         if i % 10 == 0 or status != "passed":
             print(i + 1, len(tasks), uid, status, reason, flush=True)

@@ -48,3 +48,45 @@ def test_disputed_execution_includes_context_but_respects_a():
     combined = np.array([0, 2, 2, 2, 2, 2])
     effects = interaction_effects(g, d, v, combined, 0.1)
     assert all(t == 0.1 for t in effects.values())
+
+
+def test_route_checks_same_candidate_risks_as_exports():
+    import numpy as np
+
+    from motionclean.ablate import _decision, execution_mask
+    from motionclean.build_views import flat_mask
+
+    n = 9
+    data = dict(
+        frame=np.arange(n),
+        time=np.arange(n) * 0.01,
+        dt=0.01,
+        span=np.arange(n) // 3,
+        quality=np.zeros(n, int),
+        support=np.full(n, 2),
+        terrain=np.ones(n, int),
+        interaction_bits=np.zeros(n, int),
+        plane=np.zeros(n),
+        asset_review=np.arange(n) == 1,
+        policy_review=np.arange(n) == 2,
+        interaction_observed=np.arange(n) >= 3,
+    )
+    data["support"][3] = 0
+    data["terrain"][4] = 0
+    data["plane"][5] = np.nan
+    data["interaction_bits"][6] = 1
+    r = _decision(data, data["quality"])
+    assert r.tolist() == [
+        "flat",
+        "review",
+        "review",
+        "unassessed",
+        "review",
+        "review",
+        "reject",
+        "flat",
+        "flat",
+    ]
+    assert np.array_equal(r == "flat", flat_mask(data))
+    # Span numbers can change even when the quality mask has no invalid pose.
+    assert np.flatnonzero(execution_mask(data, data["frame"] == 2, 0.15)).tolist() == [0, 1, 2]

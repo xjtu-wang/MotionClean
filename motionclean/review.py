@@ -145,6 +145,13 @@ def _lock(observations, case_ids, final):
     return notes
 
 
+def _observation(f, j):
+    if not f["support"][j]:
+        return ["unknown"]
+    observed = bool(f["interaction_observed"][j]) if "interaction_observed" in f else False
+    return interaction_names(int(f["interaction_bits"][j]), observed)
+
+
 def _evidence(job):
     m, c, note, scan, root, folder, prior, raw = job
     start = perf_counter()
@@ -157,7 +164,7 @@ def _evidence(job):
     ix = slice(max(0, j - 2), j + 3)
     k = int(f["quality"][j])
     support = SUPPORT[f["support"][j]]
-    names = interaction_names(int(f["interaction_bits"][j]), bool(f["has_props"]))
+    names = _observation(f, j)
     terrain = TERRAINS[f["terrain"][j]]
     current = dict(quality=QUALITY[k], interaction=names, flat_support=support, terrain=terrain)
     record = read(scan / "records" / (uid + ".json"))
@@ -195,19 +202,39 @@ def _evidence(job):
         feet_z_m=feet.tolist(),
         nearest_prop_m=float(close) if np.isfinite(close) else None,
     )
+    for key in (
+        "interaction_observed",
+        "asset_review",
+        "policy_review",
+        "hoi_proposal",
+        "v4_review",
+        "common_slide",
+        "contact_gap",
+    ):
+        holder[key] = bool(f[key][j]) if key in f else None
     missing = [name for name, status in record["scene"]["assets"].items() if status == "missing"]
     amended = False
     if prior is not None:
         old = load_arrays(prior / "cache" / (uid + ".b.npz"))
         earlier = dict(
             quality=QUALITY[int(old["quality"][j])],
-            interaction=interaction_names(int(old["interaction_bits"][j]), bool(old["has_props"])),
+            interaction=_observation(old, j),
             flat_support=SUPPORT[old["support"][j]],
             terrain=TERRAINS[old["terrain"][j]],
         )
         amended = any(
             not np.array_equal(f[v][frames], old[v][frames])
-            for v in ("support", "terrain", "interaction_bits", "quality")
+            for v in (
+                "support",
+                "terrain",
+                "interaction_bits",
+                "quality",
+                "interaction_observed",
+                "asset_review",
+                "policy_review",
+                "cut_edges",
+            )
+            if v in f and v in old
         )
         before_after = f"窗口内{'有变化' if amended else '无变化'}。峰值帧地形 {T_TEXT[earlier['terrain']]} → {T_TEXT[terrain]}，平地 {SUPPORT_TEXT[earlier['flat_support']]} → {SUPPORT_TEXT[support]}"
     else:

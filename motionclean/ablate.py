@@ -11,10 +11,10 @@ from time import perf_counter
 import numpy as np
 from scipy.ndimage import maximum_filter1d
 
-from .build_views import Windows
+from .build_views import Windows, flat_mask
 from .controls import synthetic_controls
 from .core import digest, interval, lines, ranges, read, stable_seed, write
-from .evaluate import FAULTS, event_metrics, inject, routing_metrics
+from .evaluate import FAULTS, center_cost, event_metrics, inject, routing_metrics
 from .inventory import environment, frozen, load_arrays, load_source, parallel
 from .pipeline import verify_snapshot
 from .quality_scan import MODES, Thresholds, features, quality_scan
@@ -66,6 +66,13 @@ def _scores(m, truth, f, cal, record, group):
                 for tol, iou in SENSITIVITY if factor == 1.0 and truth else [(0.05, 0.5)]:
                     metric = event_metrics(truth, pred, limits, m.dt, guard, tol, iou)
                     unguarded = event_metrics(truth, pred, limits, m.dt, (0, 0), tol, iou)
+                    active = [
+                        e
+                        for e in a["events"]
+                        if e.get("action") not in ("hint",)
+                        and (level == "alert" or e["action"] != "review")
+                    ]
+                    metric.update(center_cost(truth, active, limits, guard))
                     yield dict(
                         **record,
                         method=mode,
@@ -125,7 +132,7 @@ def _injections(job):
         )
         fi = features(sample)
         # Use the deployed intensity estimator on the perturbed input. Record the original stratum too.
-        scores.extend(_scores(clean, [keyrow], fi, cal, dict(**context, fault=kind), sensor_group))
+        scores.extend(_scores(sample, [keyrow], fi, cal, dict(**context, fault=kind), sensor_group))
     return key, scores, keys, None
 
 
@@ -239,10 +246,17 @@ def budget_curve(summary):
 
 
 def _decision(pred, q):
-    ok = (pred["support"] == 2) & (q == 0) & (pred["interaction_bits"] == 0)
+    """Hypothetical candidate routing. Unknown asset evidence is counted independently."""
+    ok = flat_mask(pred) & (q == 0)
+    review = (q == 1) | pred.get("asset_review", False) | pred.get("policy_review", False)
     return np.select(
-        [pred["support"] == 0, ok, (pred["support"] == 3) | (pred["interaction_bits"] != 0)],
-        ["unassessed", "flat", "reject"],
+        [
+            (pred["support"] == 0) | (q == 2),
+            review,
+            ok,
+            (pred["support"] == 3) | (pred["interaction_bits"] != 0),
+        ],
+        ["unassessed", "review", "flat", "reject"],
         default="review",
     )
 
@@ -251,7 +265,8 @@ def execution_mask(f, centers, half_s):
     """Conservative cost mask for persistence, differentiation and nearby score lookups."""
     expanded = np.zeros_like(centers, dtype=bool)
     width = 2 * int(np.ceil(half_s / float(f["dt"]))) + 1
-    for a, b in ranges(f["span"] >= 0, f["frame"], f["time"], float(f["dt"])):
+    cuts = np.r_[False, np.diff(f["span"]) != 0]
+    for a, b in ranges(f["span"] >= 0, f["frame"], f["time"], float(f["dt"]), cuts):
         expanded[a:b] = maximum_filter1d(centers[a:b].astype(np.uint8), width) > 0
     return expanded
 
@@ -280,7 +295,7 @@ def _scene(job):
     q = f["quality"]
     g = classify(f, cfg, "G")
     s = classify(f, cfg, "S")
-    ref = _decision(g, q)
+    ref = _decision({**f, **g}, q)
     # G and S alone define the gate. Force errors and semantic flags are hidden until scoring.
     gate = (
         (g["support"] == 1)
@@ -296,7 +311,7 @@ def _scene(job):
     results = []
     differences = []
     interactions = []
-    full = _decision(classify(f, cfg, "G+D+V"), q)
+    full = _decision({**f, **classify(f, cfg, "G+D+V")}, q)
     for schedule, trigger in (
         ("all", np.ones(len(q), bool)),
         ("disputed", gate),
@@ -308,7 +323,7 @@ def _scene(job):
         choices = {}
         for v in VARIANTS:
             tic = perf_counter()
-            pred = classify(f, cfg, v, trigger)
+            pred = {**f, **classify(f, cfg, v, trigger)}
             route = _decision(pred, q)
             choices[v] = route
             cost = perf_counter() - tic
@@ -327,6 +342,11 @@ def _scene(job):
                     variant=v,
                     schedule=schedule,
                     trigger_fraction=float(rate),
+                    unknown_candidate_s=float(
+                        ((route == "flat") & ~pred["interaction_observed"]).sum() * dt
+                    ),
+                    asset_review_s=float(pred["asset_review"].sum() * dt),
+                    policy_review_s=float(pred["policy_review"].sum() * dt),
                     replayed_s=cost,
                     projected_extra_s=float(estimates),
                     D_coverage_fraction=float(d_work.mean()) if "+D" in v else 0,
@@ -339,7 +359,7 @@ def _scene(job):
                 )
             )
             if v == "G+D+V" and schedule == "all":
-                for a, b in ranges(route != ref, f["frame"], f["time"], dt):
+                for a, b in ranges(route != ref, f["frame"], f["time"], dt, f.get("cut_edges")):
                     start, end = interval(f["frame"], a, b)
                     differences.append(
                         dict(
@@ -379,7 +399,7 @@ def _scene(job):
             audit=audit,
             full=full,
             geometry=ref,
-            static=_decision(s, q),
+            static=_decision({**f, **s}, q),
             D_context=execution_mask(f, gate, max(cfg.smooth_s, 0.035) + 1 / cfg.dynamics_hz),
             V_context=execution_mask(f, gate, 0.09 + 0.072),
         )
@@ -405,7 +425,7 @@ def _sensitivity(item):
     for scale in (0.075, 0.135):
         for tol in (0.035, 0.065):
             cfg = SceneConfig(smooth_s=scale, tolerance=tol)
-            f, e = scene_features(m, q[j : j + n], cfg)
+            f, e = scene_features(m, q[j : j + n], cfg, source["cut_edges"][j : j + n])
             for mu in (0.35, 0.6):
                 c = replace(cfg, friction=mu)
                 d = replay_dynamics(f, c, every_frame=True)

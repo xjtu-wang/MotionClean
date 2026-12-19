@@ -75,3 +75,54 @@ def test_low_world_z_extent_is_not_an_invalid_person(still, tmp_path, fixture_pa
     (m,) = inventory("synthetic", fixture_path.parent, tmp_path / "low")
     assert m["status"] == "ready" and m["max_axis_extent_p95_m"] > 1
     assert m["height_p95_m"] < 0.4
+
+
+@pytest.mark.parametrize("mode", ["rawclean", "raw_adaptive", "fusion"])
+def test_separate_raw_modes_replay_b_without_changing_a(tmp_path, fixture_path, mode):
+    from motionclean.inventory import load_arrays
+
+    run = tmp_path / "r"
+    inventory("synthetic", fixture_path.parent, run)
+    meta = frozen(run)[0]
+    for tag, arm, previous in (("first", "G", None), ("second", "fusion", "first")):
+        r = scan(fixture_path.parent, run, tag, mode=mode, variant=arm, previous=previous)
+        assert r["status"] == {"passed": 1}
+        verify_snapshot(run / "scans" / tag)
+    a = run / "scans" / "first"
+    b = run / "scans" / "second"
+    assert digest(a / "quality_events.jsonl") == digest(b / "quality_events.jsonl")
+    assert digest(a / "quality_boundaries.jsonl") == digest(b / "quality_boundaries.jsonl")
+    assert next(rows(b / "results.jsonl"))["reused_geometry"]
+    aux = load_arrays(b / "cache" / (meta["id"] + ".raw.npz"))
+    f = load_arrays(b / "cache" / (meta["id"] + ".b.npz"))
+    assert len(aux["votes1"]) == len(f["v4_kinematic"]) == 360
+    assert not f["interaction_observed"].any()
+
+
+def test_cut_only_invalidates_geometry_and_b_only_is_independent(tmp_path, fixture_path):
+    import numpy as np
+
+    from motionclean.ingest import load_bvh
+    from motionclean.inventory import load_arrays
+
+    m = load_bvh(fixture_path)
+    data = np.repeat(m.raw[:1], len(m.frames), axis=0)
+    data[180:, 0] += 0.27
+    root = tmp_path / "input"
+    root.mkdir()
+    path = root / "synthetic.bvh"
+    header = fixture_path.read_text().split("Frame Time:")[0]
+    import io
+
+    table = io.StringIO()
+    np.savetxt(table, data)
+    path.write_text(header + "Frame Time: 0.008333333333333333\n" + table.getvalue())
+    run = tmp_path / "run"
+    inventory("synthetic", root, run)
+    a = scan(root, run, "a", mode="A0", variant="G")
+    b = scan(root, run, "b", mode="A1", previous="a", variant="G")
+    assert a["views"]["b_only"] == b["views"]["b_only"]
+    assert b["views"]["quality_pool"]["sample_center_seconds"] == pytest.approx(1.0)
+    assert not next(rows(run / "scans/b/results.jsonl"))["reused_geometry"]
+    mask = load_arrays(next((run / "scans/b/cache").glob("*.b.npz")))["cut_edges"]
+    assert np.flatnonzero(mask).tolist() == [180]

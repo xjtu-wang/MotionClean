@@ -14,7 +14,7 @@ from .evaluate import routing_metrics
 from .inventory import frozen, load_arrays
 from .pipeline import verify_snapshot
 from .review import QUALITY, decisions
-from .scene_scan import VARIANTS, SceneConfig, classify, interaction_names
+from .scene_scan import B_VARIANTS, SceneConfig, classify, interaction_names
 
 
 def independent_support(references, keys):
@@ -87,6 +87,7 @@ def assess(run, tag, review, ballot, out, references=None):
         raise ValueError("invalid blind denominator")
     truth = independent_support(rows(references) if references else [], keys)
     original = {m["id"]: m for m in frozen(run)}
+    variants = B_VARIANTS
     data = []
     for c in keys:
         uid = c["id"]
@@ -106,7 +107,7 @@ def assess(run, tag, review, ballot, out, references=None):
             reference=truth.get(k),
             pred_quality="unassessed",
             interaction=["unknown"],
-            routes={v: "unassessed" for v in VARIANTS},
+            routes={v: "unassessed" for v in variants},
         )
         if read(scan / "records" / (uid + ".json"))["status"] == "passed":
             f = load_arrays(scan / "cache" / (uid + ".b.npz"))
@@ -115,12 +116,14 @@ def assess(run, tag, review, ballot, out, references=None):
                 raise ValueError("missing original frame")
             r["pred_quality"] = QUALITY[int(f["quality"][j])]
             if f["support"][j] != 0:
-                r["interaction"] = interaction_names(int(f["interaction_bits"][j]), bool(f["has_props"]))
-            for v in VARIANTS:
-                r["routes"][v] = str(_decision(classify(f, config, v), f["quality"])[j])
+                r["interaction"] = interaction_names(
+                    int(f["interaction_bits"][j]), bool(f["interaction_observed"][j])
+                )
+            for v in variants:
+                r["routes"][v] = str(_decision({**f, **classify(f, config, v)}, f["quality"])[j])
         data.append(r)
     metrics = {}
-    for v in VARIANTS:
+    for v in variants:
         res = routing_metrics([r["reference"] for r in data], [r["routes"][v] for r in data], 1)
         # One row is a uniform-time draw. Counts are not measured seconds.
         metrics[v] = {

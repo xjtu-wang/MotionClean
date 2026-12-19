@@ -144,7 +144,7 @@ def build_views(meta, f, windows=None, context_s=2.0, b_only=None):
     radius = int(np.ceil(context_s / dt))
     for label, signal in (
         ("hoi_candidate", (f["interaction_bits"] != 0) | f.get("hoi_proposal", False)),
-        ("terrain_candidate", np.isin(f["terrain"], [2, 3])),
+        ("terrain_candidate", np.isin(f["terrain"], [2, 3]) | f.get("terrain_proposal", False)),
     ):
         # Keep complete transitions. Diagnostic context may include A-uncertain samples,
         # never a corrupt frame or gap. Supply the core separately.
