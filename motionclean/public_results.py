@@ -32,6 +32,9 @@ STUDIES = (
     "tempo-v1",
     "interp-v4",
     "assets-v1",
+    "matching-v1",
+    "gaps-v1",
+    "fast-v1",
 )
 TAGS = ("baseline", "v3", "pairedA1", "fusion", "fusion035", "fusion_cold")
 REPLAY_FILES = (
@@ -466,8 +469,70 @@ def _coverage(c):
     )
 
 
+def _extra(c):
+    with (c / "matching-v1/sensitivity.csv").open() as src:
+        values = list(csv.DictReader(src))
+    for row in values:
+        if row["split"] not in SPLITS or row["method"] not in PRIMARY:
+            raise ValueError("unrecognized matching row")
+        for k, v in row.items():
+            if k not in ("split", "method", "policy", "fault"):
+                row[k] = float(v) if "." in v or "e" in v else int(v)
+    yield "matching", values
+    yield (
+        "gaps",
+        (
+            {
+                **fields(r, "split anchor length arm tracked_takes evaluated_takes"),
+                "placements": r["placements"].get("evaluated", 0),
+                **fields(r, "any_loss_takes any_new_core_takes"),
+                **fields(r["totals_s"], "original_s lost_original_s new_core_s restored_s added_core_s"),
+            }
+            for r in subset(c / "gaps-v1/strata.jsonl")
+        ),
+    )
+    yield (
+        "gap_controls",
+        (
+            {
+                **fields(r, "fps offset_m moving generated_peak_m_s"),
+                "arm": arm,
+                **fields(m, "kept_n lost_original_n new_core_n restored_n added_core_n"),
+            }
+            for r in rows(c / "gaps-v1/controls.jsonl")
+            for arm, m in r["arms"].items()
+        ),
+    )
+    fast = list(subset(c / "fast-v1/strata.jsonl"))
+    for section, name in (("arms", "fast"), ("paired", "fast_paired")):
+        yield (
+            name,
+            (
+                {**fields(r, "split takes fast_takes arm against"), **r["metrics"]}
+                for r in fast
+                if r["section"] == section
+            ),
+        )
+    yield (
+        "fast_reasons",
+        (
+            {**fields(r, "split section arm against"), "unit": key, "reason": reason, "seconds": seconds}
+            for r in fast
+            for key in (
+                "loss_sets_s",
+                "touch_loss_sets_s",
+                "phases_s",
+                "contacts_s",
+                "overlap_s",
+                "all_conflicts_s",
+            )
+            for reason, seconds in sorted(r.get(key, {}).items())
+        ),
+    )
+
+
 def _auxiliary(run):
-    e = run / "experiments-fusion"
+    e = run / "experiments-fusion-costed"
     yields = defaultdict(list)
     for r in rows(e / "B_sensitivity.jsonl"):
         p = (r["contact_tolerance_m"], r["mu"], r["smooth_s"])
@@ -503,7 +568,7 @@ def _auxiliary(run):
             "budget arm seed clips takes sample_center_s status MPKPE_m SR abnormal_seconds contact_offset_s early_stop_rate retarget_success",
         ),
     ):
-        with (run / "report-fusion" / (filename + ".csv")).open(encoding="utf-8-sig") as stream:
+        with (run / "report-fusion-costed" / (filename + ".csv")).open(encoding="utf-8-sig") as stream:
             yield filename, [fields(r, columns) for r in csv.DictReader(stream)]
 
 
@@ -543,8 +608,13 @@ def provenance(run, c):
         verify(base)
         path = base / "protocol.json" if (base / "protocol.json").exists() else base / "summary.json"
         doc = read(path)
-        if study == "contact-review-v1":
-            if doc["scan"]["source_freeze"] != freeze or doc["scan"]["eligible_takes"] != n:
+        if study in ("contact-review-v1", "gaps-v1", "fast-v1"):
+            if (
+                doc["scan"]["source_freeze"] != freeze
+                or doc["scan"]["eligible_takes"] != n
+                or doc["scan"]["scan"] != tags["pairedA1"]["sha256"]
+                or doc["scan"]["unavailable"]
+            ):
                 raise ValueError("contact audit mismatch")
         if "source_freeze" in doc and doc["source_freeze"] != freeze:
             raise ValueError("inventory mismatch")
@@ -557,6 +627,11 @@ def provenance(run, c):
             sha256=digest(base / "checksums.json"),
             wall_s=info.get("wall_s", info.get("elapsed_s")),
         )
+    matching = read(c / "matching-v1/protocol.json")
+    if matching["input_sha256"] != studies["a-v3"]["sha256"] or matching[
+        "matched_original_rows"
+    ] != n * len(matching["keys"]) * len(PRIMARY):
+        raise ValueError("matching replay incomplete")
     for study in ("a-v3", "b-v1"):
         info = read(c / (study + "-report") / "report.json")
         if info["input_sha256"] != studies[study]["sha256"] or info["skipped"]:
@@ -565,13 +640,19 @@ def provenance(run, c):
             raise ValueError("different cohort " + study)
     if read(c / "b-v1/protocol.json")["quality"] != studies["a-v3"]["sha256"]:
         raise ValueError("different quality experiment")
-    report = run / "report-fusion"
+    report = run / "report-fusion-costed"
     verify(report)
     stats = read(report / "summary.json")
     if stats["prediction_hash"] != tags["fusion"]["sha256"] or stats["inventory_hash"] != freeze:
         raise ValueError("wrong paired report")
     if stats["training_launched"] or stats["diagnostics"]["held_out_used_for_selection"]:
         raise ValueError("unexpected change to evaluation scope")
+    costs = read(run / "experiments-fusion-costed/protocol.json")
+    if costs["cost_inputs"] != {k: tags[k]["sha256"] for k in ("pairedA1", "fusion")}:
+        raise ValueError("unverified module timing ancestry")
+    desk = read(run / "desk/report.json")
+    if desk["prior"] != "v3" or desk["tag"] != "fusion" or desk["overlay_errors"]:
+        raise ValueError("unexpected desk inputs or render failures")
     receipt = read(run / "release" / "receipt.json")
     if not receipt["partitions_disjoint"]:
         raise ValueError("review samples must be disjoint")
@@ -599,6 +680,17 @@ def provenance(run, c):
             stats,
             "sample_rates seconds quality_s views diagnostics changes plan_count training_launched",
         ),
+        timing=fields(
+            read(report / "costs.json"),
+            "inventory_wall_s source_cache_bytes scan_cache_bytes representative_wall_s_per_source_h",
+        ),
+        cost_inputs=costs["cost_inputs"],
+        cost_report=digest(report / "checksums.json"),
+        cost_code=costs["code"],
+        review=fields(
+            desk,
+            "counts estimated_review_min optional_extended_seconds player_seconds overlay_errors overlay_seconds",
+        ),
         packages=receipt["batches"],
         packages_code=receipt["environment"]["code"],
         authority="review",
@@ -623,6 +715,7 @@ def build(run, comparison, out):
         (_scene, comparison),
         (_coverage, comparison),
         (_auxiliary, run),
+        (_extra, comparison),
     ):
         for name, entries in section(path):
             sizes[name] = table(out, name, entries)
