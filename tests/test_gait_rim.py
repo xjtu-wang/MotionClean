@@ -109,3 +109,41 @@ def test_weak_load_and_matched_free_fall():
         rows[mode] = {v["arm"]: v["core_kept"] for v in evaluate_control(spec, edge="rim")["cases"]}
     assert rows["small"]["air"] == 3 and rows["small"]["rim_guard"] == 0
     assert rows["ballistic"]["rim_guard"] == 3
+
+
+@pytest.mark.parametrize("hz", [30, 60, 120])
+def test_no_corner_crosses_the_step_and_pivot_is_fixed(hz):
+    from motionclean.gait_pivot import create
+
+    for kind in ("up", "down", "flat_in", "flat_out", "flat"):
+        c, n, rise = create((hz, 0, kind))
+        assert n == 1
+        assert (rise == 0) == kind.startswith("flat")
+        assert c.motion.dt == pytest.approx(1 / hz)
+
+
+def test_visits_split_by_swinging_toe():
+    from motionclean.gait_pivot import measure
+
+    rows = {r["arm"]: r for r in measure((30, 0, "up"))["cases"]}
+    assert rows["uncalibrated"]["moving_kept"] == 7
+    for key in ("collapsed", "wider28", "wider32", "moving", "moving_strict"):
+        assert rows[key]["moving_kept"] == 0
+
+
+def test_same_side_dedup_requires_intact_slow_interval():
+    from motionclean.gait_levels import Landing
+    from motionclean.gait_pivot import one_per_contact
+
+    t = sample()
+    x = Landing(2, 5, 0, 0, 0.08, 0, True)
+    y = Landing(6, 10, 0, 0, 0.08, 0, True)
+    assert one_per_contact(t, [x, y]) == [y]
+    t.cuts[6] = True
+    assert one_per_contact(t, [x, y]) == [x, y]
+    t.cuts[6] = False
+    t.f["quality"][5] = 1
+    assert one_per_contact(t, [x, y]) == [x, y]
+    t.f["quality"][5] = 0
+    t.speed[5, 0] = 0.51
+    assert one_per_contact(t, [x, y]) == [x, y]

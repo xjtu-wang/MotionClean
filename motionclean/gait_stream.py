@@ -77,7 +77,15 @@ def score(archive, root, panel, workers, start, stop):
 
     if not 1 <= workers <= 6:
         raise ValueError("1–6 workers")
-    if panel in ("target", "rim-target"):
+    if panel == "speed":
+        from .gait_speed import ARMS, run
+
+        folder, _, rows = verified(archive, root, "raw")
+        evidence = digest(folder / "checksums.json")
+        todo = [(archive, root, folder, row) for row in rows if row["info"][0]["family"] == "run"]
+        func = run
+        expected = 4
+    elif panel in ("target", "rim-target"):
         from functools import partial
 
         if panel == "rim-target":
@@ -155,7 +163,7 @@ def score(archive, root, panel, workers, start, stop):
         )
     )
     for i, result in enumerate(parallel(func, todo[start:end], workers), start):
-        if panel.endswith("-raw"):
+        if panel.endswith("-raw") or panel == "speed":
             cases = [dict(__table=k, **x) for k, v in result.items() for x in v]
         else:
             cases = result if panel in ("target", "rim-target") else result["cases"]
@@ -200,7 +208,7 @@ def publish(dest, lines):
     receipt = None
     for receipt, piece in read_stream(lines):
         cases.extend(piece)
-    if receipt is not None and receipt["panel"].endswith("-raw"):
+    if receipt is not None and (receipt["panel"].endswith("-raw") or receipt["panel"] == "speed"):
         from collections import defaultdict
 
         from .gait_replay import aggregate
@@ -208,6 +216,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "speed":
+            from .gait_speed import summarize
+
+            save(dest, summarize(pack), receipt)
+            return
         if len(pack["by_take"]) != receipt["cases"] * len(receipt["arms"]):
             raise ValueError("missing raw table")
         save(dest, aggregate([pack], "raw", extended=receipt["panel"].split("-")[0]), receipt)
@@ -266,6 +279,7 @@ if __name__ == "__main__":
             "rim-sole",
             "pivot",
             "pivot-raw",
+            "speed",
             "pivot-ik",
             "pivot-batch",
             "pivot-single",
