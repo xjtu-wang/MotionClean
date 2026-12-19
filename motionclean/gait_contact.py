@@ -52,7 +52,7 @@ def open_ends(t):
     return bad
 
 
-def contact_depth(t):
+def contact_depth(t, *, single=0.020):
     """A missing heel must not erase an observed toe below the plane.
 
     Record shallow repeated contradictions separately. Only an open edge
@@ -62,7 +62,7 @@ def contact_depth(t):
     evidence = np.isfinite(t.z)
     too_low = (t.z < -0.020 - 1e-9) & evidence
     deep = (t.z < -0.030 - 1e-9) & evidence
-    raw = too_low[:, :2].any(1) | deep.any(1)
+    raw = ((t.z[:, :2] < -single - 1e-9) & evidence[:, :2]).any(1) | deep.any(1)
     valid = (t.f["quality"] == 0) & t.f["valid"]
     depth = raw & valid
     edge = np.zeros_like(depth)
@@ -184,7 +184,7 @@ def anomalies(t, q):
         out["diagonal"][region] = (invalid & hot).sum() >= 2
         out["edge"][region] = ((~invalid) & hot & ~mid).any()
         out["supported"][region] = (strong & ~invalid).any()
-        if len(u) > 1:
+        if 1 < len(u) <= max(3, round(0.42 / dt)):
             turns = (u @ u.T) < -0.6 * np.outer(f, f)
             out["reverse"][region] = (turns & np.outer(burst, burst)).any()
         out["energy"][region] = np.sum(f[inside] ** 2) > 0.45**2
@@ -211,18 +211,21 @@ def adjudicate(t, s, w, local, derived):
     after = d.fresh
 
     def put(name, before, late=after):
-        d.diagnostic[name] = (before, late)
+        d.diagnostic[name] = (dict(before), dict(late))
         d.masks[name] = bridge(combined(before, n), combined(late, n))
 
     depth, edge, missing = contact_depth(t)
     put("anchors", pre)
-    pre.update(depth=depth, below_edge=edge)
+    pre = dict(pre, depth=depth, below_edge=edge)
     mandatory = x["extreme"] | x["independent"]
     strong = x["interior"] | x["both"]
     sparse = x["coherent"] | x["contrast"]
     abnormal = strong | x["independent"] | sparse
     veto = dict(pre, intermittent=abnormal)
     put("located", veto)
+    for mm in (21, 22, 23, 25, 30):
+        raw, _, _ = contact_depth(t, single=mm * 0.001)
+        put("depth" + str(mm), dict(veto, depth=raw))
     put("no_visible_depth", {k: v for k, v in veto.items() if k not in ("depth", "below_edge")})
     put("all_observed", dict(veto, missing=missing))
     for tag, value in {
