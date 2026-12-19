@@ -59,12 +59,15 @@ class SceneConfig:
 
     terrain_mode: str = "local"
     posture_review: bool = True
+    verify_empty: bool = False
 
     @classmethod
     def from_snapshot(cls, params):
         return cls(**{"terrain_mode": "global", **params})
 
     def __post_init__(self):
+        if type(self.verify_empty) is not bool:
+            raise ValueError("invalid no-contact replay option")
         if self.terrain_mode not in ("local", "global") or type(self.posture_review) is not bool:
             raise ValueError("invalid terrain mode")
         if (
@@ -336,7 +339,7 @@ def _spans(f):
     yield from ranges(ids >= 0, cut_edges=np.r_[False, np.diff(ids) != 0])
 
 
-def _contact_schedule(f, grounded, step):
+def _contact_schedule(f, grounded, step, *, verify_empty=False):
     """Anchor sparse probes to source IDs. Changes, gaps and impact are local."""
     dt = float(f["dt"])
     n = len(grounded)
@@ -374,6 +377,13 @@ def _contact_schedule(f, grounded, step):
             ):
                 flight[a:b] = True
     scheduled = (f["frame"] % step == 0) | dense
+    if verify_empty:
+        # The duration of a gap is not a certificate of free flight. Check
+        # every previously unsolved no-contact sample, even on a long arc.
+        # Keep the *original* sparse probes and their radius unchanged.
+        extra = ~scheduled & ~grounded.any(1) & (f["span"] >= 0)
+        dense |= extra
+        scheduled |= extra
     return scheduled, dense, landing, gap, flight
 
 
@@ -432,7 +442,9 @@ def replay_dynamics(f, config=SceneConfig(), every_frame=False):
     status = np.full(n, "not_sampled", dtype="<U20")
     eligible = f["derivative_ok"] & np.isfinite(f["plane"]) & (f["span"] >= 0)
     grounded = f["active"] & (np.abs(f["sites"][:, :, 2] - f["plane"][:, None]) <= config.tolerance)
-    scheduled, dense, land, gap, flight = _contact_schedule(f, grounded, step)
+    scheduled, dense, land, gap, flight = _contact_schedule(
+        f, grounded, step, verify_empty=config.verify_empty
+    )
     slide = _slide_evidence(f, grounded)
     for i in np.flatnonzero(eligible & scheduled):
         contacts = []
@@ -486,6 +498,7 @@ def replay_dynamics(f, config=SceneConfig(), every_frame=False):
         d_status=status,
         grounded=grounded,
         d_stride=np.array(step),
+        d_verify_empty=np.array(config.verify_empty),
         d_dense=dense,
         contact_gap=gap,
         flight=flight,
@@ -591,6 +604,8 @@ def classify(f, config=SceneConfig(), variant="G+D+V", trigger=None):
         or not np.isclose(config.tolerance, float(f["contact_tol"]))
     ):
         raise ValueError("replay_dynamics required after friction or tolerance change")
+    if use_d and config.verify_empty != bool(f.get("d_verify_empty", False)) and int(f["d_stride"]) != 1:
+        raise ValueError("replay_dynamics required after no-contact schedule change")
     if variant not in VARIANTS:
         legacy, terrain = _v4_flags(f, variant, omitted)
     if variant.startswith("HOI_"):

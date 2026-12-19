@@ -80,16 +80,22 @@ def _scan_one(item):
                         "tolerance",
                         "smooth_s",
                         "transition_s",
+                        "bridge_s",
                         "min_sole_up",
                         "terrain_mode",
                     )
                 )
             )
         if reuse:
+            previous_config = SceneConfig.from_snapshot(old_cfg)
+            reschedule = any(
+                getattr(previous_config, key) != getattr(config, key)
+                for key in ("friction", "dynamics_hz", "verify_empty")
+            )
             bf = prev
             bf["quality"] = mask
             evidence = previous["scene"]
-            if any(old_cfg[k] != asdict(config)[k] for k in ("friction", "dynamics_hz")):
+            if reschedule:
                 bf.update(replay_dynamics(bf, config))
             else:
                 bf["d_elapsed"] = np.array(0.0)
@@ -111,7 +117,7 @@ def _scan_one(item):
             try:
                 if reuse:
                     b_only = load_arrays(base / "cache" / (uid + ".b_only.npz"))
-                    if any(old_cfg[k] != asdict(config)[k] for k in ("friction", "dynamics_hz")):
+                    if reschedule:
                         b_only.update(replay_dynamics(b_only, config))
                 else:
                     b_only, _ = scene_scan(motion, np.zeros_like(mask), config)

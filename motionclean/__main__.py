@@ -32,6 +32,10 @@ def main():
                 choices=[v for v in B_VARIANTS + B_ABLATIONS if not v.startswith("HOI_")],
                 default="G+D+V",
             )
+            cmd.add_argument(
+                "--verify-empty", action="store_true", help="solve every eligible no-contact frame"
+            )
+            cmd.add_argument("--dynamics-hz", type=float, default=SceneConfig.dynamics_hz)
             cmd.add_argument("--terrain-mode", choices=["global", "local"], default="local")
             cmd.add_argument("--mu", type=float, default=0.6)
             cmd.add_argument("--smooth", type=float, default=0.075)
@@ -52,6 +56,8 @@ def main():
         cfg = SceneConfig(
             friction=a.mu,
             terrain_mode=a.terrain_mode,
+            verify_empty=a.verify_empty,
+            dynamics_hz=a.dynamics_hz,
             smooth_s=a.smooth,
             tolerance=a.contact_tol,
             semantic=a.semantic,

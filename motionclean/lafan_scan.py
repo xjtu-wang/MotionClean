@@ -184,6 +184,17 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument(
+        "--verify-empty", action="store_true", help="solve every eligible no-contact frame"
+    )
+    parser.add_argument("--dynamics-hz", type=float, default=SceneConfig.dynamics_hz)
     parser.add_argument("--terrain-mode", choices=("global", "local"), default="local")
     args = parser.parse_args()
-    scan(args.archive, args.dest, SceneConfig(terrain_mode=args.terrain_mode), args.workers)
+    scan(
+        args.archive,
+        args.dest,
+        SceneConfig(
+            terrain_mode=args.terrain_mode, verify_empty=args.verify_empty, dynamics_hz=args.dynamics_hz
+        ),
+        args.workers,
+    )

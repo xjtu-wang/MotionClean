@@ -65,7 +65,7 @@ def schedule(f, cfg, source, eligible, distance):
     """Reschedule after changing a contact. The old mask is never filled across holes."""
     stride = max(1, round(1 / float(f["dt"]) / cfg.dynamics_hz)) if source == "source" else 1
     on = contacts(f, cfg)
-    sampled, dense, _, gap, flight = _contact_schedule(f, on, stride)
+    sampled, dense, _, gap, flight = _contact_schedule(f, on, stride, verify_empty=cfg.verify_empty)
     slide = _slide_evidence(f, on)
     solved = eligible & sampled
     counts = np.where(on.any(1), "solved", "flight_check")
@@ -76,6 +76,7 @@ def schedule(f, cfg, source, eligible, distance):
         contact_gap=gap,
         grounded=on,
         d_stride=np.array(stride),
+        d_verify_empty=np.array(cfg.verify_empty),
         d_dense=dense,
         d_status=np.where(solved, counts, "not_sampled"),
         dynamic=np.where(solved, 0.0, np.nan),
