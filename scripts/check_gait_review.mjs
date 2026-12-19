@@ -48,10 +48,15 @@ await checkOffline(page,work,async({send,ev,until,errors,delay,tmp})=>{
    assert.equal(await ev("active.arm"),k)
    assert.equal(await ev("Object.values(details).reduce((a,v)=>a+v.after.longs,0)"),n)
  }
- for(const [arm,long] of Object.entries({consensus:9372,no_dispute:9958,no_new:8879})){
+ for(const [arm,long] of Object.entries({consensus:9372,no_dispute:9958,no_new:8879,cycle6:10983,cycle6_local:9958,cycle6_assigned:9372,cycle_all:9318})){
    await choose("arm",arm)
    assert.equal(await ev("Object.values(details).reduce((a,v)=>a+v.after.longs,0)"),long)
  }
+ await choose("actor","run1_subject2")
+ await choose("frame",5877)
+ assert.match(await ev("$('witness').innerText"),/无局部换脚记录.*整周期最高 0/)
+ await choose("frame",5883)
+ assert.match(await ev("$('witness').innerText"),/局部票数 6.*整周期最高 0/)
  await choose("arm","net")
  assert.equal((await stats())[0],"894.29秒")
  await click("#restore")

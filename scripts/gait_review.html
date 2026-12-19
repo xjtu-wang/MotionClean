@@ -209,7 +209,7 @@ MotionClean <small>LAFAN1 / RUN</small></div>
 </main>
 <footer>
 <p class="art-note">LAFAN1 · MotionClean　离线复核页。仅含实验判定、时间和区间索引，无原始骨架数据。检测器用于发现冲突，实拍数据没有足底受力真值。</p>
-<div class="row note"><a href="run-review.html#compare">上一轮换脚逐帧复核</a><a href="run-gait-final/clips.csv">当前候选原片索引</a><a href="run-gait-register/clips.csv">固定清单母片</a><a href="run-gait-register/requests.csv">全部断口</a><a href="run-gait-moments/segments.csv">三维上下界</a></div>
+<div class="row note"><a href="run-review.html#compare">上一轮换脚逐帧复核</a><a href="run-gait-final/clips.csv">当前候选原片索引</a><a href="run-gait-final/cycle_all.csv">整周期与局部均通过的接回</a><a href="run-gait-final/joins.csv">449 个接回的证据</a><a href="run-gait-register/clips.csv">固定清单母片</a><a href="run-gait-register/requests.csv">全部断口</a><a href="run-gait-moments/segments.csv">三维上下界</a></div>
 </footer>
 <script id="source" type="application/json">__PAYLOAD__</script>
 <script>
@@ -217,8 +217,12 @@ MotionClean <small>LAFAN1 / RUN</small></div>
 const $=id=>document.getElementById(id), data=JSON.parse($("source").textContent)
 const arms=[
  ["incomplete","当前候选 · 完整周期与支撑复核","保留完整周期的局部检查。核对两侧落脚点和静态压力，另标记片端缺失的足底证据。只供复核。"],
- ["consensus","仅接回六先验一致且有承力分配的断口","额外只允许六套先验一致、承力有对应解释的整段接回。条件只约束新增，不认证原有帧。"],
- ["no_dispute","仅接回六先验一致的断口","任一模型对原缺口的解释未通过时，保留其复核状态。"],
+ ["cycle_all","同一周期及其局部检验均通过","同一个完整周期覆盖整个断口，六套人体先验均通过周期拟合。该周期每个非空换脚间隔也要六票通过且无承力缺口。这些要求只约束接回，原有帧未获认证。"],
+ ["cycle6_assigned","整周期六票，接回处无局部异议或承力缺口","每个接回段都由一个六票周期覆盖，且接回位置没有局部模型异议或承力缺口。周期内其他位置可能仍有争议。"],
+ ["cycle6_local","整周期六票，接回处无局部异议","没有局部异议的接回处还要被同一个六票周期覆盖。没有局部换脚记录的采样不会单独触发异议。"],
+ ["cycle6","仅要求同一整周期六票","要求存在一个六套模型都通过的完整周期，覆盖相对 CJH 的整个接回。局部仍可能存在不一致。"],
+ ["consensus","接回处无局部异议或承力缺口","接回位置未记录局部模型异议，且没有未分配承力的提示。无局部记录也可能满足，整周期的拟合票数另计。"],
+ ["no_dispute","接回处无局部异议","局部换脚检验中有任一模型未通过时不接回。无局部记录也可能满足，不要求整周期拿到六票。"],
  ["no_new","不接回原断口","保留当前额外风险复核，撤回所有相对 CJH 的新增候选。"],
  ["bracketed_low","增加前后两次落脚核验","双脚都找到前后平脚姿态时，再核验俯仰条件下的低空支撑和静态力矩。"],
  ["stationary","足底下界与静态压力","仅把刚性足底界超出 3 毫米的高空段和静态压力矛盾送审。"],
@@ -413,8 +417,16 @@ function draw(){
  const home=t.clips.find(([a,b])=>a<=f&&f<b)
  const msg=!home?"固定清单中无此帧":`固定清单 ${pair(...home)}，z 平移 ${(home[2]*1000).toFixed(1)} mm`
  const flags=t.flags
- const flagsText=[flags.contact[f]?"有推断接触":"无推断接触",flags.high[f]?"九种足底估计均离地超过 10 mm":"",flags.strong[f]?"离地合力疑点":"",flags.shared45[f]?"六先验同向需求超过 0.45 倍体重":"",flags.disputed[f]?"质心模型有分歧":"",flags.rejected[f]?"六先验均未通过":"",t.stop.has(f)?"本帧前有断边":""].filter(Boolean).join(" · ")
- $("readout").innerHTML=`<div><h3>第 ${f} 帧　${(f*t.dt).toFixed(3)} s</h3><small>${types[t.bands[f]]} · ${flagsText}</small><small>${msg}</small></div><div><div class="flag"><b>CJH</b>　${role(x)}　→　<b>${active.arm}</b>　${role(y)}</div><div class="flag">${visible?"所选区间 "+pair(...visible)+"，共 "+seconds(visible[1]-visible[0])+" 秒":"当前位置不在所选区间"}${active.fast&&t.bands[f]<3?" · 未达速度要求":""}</div></div>`
+ const flagsText=[flags.contact[f]?"有推断接触":"无推断接触",flags.high[f]?"九种足底估计均离地超过 10 mm":"",flags.strong[f]?"离地合力疑点":"",flags.shared45[f]?"六先验同向需求超过 0.45 倍体重":"",flags.disputed[f]?"局部模型有分歧":"",flags.rejected[f]?"局部六先验均未通过":"",t.stop.has(f)?"本帧前有断边":""].filter(Boolean).join(" · ")
+ const witness=t.joins.find(([a,b])=>a<=f&&f<b)
+ let record=""
+ if(witness){
+   const [a,b,m,i,j,all,v,u]=witness
+   const local=v?("局部票数 "+v.split("|").join("、")):"无局部换脚记录"
+   const whole=m===""?"无原始周期完整覆盖":m<6?("整周期最高 "+m+"/6 票"):("整周期 "+pair(i,j)+" 得 6/6 票")
+   record="<small id='witness'>当前候选接回 "+pair(a,b)+"　"+local+(u?"，"+u+" 帧有承力缺口":"")+" · "+whole+" · "+(all?"存在周期与局部均通过的证据":"未同时通过周期与局部核验")+"</small>"
+ }
+ $("readout").innerHTML=`<div><h3>第 ${f} 帧　${(f*t.dt).toFixed(3)} s</h3><small>${types[t.bands[f]]} · ${flagsText}</small><small>${msg}</small>${record}</div><div><div class="flag"><b>CJH</b>　${role(x)}　→　<b>${active.arm}</b>　${role(y)}</div><div class="flag">${visible?"所选区间 "+pair(...visible)+"，共 "+seconds(visible[1]-visible[0])+" 秒":"当前位置不在所选区间"}${active.fast&&t.bands[f]<3?" · 未达速度要求":""}</div></div>`
  $("prev").disabled=f===0;$("next").disabled=f===t.n-1
 }
 function setFrame(n){locate(active.name,n,active.span)}

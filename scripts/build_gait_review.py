@@ -13,10 +13,12 @@ if __package__:
     from . import check_gait as g
     from . import check_register as register
     from . import check_speed as speed
+    from . import gait_witnesses as witnesses
 else:
     import check_gait as g
     import check_register as register
     import check_speed as speed
+    import gait_witnesses as witnesses
 
 PATH = g.ROOT / "gait-review.html"
 CHOICES = {
@@ -80,6 +82,8 @@ def prepare():
     queue = g.matching(register.fetch("queue"), scope="sustained", policy="check_load", budget="25")
     moments = g.matching(g.table("run-gait-moments/segments"), scope="component")
     fixed = g.matching(g.table("run-gait-sensitivity/priors"), scope="component")
+    cycles = g.table("run-gait/cycles")
+    flights = g.table("run-gait/flights")
     table = {}
     for name in g.TAKES:
         ms = sources[name]
@@ -92,7 +96,21 @@ def prepare():
         g.need(np.array_equal(freq >= 2, ms["fast"]), "mismatched fast frame")
         by_arm = {a: pack(views[tag][name][a]) for tag, keys in CHOICES.items() for a in keys}
         final = np.frombuffer(views["-end"][name]["incomplete"], np.uint8) > 0
-        by_arm.update({k: pack(x) for k, x in restrict(ms, final, cuts).items()})
+        tiers = restrict(ms, final, cuts)
+        base = np.frombuffer(source["CJH"], np.uint8) > 0
+        more, evidence = witnesses.audit(
+            name,
+            ms,
+            base,
+            final,
+            tiers,
+            cuts,
+            g.matching(cycles, take=name),
+            g.matching(flights, take=name),
+            dt,
+            freq >= 2,
+        )
+        by_arm.update({k: pack(x) for k, x in {**tiers, **more}.items()})
         gaps = [
             [
                 int(row["scope"] == "sustained"),
@@ -114,6 +132,22 @@ def prepare():
             dt=dt,
             sha256=meta[name,]["sha256"],
             arms=by_arm,
+            joins=[
+                [
+                    r[k]
+                    for k in (
+                        "start",
+                        "end",
+                        "max_votes",
+                        "start_cycle",
+                        "end_cycle",
+                        "complete_evidence",
+                        "flight_votes",
+                        "unassigned",
+                    )
+                ]
+                for r in evidence
+            ],
             flags={k: pack(ms[k]) for k in FLAGS},
             bands="".join(str(x + 1) for x in freq),
             gaps=gaps,

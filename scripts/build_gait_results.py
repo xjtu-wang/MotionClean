@@ -19,11 +19,13 @@ if __package__:
     from . import check_gait as g
     from . import check_register as reg
     from . import check_speed as sp
+    from . import gait_witnesses as witnesses
     from .build_gait_review import CHOICES, restrict
 else:
     import check_gait as g
     import check_register as reg
     import check_speed as sp
+    import gait_witnesses as witnesses
     from build_gait_review import CHOICES, restrict
 
 DEST = g.ROOT / "run-gait-final"
@@ -100,6 +102,9 @@ def build():
     clips = reg.fetch("clips")
     details = []
     selected = []
+    cautious = []
+    joins = []
+    flights = g.table("run-gait/flights")
     for take in g.TAKES:
         before, cuts = joint[take]
         ref = np.frombuffer(before["CJH"], np.uint8) > 0
@@ -112,6 +117,20 @@ def build():
         g.need(np.array_equal(np.isfinite(plane), ms[take]["bounded_foot"]), "plane map")
         final = np.frombuffer(table["-end"][take][MAIN], np.uint8) > 0
         tiers = restrict(ms[take], final, cuts)
+        more, records = witnesses.audit(
+            take,
+            ms[take],
+            ref,
+            final,
+            tiers,
+            cuts,
+            g.matching(controls, take=take),
+            g.matching(flights, take=take),
+            dt,
+            band >= 2,
+        )
+        tiers.update(more)
+        joins.extend(records)
         for tag, arms in [*CHOICES.items(), (None, tiers)]:
             for arm in arms:
                 mask = tiers[arm] if tag is None else np.frombuffer(table[tag][take][arm], np.uint8) > 0
@@ -120,7 +139,7 @@ def build():
                     details.append(
                         dict(take=take, scope=scope, arm=arm, eligible=int(within.sum()), **vals)
                     )
-                    if arm != MAIN:
+                    if arm not in (MAIN, "cycle_all"):
                         continue
                     g.need((~mask | np.isfinite(plane)).all(), "missing plane")
                     for a, b in pieces:
@@ -128,7 +147,7 @@ def build():
                             np.all(plane[a:b] == plane[a]) and not any(a < c < b for c in cuts),
                             "crossed level",
                         )
-                        selected.append(
+                        (selected if arm == MAIN else cautious).append(
                             dict(
                                 take=take,
                                 scope=scope,
@@ -146,7 +165,7 @@ def build():
                                 pair1=int(covers[0][a:b].sum()),
                                 pair2=int(covers[1][a:b].sum()),
                                 sha256=meta[take,]["sha256"],
-                                arm=MAIN,
+                                arm=arm,
                                 authority="review_only",
                             )
                         )
@@ -156,7 +175,7 @@ def build():
         for r in g.matching(details, arm=arm, scope=scope):
             acc.update({k: v for k, v in r.items() if k not in ("take", "arm", "scope")})
         totals.append(dict(scope=scope, arm=arm, **acc))
-    return dict(summary=totals, by_take=details, clips=selected)
+    return dict(summary=totals, by_take=details, clips=selected, cycle_all=cautious, joins=joins)
 
 
 def export(check):

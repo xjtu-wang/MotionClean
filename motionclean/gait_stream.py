@@ -85,8 +85,11 @@ def score(archive, root, panel, workers, start, stop):
         "moments-raw",
         "sensitivity-raw",
         "grade-raw",
+        "ballistic-raw",
     ):
-        if panel == "grade-raw":
+        if panel == "ballistic-raw":
+            from .gait_ballistics import ARMS, run
+        elif panel == "grade-raw":
             from .gait_grade import ARMS, run
         elif panel == "sensitivity-raw":
             from .gait_sensitivity import ARMS, run
@@ -295,6 +298,11 @@ def publish(dest, lines):
         pack = defaultdict(list)
         for row in cases:
             pack[row.pop("__table")].append(row)
+        if receipt["panel"] == "ballistic-raw":
+            from .gait_ballistics import raw_summary
+
+            save(dest, raw_summary(pack), receipt)
+            return
         if receipt["panel"] == "grade-raw":
             from .gait_grade import raw_summary
 
@@ -476,6 +484,7 @@ if __name__ == "__main__":
             "moments-raw",
             "sensitivity-raw",
             "grade-raw",
+            "ballistic-raw",
             "change-batch",
             "change-single",
             "change-ik",
