@@ -114,8 +114,11 @@ def score(archive, root, panel, workers, start, stop):
         "rigid",
         "stance",
         "reach",
+        "change",
     ):
-        if panel == "reach":
+        if panel == "change":
+            from .gait_change import ARMS, measure, trials
+        elif panel == "reach":
             from .gait_reach import ARMS, measure, trials
         elif panel == "stance":
             from .gait_stance import ARMS, measure, trials
@@ -166,6 +169,7 @@ def score(archive, root, panel, workers, start, stop):
             "clearance-",
             "joint-",
             "model-",
+            "change-",
             "reach-",
             "rigid-",
         )
@@ -288,8 +292,11 @@ def publish(dest, lines):
         "rigid",
         "stance",
         "reach",
+        "change",
     ):
-        if receipt["panel"] == "reach":
+        if receipt["panel"] == "change":
+            from .gait_change import summarize
+        elif receipt["panel"] == "reach":
             from .gait_reach import summarize
         elif receipt["panel"] == "stance":
             from .gait_stance import summarize
@@ -381,6 +388,11 @@ if __name__ == "__main__":
             "stance-raw",
             "reach",
             "reach-raw",
+            "change",
+            "change-raw",
+            "change-batch",
+            "change-single",
+            "change-ik",
             "reach-batch",
             "reach-single",
             "reach-ik",

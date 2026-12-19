@@ -129,7 +129,11 @@ def read_truth(folder, row):
 
 def suite(extended):
     """Decision arms, per-Run details, gap ablations and the flag ledger."""
-    if extended == "reach":
+    if extended == "change":
+        from .gait_change import ARMS
+
+        gaps = ("propagate", "settled")
+    elif extended == "reach":
         from .gait_reach import ARMS
 
         gaps = ("bounded_foot", "propagate")
@@ -259,7 +263,7 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = suite(extended)[0]
-    if extended in ("rim", "tilt", "pivot", "clearance", "joint", "model", "rigid", "reach"):
+    if extended in ("rim", "tilt", "pivot", "clearance", "joint", "model", "rigid", "reach", "change"):
         from .gait_rim import axes
         from .gait_rim import evaluate as check_rim
 
@@ -267,26 +271,30 @@ def evaluate(job):
         obs = orientation(archive, key) if c is None else axes(c.motion)
         tracks = available(parts, archive, key)
         check_rim(t, s, w, d, tracks, obs)
-        if extended in ("tilt", "pivot", "clearance", "joint", "model", "rigid", "reach"):
+        if extended in ("tilt", "pivot", "clearance", "joint", "model", "rigid", "reach", "change"):
             from .gait_tilt import review
 
             review(t, s, d, obs)
-        if extended in ("pivot", "clearance", "joint", "model", "rigid", "reach"):
+        if extended in ("pivot", "clearance", "joint", "model", "rigid", "reach", "change"):
             from .gait_pivot import compare
 
             compare(t, s, d, obs)
-        if extended in ("clearance", "joint", "model", "rigid", "reach"):
+        if extended in ("clearance", "joint", "model", "rigid", "reach", "change"):
             from .gait_clearance import evaluate as low
 
-            low(t, s, d, tracks, joint=extended in ("joint", "model", "rigid", "reach"))
-        if extended in ("rigid", "reach"):
+            low(t, s, d, tracks, joint=extended in ("joint", "model", "rigid", "reach", "change"))
+        if extended in ("rigid", "reach", "change"):
             from .gait_rigid import evaluate as rigid
 
             rigid(t, s, d, obs, tracks)
-            if extended == "reach":
+            if extended in ("reach", "change"):
                 from .gait_reach import evaluate as distance
 
                 distance(t, s, d, obs, tracks)
+                if extended == "change":
+                    from .gait_change import evaluate as inspect
+
+                    inspect(t, s, d)
         if extended == "model":
             from .gait_mass_controls import variants
 
