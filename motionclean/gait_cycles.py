@@ -71,7 +71,16 @@ def observed(t):
 
 
 def gate(t, parent):
-    return t.schedule.gate & t.x["eligible"] & ~parent.flags["all"]
+    return (
+        t.schedule.gate
+        & t.x["eligible"]
+        & ~parent.flags["all"]
+        & np.isfinite(t.z).all(1)
+        & np.isfinite(t.com).all(1)
+        & np.isfinite(t.low)
+        & np.isfinite(t.low_min)
+        & np.isfinite(t.low_max)
+    )
 
 
 def strides(t, permitted, anchors):
