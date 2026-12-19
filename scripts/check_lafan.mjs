@@ -19,6 +19,10 @@ await checkOffline(page,work,async({send,ev,until,delay,errors})=>{
     writeFileSync(join(work,name+".png"),Buffer.from(data,"base64"))
   }
   await expect("headline","69.17%")
+  for(const name of ["bridge","clearance","coverage"]){
+    await ev("location.hash="+JSON.stringify(name))
+    await until("!el('"+name+"').hidden && document.querySelector('nav button[aria-pressed=true]').dataset.page==='"+name+"'")
+  }
   await expect("startsTable","207,821")
   await shot("all")
   await shot("all-small",360,1000)
@@ -85,7 +89,11 @@ await checkOffline(page,work,async({send,ev,until,delay,errors})=>{
   await expect("soleCounterTable","5.51 mm")
   await expect("counterReason","近处标定偏差")
   await expect("falseSupport","11")
-  await expect("gapStress","12 mm")
+  assert.deepEqual(await ev(`Array.from(el("gapStress").querySelectorAll("tbody tr"),r=>Array.from(r.cells,c=>c.innerText))`),[
+    ["3 mm","574","282","571","470","188"],
+    ["12 mm","548","0","543","0","0"],
+    ["24 mm","492","0","431","0","0"],
+  ])
   await shot("clearance")
   const gaps=await ev(`(()=>{
     let checks=0
@@ -144,6 +152,5 @@ await checkOffline(page,work,async({send,ev,until,delay,errors})=>{
   await select("family","walk")
   await shot("walk-dark",1024,900)
   assert.deepEqual(errors,[])
-  console.log({pairedSets:views,reviewAndLimits:cases,joins,gaps,network:0})
+  console.log({pairedSets:views,reviewAndLimits:cases,joins,gaps,deepLinks:3,network:0})
 })
-
