@@ -95,8 +95,10 @@ def score(archive, root, panel, workers, start, stop):
         evidence = digest(root / TARGET / "checksums.json")
         func = partial(paired, rim=panel == "rim-target")
         expected = sum(len(x[4]) for x in todo)
-    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint"):
-        if panel == "joint":
+    elif panel in ("sole", "rim-sole", "pivot", "clearance", "joint", "model"):
+        if panel == "model":
+            from .gait_mass_controls import ARMS, measure, trials
+        elif panel == "joint":
             from functools import partial
 
             from .gait_clearance import JOINT as ARMS
@@ -129,7 +131,7 @@ def score(archive, root, panel, workers, start, stop):
         func = partial(evaluate_control, edge=edge)
         expected = len(todo) * len(ARMS)
     elif panel == "single" or panel.startswith(
-        ("air-", "level-", "edge-", "rim-", "tilt-", "pivot-", "clearance-", "joint-")
+        ("air-", "level-", "edge-", "rim-", "tilt-", "pivot-", "clearance-", "joint-", "model-")
     ):
         from .gait_replay import evaluate, suite
 
@@ -227,8 +229,10 @@ def publish(dest, lines):
         return
     if receipt is None or len(cases) != receipt["cases"]:
         raise ValueError("incomplete case list")
-    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance", "joint"):
-        if receipt["panel"] == "joint":
+    if receipt["panel"] in ("sole", "rim-sole", "pivot", "clearance", "joint", "model"):
+        if receipt["panel"] == "model":
+            from .gait_mass_controls import summarize
+        elif receipt["panel"] == "joint":
             from .gait_clearance import JOINT, summarize
 
             save(dest, summarize(cases, JOINT), receipt)
@@ -296,6 +300,11 @@ if __name__ == "__main__":
             "joint-ik",
             "joint-batch",
             "joint-single",
+            "model",
+            "model-raw",
+            "model-batch",
+            "model-ik",
+            "model-single",
             "speed",
             "pivot-ik",
             "pivot-batch",

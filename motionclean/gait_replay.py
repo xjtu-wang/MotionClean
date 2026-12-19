@@ -129,7 +129,11 @@ def read_truth(folder, row):
 
 def suite(extended):
     """Decision arms, per-Run details, gap ablations and the flag ledger."""
-    if extended == "joint":
+    if extended == "model":
+        from .gait_mass_controls import ARMS
+
+        gaps = ("both_halves", "any_prior")
+    elif extended == "joint":
         from .gait_clearance import JOINT as ARMS
 
         gaps = ("joint", "joint_strict")
@@ -178,6 +182,8 @@ def raw_output(t, s, d, info, ref, *, extended=False):
     dt = float(t.f["dt"])
     before = long_mask(base, t.cuts, dt)
     header = dict(take=info["take"], family=info["family"])
+    if extended == "model":
+        out["selection"].append(dict(**header, **d.scores["selection"]))
     if extended == "tilt":
         full_visits, focused, pairs, focus_pairs = d.scores["counts"]
         out["opportunities"].append(
@@ -234,7 +240,7 @@ def evaluate(job):
     parts, d, c = evidence(archive, folder, panel, row)
     t, s, w, _, _ = parts
     methods = suite(extended)[0]
-    if extended in ("rim", "tilt", "pivot", "clearance", "joint"):
+    if extended in ("rim", "tilt", "pivot", "clearance", "joint", "model"):
         from .gait_rim import axes
         from .gait_rim import evaluate as check_rim
 
@@ -242,18 +248,22 @@ def evaluate(job):
         obs = orientation(archive, key) if c is None else axes(c.motion)
         tracks = available(parts, archive, key)
         check_rim(t, s, w, d, tracks, obs)
-        if extended in ("tilt", "pivot", "clearance", "joint"):
+        if extended in ("tilt", "pivot", "clearance", "joint", "model"):
             from .gait_tilt import review
 
             review(t, s, d, obs)
-        if extended in ("pivot", "clearance", "joint"):
+        if extended in ("pivot", "clearance", "joint", "model"):
             from .gait_pivot import compare
 
             compare(t, s, d, obs)
-        if extended in ("clearance", "joint"):
+        if extended in ("clearance", "joint", "model"):
             from .gait_clearance import evaluate as low
 
-            low(t, s, d, tracks, joint=extended == "joint")
+            low(t, s, d, tracks, joint=extended in ("joint", "model"))
+        if extended == "model":
+            from .gait_mass_controls import variants
+
+            _, d.scores["selection"] = variants(t, s, d, tracks, record=True)
     elif extended in ("level", "edge"):
         from .gait_levels import relative
 

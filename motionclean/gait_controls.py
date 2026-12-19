@@ -57,6 +57,7 @@ def sequence(
     pitch_fraction=1.0,
     pitch_wave=0.0,
     prevent_dip=False,
+    com_height=0.88,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
@@ -101,8 +102,10 @@ def sequence(
         factor[flight] = 0.0
         vy1[flight] = 0.0
         vy0[np.roll(flight, 1) if kind == "hover" else i == 6] = 0.0
+    if not np.isfinite(com_height) or com_height <= 0:
+        raise ValueError("positive COM height required")
     center_z = (
-        0.88
+        com_height
         + z
         + (next_z - z) * q
         + S * u * (1 - u) * ((1 - u) * vy0 - u * vy1)
