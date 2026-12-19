@@ -1,0 +1,11 @@
+{
+  "by_take.csv": "efcca61d50339eb3bda363ef3a0b2dbfdd0dbd4b8f49dc529f9ace8f952ff5bd",
+  "controls.csv": "fd113545f1468f8dbdf82373065dedd32a3d2208ed61b1365c1cb95662a59c78",
+  "interventions.csv": "a373bd0cfe5b92a4494299f84ba4dd2d06495af8f55f3f53000dedbc24e68567",
+  "receipt.json": "77b13ba7eae65d395ca661bc5913b5e812bb5ec06d5defc24906b5309e8c5acd",
+  "references.csv": "f8aadb7ba4d6bab75eacd74810d2e554da8e83404563121aa8342fc8afaa687f",
+  "risk.csv": "c25d2bbfa2a34ecb9f6bf65a14eb2f0608148a62e0fd521f4ef7a50aa89d028f",
+  "summary.csv": "f29e4976af2bffd04301ced073610563949f7514cfe900200815c0a454958cbd",
+  "topology.csv": "01e82159f2d851ef146dec9521af39dd06a4b77edc11956e08cca214eb3df8d9",
+  "trials.csv": "56f8c38caa6c148fa65bd733a6d36c10d5cfff3ab6767f9f7d195523436c89e7"
+}

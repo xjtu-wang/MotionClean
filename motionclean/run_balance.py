@@ -127,7 +127,7 @@ def profiles(t, feet, e, phase, params):
     )
 
 
-def refine(m, t, *, region=None, full=True):
+def refine(m, t, *, region=None, full=True, audit=False):
     """Reapply the same temporal, geometric and source restrictions to every arm."""
     params = DEFAULT
     feet = landmarks(t)
@@ -227,6 +227,10 @@ def refine(m, t, *, region=None, full=True):
                     raise ArithmeticError("witness mismatch")
                 masks[method][sl] = True
             r[method + "_rms"] = finite(rms[i], 1000)
+            if audit and method == "fit_support":
+                r["support_peak_m"] = float(peak[i])
+                r["support_rms_m"] = float(rms[i])
+                r["support_impulse"] = float(imp[i])
             r[method + "_impulse"] = finite(imp[i])
             r[method + "_passed"] = int(ok)
     masks["fit_attach"] = connected(t.keep, masks["fit_support"], masks["rolling"], t.cuts)

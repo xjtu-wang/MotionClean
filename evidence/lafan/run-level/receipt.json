@@ -1,0 +1,36 @@
+{
+  "archive_sha256": "ea918082b500a5d158e9d3aa39039df04cd42e25f5c02fe8f7e88e8e9365a977",
+  "authority": "review_overlay_only",
+  "controls": 219,
+  "environment": {
+    "baseline": "9ce3d2f2a9d679f51ce73a7e7a7eddca877c0697",
+    "code": "1884d3fdb6bbdd477b42096b37858eaafbc97423",
+    "libraries": {
+      "ezc3d": "1.7.3",
+      "numpy": "2.2.6",
+      "openpyxl": "3.1.5",
+      "osqp": "1.1.3",
+      "pillow": "12.3.0",
+      "scipy": "1.15.3"
+    },
+    "lock_sha256": "f99b07fbcc43535e97b4a313345b449696570f70a14e1441d5a02558e2bcda2c",
+    "machine": "x86_64",
+    "python": "3.10.12"
+  },
+  "locations": 128,
+  "parents": {
+    "run-phase-r1": "ea7562aa01e1ced542b8f71812f77be9131990b3fa70c08040fad06b13c087fd",
+    "run-phase-step-r1": "a46d3ca81afaad919d18ffb0daa789b3dd5c1b12e56fc83e30a7139c8deabcbc"
+  },
+  "recordings": 21,
+  "references": {
+    "anchors.csv": "104e53fc881b6048793d14e8ca531e03ad07025486530ff38d033f833dd9d634",
+    "corrections.csv": "777c9a7e76622ef586134a99e744ae48b3fe65c27bdc69c009827c4c567e50bc",
+    "extension.csv": "98b0d6ae4e5ae298f98be760c3c14820371b4b2e9d408ed5a2761abc0f281fc2"
+  },
+  "seed": 24013,
+  "source": "ae4f234943ed3b30f9cf47910a47ed160b2aea89c5f4cc982906ff1c15c9f66c",
+  "trials": 704,
+  "wall_s": 333.176,
+  "workers": 4
+}
