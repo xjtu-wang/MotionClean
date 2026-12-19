@@ -12,10 +12,25 @@ from .run_flight import gap_runs
 from .run_gait_report import paired
 
 GROUPS = {
-    "planar": ("terrain", "ankle", "incline", "heel", "buried"),
-    "vertical": ("phase", "coherent", "low_load", "stationary"),
+    "planar": (
+        "terrain",
+        "ankle",
+        "incline",
+        "heel",
+        "buried",
+        "step",
+        "pitch",
+        "posture",
+        "depth",
+        "below_edge",
+        "blind",
+        "open_end",
+    ),
+    "boundaries": ("depth", "below_edge", "open_end", "impact"),
+    "postures": ("step", "pitch", "posture", "ankle", "heel"),
+    "vertical": ("phase", "coherent", "low_load", "stationary", "constant"),
     "horizontal": ("pair", "spin", "bias"),
-    "peak": ("single", "weight", "risk", "intermittent"),
+    "peak": ("single", "weight", "risk", "intermittent", "separated", "impulse", "cone", "impact"),
     "coverage": ("outside", "fit"),
 }
 

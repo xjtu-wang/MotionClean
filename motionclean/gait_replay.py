@@ -1,0 +1,290 @@
+"""Paired diagnostic replay from pinned motion evidence, separate from scoring labels.
+
+The source archive stays on the compute host. All foot orientation observables
+are recomputed from the unedited BVH for translation-only edits. For analytic
+controls they are read from the actual generated joint positions.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+
+from .core import digest, ranges
+from .gait_bank import check, inputs, restore
+from .gait_challenge import build, controls
+from .gait_consistency import assess
+from .gait_costs import decode_summary, report
+from .gait_impact import pitch_ratio
+from .gait_sequence_study import metrics, reduce_rows
+from .gait_study import PARENT, records
+from .inventory import environment, parallel
+from .lafan import ARCHIVE_SHA256, load, members
+from .lafan_report import grouped
+from .run_gait_report import long_mask, paired, save
+
+TRIALS = (
+    "original",
+    "phase",
+    "surface",
+    "graded",
+    "located",
+    "partial",
+    "screen",
+    "limited",
+    "conic",
+    "supported",
+    "selected",
+    "guarded",
+)
+GAPS = ("phase", "screen", "selected")
+RAW = TRIALS + (
+    "observed",
+    "resolved",
+    "anchors",
+    "open_pitch",
+    "no_open",
+    "no_visible_depth",
+    "depth22",
+    "depth25",
+    "partial_strict",
+    "partial_time",
+    "partial_upper",
+    "partial_weak",
+    "partial_noprior",
+    "alone25",
+    "joint25",
+    "floor_partial",
+    "hard",
+    "screen_weak",
+    "screen_upper",
+    "without_cone",
+    "prior",
+    "with_review",
+    "without_impulse",
+    "without_impact",
+    "no_fit",
+    "one_cycle",
+    "two_plus",
+)
+
+
+@lru_cache(1)
+def simulated():
+    return list(controls())
+
+
+@lru_cache(2)
+def catalog(archive):
+    return members(archive)
+
+
+@lru_cache(21)
+def sensor(archive, name):
+    m, _ = load(archive, catalog(archive)[name])
+    return pitch_ratio(m)
+
+
+def evidence(archive, folder, panel, row):
+    index = row["index"]
+    stored = restore(folder / "measure" / f"{index:05d}.npz", row["measure"])
+    t, s, w, local, derived = inputs(stored)
+    # Neither condition nor event coordinates enter assess().
+    if panel == "ik":
+        c = build(simulated()[index])
+        ratio = pitch_ratio(c.motion)
+    else:
+        c = None
+        ratio = sensor(archive, row["info"][0]["take"])
+    d = assess(t, s, w, local, derived, ratio)
+    np.testing.assert_array_equal(d.masks["phase"], stored["masks"]["phase"])
+    d.masks["original"] = s.masks["base"]
+    return (t, s, w, local, derived), d, c
+
+
+def read_truth(folder, row):
+    return restore(folder / "truth" / f"{row['index']:05d}.npz", row["truth"])
+
+
+def raw_output(t, s, d, info, ref):
+    out = defaultdict(list)
+    run = info["family"] == "run"
+    base = s.masks["base"]
+    dt = float(t.f["dt"])
+    before = long_mask(base, t.cuts, dt)
+    header = dict(take=info["take"], family=info["family"])
+    for name in RAW if run else TRIALS:
+        child = d.masks[name]
+        if (child & (t.f["quality"] != 0)).any() or (child & ~t.f["valid"]).any():
+            raise ValueError("source eligibility changed")
+        if run and any((child & ref["test_" + k]).any() for k in ("scene", "ground")):
+            raise ValueError("independent gate changed")
+        out["by_take"].append(dict(**header, arm=name, **paired(base, child, t.cuts, dt)))
+        if name not in TRIALS:
+            continue
+        full = long_mask(child, t.cuts, dt)
+        if run:
+            for what, val in (("gain", child & ~base), ("loss", base & ~child)):
+                for a, b in ranges(val, cut_edges=t.cuts):
+                    out["changes"].append(
+                        dict(**header, arm=name, action=what, start=a, end=b, frames=b - a)
+                    )
+        for k, issue in ref.items():
+            if not issue.any():
+                continue
+            out["risks"].append(
+                dict(
+                    **header,
+                    arm=name,
+                    reference=k,
+                    frames=int(issue.sum()),
+                    base=int((issue & base).sum()),
+                    kept=int((issue & child).sum()),
+                    gain=int((issue & child & ~base).sum()),
+                    loss=int((issue & base & ~child).sum()),
+                    long=int((issue & full).sum()),
+                    new_long=int((issue & full & ~before).sum()),
+                    fresh=int((issue & full & ~base).sum()),
+                )
+            )
+    for arm in GAPS if run else ():
+        gaps, leave = report(t, s, d, arm)
+        out["gaps"].extend(dict(**header, **r) for r in gaps)
+        out["ablations"].extend(dict(**header, **r) for r in leave)
+    if run:
+        for group, names in zip(("all", "additions"), d.diagnostic["selected"], strict=True):
+            for key, x in names.items():
+                for a, b in ranges(x, cut_edges=t.cuts):
+                    out["flags"].append(dict(**header, group=group, flag=key, start=a, end=b))
+    return dict(out)
+
+
+def evaluate(job):
+    archive, folder, panel, row = job
+    (t, s, _, _, _), d, c = evidence(archive, folder, panel, row)
+    truth = read_truth(folder, row)
+    if panel == "raw":
+        return raw_output(t, s, d, row["info"][0], truth["flags"])
+    output = []
+    for item in row["info"]:
+        r = dict(item)
+        if panel == "ik":
+            core, support, wrong = (truth["test"][k] for k in ("core", "support", "wrong"))
+            # All stances, including the low floor before and after a
+            # platform. A constant offset and a mixed transition differ.
+            contacts = c.phase < 1e-7
+            error = ~np.isfinite(t.f["plane"]) | (np.abs(t.f["plane"] - c.level) > 0.020 + 1e-9)
+            r.update(all_stance=int(contacts.sum()), plane_error=int((contacts & error).sum()))
+        else:
+            core = np.zeros(len(t.keep), bool)
+            core[r["start"] : r["end"]] = True
+            support = np.zeros_like(core)
+            wrong = np.zeros_like(core)
+            if r["mode"].startswith("shift"):
+                support[r["landing"] : r["release"]] = True
+                wrong = support & truth["test"]["wrong"]
+        if (int(core.sum()), int(support.sum()), int(wrong.sum())) != (
+            r["frames"],
+            r["stance"],
+            r["wrong"],
+        ):
+            raise ValueError("source reference differs")
+        score = metrics(t, d.masks, core, support, wrong, methods=TRIALS)
+        for key in score.keys() & r.keys():
+            if score[key] != r[key]:
+                raise ArithmeticError("control replay differs for " + key)
+        r.update(score)
+        if panel == "ik":
+            for k in TRIALS:
+                y = d.masks[k]
+                r[k + "_plane_error"] = int((y & contacts & error).sum())
+                r[k + "_plane_long"] = int((long_mask(y, t.cuts, t.f["dt"]) & contacts & error).sum())
+                r[k + "_outside"] = int((~core & ~support & y).sum())
+        output.append(r)
+    return dict(cases=output)
+
+
+def aggregate(packs, panel):
+    tables = defaultdict(list)
+    for block in packs:
+        for k, v in block.items():
+            tables[k].extend(v)
+    if panel == "raw":
+        for name, key, cols in (
+            ("summary", "by_take", ("family", "arm")),
+            ("exposure", "risks", ("family", "arm", "reference")),
+            ("costs", "ablations", ("family", "arm", "omitted", "group")),
+        ):
+            tables[name] = grouped(tables[key], cols, skip=("take",))
+        tables["causes"] = decode_summary(tables["gaps"])
+    else:
+        sim = panel == "ik"
+        cols = ("panel", "kind", "value", "gap_mm", "pitch_mm") if sim else ("mode",)
+        tables["summary"] = reduce_rows(tables["cases"], cols, methods=TRIALS)
+        if sim:
+            tables["by_rate"] = reduce_rows(tables["cases"], (*cols, "hz"), methods=TRIALS)
+    return dict(tables)
+
+
+def verified(archive, root, panel):
+    records(archive, root)
+    folder = root / f"run-gait-bank-{panel}-r1"
+    receipt, rows = check(folder)
+    if (
+        receipt["panel"] != panel
+        or receipt["parent"] != digest(root / PARENT / "checksums.json")
+        or receipt["cases"] != sum(len(r["info"]) for r in rows)
+        or panel == "ik"
+        and len(rows) != len(simulated())
+    ):
+        raise ValueError("different frozen source")
+    return folder, receipt, rows
+
+
+def study(archive, root, dest, panel, workers):
+    if dest.exists() or not 1 <= workers <= 6:
+        raise ValueError("new destination and 1–6 workers required")
+    start = perf_counter()
+    env = environment()
+    folder, receipt, rows = verified(archive, root, panel)
+    jobs = [(archive, folder, panel, r) for r in rows]
+
+    def packs():
+        for i, block in enumerate(parallel(evaluate, jobs, workers), 1):
+            if i % 20 == 0 or i == len(rows):
+                print(i, len(rows), round(perf_counter() - start, 1), flush=True)
+            yield block
+
+    tables = aggregate(packs(), panel)
+    if panel != "raw" and len(tables["cases"]) != receipt["cases"]:
+        raise ArithmeticError("missing pairs")
+    save(
+        dest,
+        tables,
+        dict(
+            panel=panel,
+            authority="review_only",
+            archive_sha256=ARCHIVE_SHA256,
+            bank=digest(folder / "checksums.json"),
+            observations=receipt["environment"],
+            environment=env,
+            workers=workers,
+            jobs=len(jobs),
+            cases=receipt["cases"],
+            elapsed_s=round(perf_counter() - start, 2),
+        ),
+    )
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for key in ("archive", "root", "dest"):
+        p.add_argument(key, type=Path)
+    p.add_argument("--panel", choices=("raw", "ik", "batch", "single"), required=True)
+    p.add_argument("--workers", type=int, default=2)
+    study(**vars(p.parse_args()))
