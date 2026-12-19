@@ -52,6 +52,8 @@ def sequence(
     repeats=1,
     origin=0.0,
     low_gap=None,
+    align_toes=False,
+    pitch_heel=0.0,
 ):
     """The two duration arguments count *30 Hz* intervals irrespective of output FPS."""
     if fps not in (30, 60, 120) or not 0 < airtime < stride or not 0 <= phase < 1 or repeats < 1:
@@ -138,6 +140,22 @@ def sequence(
             angle = np.arcsin(np.clip(rise / 0.2, -1, 1)) * (
                 wave((t - 4.75 * h) / (0.9 * h)) - wave((t - 6.75 * h) / (0.9 * h))
             )
+        if align_toes:
+            if kind not in ("curb", "box", "stair") or (abs(ground(k + 2) - ground(k)) > 0.18).any():
+                raise ValueError("level change")
+            top = max(0.0, rise * (4 if kind == "stair" else 1))
+            if max(np.max(np.abs(top - ground(zs))) for zs in (k, k + 2)) > 0.18:
+                raise ValueError("pitch outside control")
+            angle = (1 - g) * np.arcsin((top - ground(k)) / 0.20) + g * np.arcsin(
+                (top - ground(k + 2)) / 0.20
+            )
+        if pitch_heel:
+            if kind != "gravity" or align_toes or abs(pitch_heel) > 0.08:
+                raise ValueError("heel only on flat ground")
+            # Rise at the heel, pivot about a toe that stays on z=0.
+            dz = pitch_heel * ((1 - g) * (k == 6) + g * (k + 2 == 6))
+            angle = -np.arcsin(dz / 0.2)
+            foot_z += dz
         sa, ca = np.sin(angle), np.cos(angle)
         heel.append(np.column_stack([y - 0.04, foot_z]))
         toe.append(np.column_stack([y - 0.04 + 0.20 * ca, foot_z + 0.20 * sa]))

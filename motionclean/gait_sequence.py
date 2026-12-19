@@ -1,0 +1,293 @@
+"""Successive gait cycles, foot pitch ambiguity and localized force conflicts.
+
+A new set of controls for the same evidence, separate from the first
+factorial. No model is adapted on a clip or an intervened example.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+import numpy as np
+
+from .core import ranges
+from .gait_dynamics import MODELS, mass_tracks, norm, reconstruct, required
+from .gait_evidence import bounds
+from .gait_guard import foot_stops
+from .gait_local import around, repeated
+from .run_flight import finite
+from .run_gait import VOTES, coverage
+
+
+def hits(t, stops, *, limit=0.016):
+    """Changes in the *same* heel in world coordinates and with respect to its toe.
+
+    Retain the guard on a pitched foot as a review. A moving heel on a
+    fixed toe alone is ambiguous even if its change is repeatable.
+    """
+    dt = float(t.f["dt"])
+    pad = max(1, round(0.055 / dt))
+    ok = t.f["valid"] & (t.f["quality"] == 0)
+    alt = np.zeros(len(ok), bool)
+    mismatch = alt.copy()
+    slow = []
+    for p in stops:
+        a, b = p.start, p.end
+        h = t.z[a:b, p.side + 1]
+        v = t.speed[a:b, p.side + 1]
+        valid = (v <= 0.20) & np.isfinite(h)
+        spans = list(ranges(valid, cut_edges=t.cuts[a:b]))
+        i, j = max(spans, key=lambda r: r[1] - r[0], default=(0, 0))
+        if (j - i) * dt < 0.08 - 1e-8 or j - i < 2:
+            continue
+        level = np.median(h[i:j] + t.f["plane"][a + i : a + j])
+        if np.isfinite(level):
+            slow.append((p, float(level - p.height)))
+    for i, (p, y) in enumerate(slow):
+        neighbors = []
+        for d in (-1, 1):
+            for j in range(i + d, len(slow) if d == 1 else -1, d):
+                u, z = slow[j]
+                if abs(u.start - p.start) * dt > 1.45:
+                    break
+                if u.side != p.side:
+                    continue
+                a, b = min(u.start, p.start), max(u.end, p.end)
+                if t.cuts[a + 1 : b].any() or not ok[a:b].all():
+                    break
+                neighbors.append(y - z)
+                break
+        if neighbors and abs(y) > limit and all(abs(v) > limit and v * y > 0 for v in neighbors):
+            alt[p.start : p.end] = True
+        if neighbors and max(abs(v) for v in neighbors) > limit and abs(y) > limit:
+            mismatch[p.start : p.end] = True
+    # Use a bracket, rather than the length of a fitted contact phase.
+    edge = alt.copy()
+    for i, p in enumerate(stops):
+        if not alt[p.start : p.end].any():
+            continue
+        for j in (i - 1, i + 1):
+            if not 0 <= j < len(stops):
+                continue
+            other = stops[j]
+            a, b = sorted((p, other), key=lambda u: u.start)
+            if a.side == b.side or (b.start - a.end) * dt > 0.45 or a.end > b.start + pad:
+                continue
+            if not t.cuts[a.start + 1 : b.end].any() and ok[a.start : b.end].all():
+                edge[max(a.start, a.end - pad) : min(b.end, b.start + pad)] = True
+    return edge, mismatch
+
+
+def incline(t, stops):
+    """Repeated same-direction height gain on each side within a local walk."""
+    z = np.zeros(len(t.side), bool)
+    for i in range(5, len(stops)):
+        visits = stops[i - 5 : i + 1]
+        if any(
+            a.side == b.side or b.start - a.end > 0.5 / t.f["dt"] or b.start < a.end - 1
+            for a, b in zip(visits, visits[1:])
+        ):
+            continue
+        a, b = visits[0].start, visits[-1].end
+        if t.f["cut_edges"][a + 1 : b].any() or not t.f["valid"][a:b].all() or t.f["quality"][a:b].any():
+            continue
+        dz = np.diff(np.array([p.height for p in visits]).reshape(3, 2), axis=0)
+        if np.all(dz > 0.004) or np.all(dz < -0.004):
+            if np.min(np.abs(dz.sum(0))) > 0.011:
+                z[a:b] = True
+    return z
+
+
+def point_flags(t):
+    """Test a neighborhood, without requiring a height or contact label to be correct."""
+    n = len(t.keep)
+    dt = float(t.f["dt"])
+    out = {k: np.zeros(n, bool) for k in ("bias", "pair", "steady", "weight", "single", "buried")}
+    ok = np.isfinite(t.com).all(1) & t.f["valid"] & (t.f["quality"] == 0)
+    for a, b in ranges(ok, cut_edges=t.cuts):
+        if b - a < 3:
+            continue
+        sl = slice(a + 1, b - 1)
+        h = t.low[sl]
+        q = required(t.com[a:b], dt)
+        z = q[:, 2]
+        xy = q[:, :2]
+        shear = norm(xy)
+        # Resolve persistent co-directed shear and delayed opposite shear
+        # separately. The mask retains individual samples between peaks.
+        free = np.abs(z) < 0.14
+        significant = free & (shear > 0.14)
+        pulse = out["pair"][sl]
+        bias = out["bias"][sl]
+        for lag in range(1, min(len(h), 1 + round(0.155 / dt))):
+            one, two = slice(None, -lag), slice(lag, None)
+            active = significant[one] & significant[two]
+            rho = np.sum(xy[one] * xy[two], axis=1) / np.maximum(1e-20, shear[one] * shear[two])
+            # Jointly small normal components across a change of sign.
+            small = np.lib.stride_tricks.sliding_window_view(free, lag + 1).all(-1)
+            pairs = active & small & (rho < -0.60)
+            same = (
+                active
+                & small
+                & (rho > 0.85)
+                & (norm(xy[one] - xy[two]) < 0.10)
+                & (lag <= max(1, round(0.05 / dt)))
+            )
+            for pos in np.flatnonzero(pairs):
+                pulse[pos : pos + lag + 1] = True
+            for pos in np.flatnonzero(same):
+                bias[pos : pos + lag + 1] = True
+        # The same old derivative can be very wrong on a single transfer
+        # boundary. Independent flags do not manufacture extra contact.
+        cruise = norm(q - [0.0, 0.0, 1.0]) <= 0.14
+        dwell = max(2, round(0.05 / dt))
+        air = repeated((h > 0.002) & cruise, dwell)
+        out["steady"][sl] = air & ~t.contact[sl]
+        # When an adjacent frame has no support, a low inferred contact may
+        # be part of the same contested interval, including its two flanks.
+        for i, j in ranges(air):
+            if not t.contact[a + 1 + i : a + 1 + j].all() or np.max(h[i:j]) > 0.01:
+                out["steady"][a + 1 + i : a + 1 + j] = True
+        out["weight"][sl] = repeated((h > 0.010) & (z > 0.62), dwell)
+        out["single"][sl] = (h > 0.010) & (z > 0.80)
+        out["buried"][sl] = (h < -0.020) & ~t.contact[sl]
+    return out
+
+
+def support_guard(t, s, flags):
+    stops = foot_stops(t)
+    heel, heel_extra = hits(t, stops)
+    rising = incline(t, stops)
+    local = point_flags(t)
+    terrain = flags["geometry"] | flags["isolated"] | heel | rising
+    repeated_force = local["bias"] | local["pair"]
+    direct = local["steady"] | local["weight"]
+    return dict(
+        **local,
+        heel=heel,
+        heel_extra=heel_extra,
+        rising=rising,
+        terrain=terrain,
+        pulse=around(t, repeated_force),
+        drift=around(t, direct),
+        all_mass=s.flags["risk"],
+    )
+
+
+def groups(s, n, *, variable=False):
+    """Only join matching end and start observations of the same foot."""
+    if n < 1 or n > 3:
+        raise ValueError("one to three strides")
+    cs = {r["start"]: r for r in s.periods}
+    for first in s.periods:
+        group = [first]
+        for _ in range(n - 1):
+            u = cs.get(group[-1]["end"])
+            if u is None or u["side"] != first["side"]:
+                break
+            group.append(u)
+        if len(group) != n:
+            continue
+        lengths = [v["end"] - v["start"] for v in group]
+        if not variable and max(lengths) > 1.25 * min(lengths):
+            continue
+        yield group
+
+
+def combine(t, s, m, *, lengths=(2, 3)):
+    """Solve over all contacts together, but require each stride to pass separately.
+
+    Only the end positions of the WHOLE group are pinned. No intervening
+    touch-down velocity is specified; each physical sample supplies one
+    shared position and one load. Do not let an easy neighboring stride
+    hide a bad peak or moment.
+    """
+    tracks = mass_tracks(m, t)
+    cap, _ = bounds(t)
+    fit = {n: np.zeros((len(MODELS), len(t.keep)), bool) for n in lengths}
+    complete = {n: np.zeros(len(t.keep), bool) for n in lengths}
+    rows = []
+    for n in lengths:
+        by = defaultdict(list)
+        for chunk in groups(s, n):
+            by[chunk[-1]["end"] - chunk[0]["start"]].append(chunk)
+        for size, jobs in by.items():
+            ids = np.array([p[0]["start"] for p in jobs])
+            ix = ids[:, None] + np.arange(-1, size + 1)
+            if np.any(t.cuts[ix[:, 1:]]) or not np.all(np.isfinite(tracks[:, ix])):
+                raise ValueError("boundary error")
+            q = required(tracks[:, ix], m.dt)
+            ans = reconstruct(q, cap[ix[:, 1:-1]], m.dt)
+            displacement = np.pad(norm(ans.offset) * 1e3, ((0, 0), (0, 0), (1, 1)))
+            error = ans.residual
+            for j, chunk in enumerate(jobs):
+                a, b = ids[j], ids[j] + size
+                ok = ans.optimality[:, j] < 0.001
+                for row in chunk:
+                    i = row["start"] - a
+                    k = row["end"] - a
+                    err = error[:, j, i:k]
+                    move = displacement[:, j, i:k]
+                    signed = ans.force[:, j, i:k] - ans.applied[:, j, i:k]
+                    moment = norm(np.mean(signed * np.linspace(-1, 1, k - i)[:, None], 1))
+                    ok &= bool(row["rhythm"]) & (err.max(1) <= 0.28) & (np.mean(err**2, 1) <= 0.14**2)
+                    ok &= (move.max(1) <= 7.5) & (np.mean(move**2, 1) <= 9.0)
+                    ok &= (moment <= 0.07) & (norm(np.mean(signed, 1)) <= 0.07)
+                fit[n][:, a:b] |= ok[:, None]
+                complete[n][a:b] |= ok.sum() >= VOTES
+                rows.append(
+                    dict(
+                        cycles=n,
+                        start=int(a),
+                        end=int(b),
+                        parts="+".join(str(row["start"]) for row in chunk),
+                        votes=int(ok.sum()),
+                        reference=int(ok[0]),
+                        force=finite(error[0, j].max()),
+                        correction_mm=finite(displacement[0, j].max()),
+                        all_separate=int(all(r["votes"] >= VOTES for r in chunk)),
+                    )
+                )
+    return fit, complete, rows
+
+
+def variants(m, t, s, *, multi=False):
+    from .gait_study import acquire
+
+    old, flags, _ = acquire(t, s)
+    base = old["base"]
+    f = s.flags
+    w = support_guard(t, s, flags)
+    observed = f["seen"]
+    fit = f["fit"] >= VOTES
+    remain = ~f["unassigned"]
+    danger = w["terrain"] | w["pulse"] | w["drift"]
+    suspect = danger | f["risk"] | w["single"]
+    votes = {}
+    rows = []
+
+    def case(k, allow, block=suspect, remove=danger):
+        votes[k] = coverage(base & ~remove, allow & ~block, t.cuts)
+
+    case("original", np.zeros_like(base), remove=np.zeros_like(base))
+    case("guard", np.zeros_like(base))
+    case("one", fit & remain)
+    case("near", fit)
+    case("direct", fit & remain, danger)
+    case("estimate", fit & remain, suspect, suspect)
+    case("review", observed, danger)
+    case("no_heel", fit & remain, suspect & ~w["heel"], danger & ~w["heel"])
+    case("pulse_all", fit & remain, suspect | flags["audit_pulses"], danger | flags["audit_pulses"])
+    case("weight", fit & remain, suspect | flags["hover"])
+    case("no_low", fit & remain & ~w["buried"])
+    case("model", fit & remain & ~f["disagree"])
+    if multi:
+        models, joint, rows = combine(t, s, m)
+        for n in (2, 3):
+            case("chain" + str(n), joint[n] & remain)
+            case("chain" + str(n) + "_ref", models[n][0] & remain)
+            case("chain" + str(n) + "_all", models[n].all(0) & remain)
+        case("union", (fit | joint[2] | joint[3]) & remain)
+    if any(np.any(x & ~base & ~observed) for x in votes.values()):
+        raise ValueError("unobserved candidate")
+    return votes, w, rows
