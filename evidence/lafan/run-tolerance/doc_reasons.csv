@@ -1,0 +1,15 @@
+side,group,cause,all,exclusive,current_flat,current_long,old_export
+doc,floor,ambiguous_reference,515,513,104,0,0
+doc,hover,non_ballistic_suspension,361,361,0,0,0
+doc,jitter,direction_reversals,893,0,0,0,0
+doc,pace,sustained_pace_change,10,10,10,10,0
+doc,penetration,below_foot_reference,2686,2684,9,0,0
+doc,penetration,below_joint_reference,3009,3003,40,0,0
+doc,pulse,return_m,1,0,0,0,0
+doc,pulse,return_rad,4,0,0,0,0
+doc,slip,two_end_slide,3591,3569,2840,1894,0
+now,jitter,direction_reversals,893,0,0,0,0
+now,pulse,return_m,1,0,0,0,0
+now,pulse,return_rad,4,0,0,0,0
+now,v3,local_rotation,34,33,0,0,25
+now,v3,prediction_residual,14,12,0,0,8

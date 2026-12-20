@@ -4,7 +4,17 @@
 
 A 判断记录质量。B 单独判断交互、地形和给定假设下的平地支撑。A 通过的完整母集始终保留，B 的失败不改变 A。所有导出均为**候选索引**，默认训练集不变。原始数据、合成注入、下游回放、盲审结果分开管理。
 
-## 先看四条 Run 的完整步态周期试验
+## 文档版与当前版的质量过滤
+
+[离线逐帧对照](evidence/lafan/run-tolerance/index.html) · [两版过滤的优劣与反例](docs/document-comparison.md) · [跑步容差与下游跟踪](docs/run-tolerance.md) · [从原片独立复算](docs/tolerance-replay.md)
+
+在 LAFAN1 的 **77 条录制、496,672 帧**中，文档版 Rawclean 复现与当前 fusion 共同保留 486,166 帧，仅文档版留 44 帧，仅当前版留 9,563 帧，共同排除 899 帧。单处隐藏删帧，文档版拦下 93/453，当前版拦下 280/453。连续三帧完全重复时，文档版更敏感。建议用 fusion 保留原始质量母集，同时保留旧版的短时重复和脚部异常线索。
+
+更大的差异来自后续场景判定。固定相同质量输入和切边，去掉片长限制后，文档 HOI v4 复现比 R2 平地多留 111,486 帧。对 7,734 个已定位的楼梯、登台与跨越过渡帧，文档原生导出保留 1,144 帧，R2 保留 12 帧。参考区间包括动作边缘，不等于错误标签。
+
+四条 Run 的逐段复核试验从上轮候选接回 276 个完整缺口，满两秒时长 **369.83 → 464.63 秒**，其中持续至少 2 m/s 的时长 **14.53 → 38.47 秒**。384 个受力挑战中新增完整放过 5 例。保留额外离地复查可得 431.60 秒，在这批挑战中无新增完整放过。固定机器人策略仅作后验对照。两种方案均未写入默认训练索引。
+
+## 上轮四条 Run 的完整步态周期试验
 
 [离线逐帧复核](evidence/lafan/gait-review.html) · [时长与逐项消融](docs/run-series.md) · [快跑断口](docs/run-speed.md) · [楼梯、登台与浮空反例](docs/run-support.md) · [复算](docs/run-replay.md)
 
@@ -28,7 +38,7 @@ A 判断记录质量。B 单独判断交互、地形和给定假设下的平地�
 
 - 62 的 `/data1/wang_hu/MotionClean/runs/lafan/local-r2/views.jsonl` 是完整清洗索引。片段身份和保留量均与训练窗口分开。局部估高是新扫描的默认配置，`--terrain-mode global` 可回放旧假设。[变更前版本](https://github.com/xjtu-wang/MotionClean/tree/v3-global-terrain)和旧数据回执保持原样。
 - 214 组消融中，普通虚拟跟使保留率达到 69.82%，段数从 14,584 降至 13,190。再强加估计力矩则为 64.14%、22,782 段。近地未接触也能通过这些检验，两项只做诊断。
-- 直接在浏览器打开 `evidence/lafan/index.html` 可切换动作族、触点、力学和复核条件。仓库仅同步表格、证据和代码，LAFAN1 原数据限服务器原地读取。
+- 直接在浏览器打开 `evidence/lafan/index.html` 可切换动作族、触点、力学和复核条件。仓库仅同步表格、证据和代码，LAFAN1 在 62 和本地已有的同摘要压缩包上只读复算，原数据不入库。
 
 ## HOLD 与旧版方法对照
 
@@ -39,7 +49,7 @@ A 判断记录质量。B 单独判断交互、地形和给定假设下的平地�
 - 62 已完成 276 条 HOLD 原始人体录制的校验与重放，合计 2,026,927 帧、4.805 小时。融合版保留 17,298.469 秒质量母集和 11,589.226 秒可采样平地中心。真实支撑依赖和质量准确率缺独立标签。
 - 在原 v3 的 [修改前快照](https://github.com/xjtu-wang/MotionClean/tree/v3-pre-legacy)上吸收旧文档规则。Rawclean 和 HOI v4 是按说明实现的可用子集。开发与校准共 222 条，比较 47 种 A 和 18 种 B 配置。隐性丢帧的改善、漂移漏检、滑脚与高速动作的代价均见报告。
 - [A 规则开关](evidence/validation/quality_effects.csv)、[B 规则开关](evidence/validation/scene_effects.csv)和[固定开发配置后的预算表现](evidence/validation/budget_transfer.csv)直接给出收益与代价。另做[阈值复核](evidence/validation/thresholds/)，本批 A2 的分组阈值均落在相同下限。
-- 建议用 `fusion` 做证据复核，保留 `pairedA1` 作同版本轻量参照。没有启用新的训练数据。Kuopio 测力包不可用，机器人与策略只有适配和预检。
+- 建议用 `fusion` 做证据复核，保留 `pairedA1` 作同版本轻量参照。没有启用新的训练数据。本批 HOLD 的 Kuopio 测力包不可用，机器人与策略仅做适配和预检。上方 LAFAN1 的 G1 回放是独立实验。
 - **人审入口**位于 62 的 `/data1/wang_hu/MotionClean/runs/hold-v3/desk/index.html`，同目录 `cases.csv` 为 130 条索引。独立初审只取相邻 `release/MotionClean-blind.zip` 内的 24 例。开发包为 `release/MotionClean-development.zip`。两个包不可混发。
 
 ## 运行位置

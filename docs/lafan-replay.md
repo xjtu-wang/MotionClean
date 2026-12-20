@@ -4,7 +4,7 @@
 
 ## 使用已完成的结果
 
-本地仓库为 `/home/wang/Dataclean`。浏览器打开 `evidence/lafan/index.html` 可离线切换动作族、样本、足点、调度、约束和复核条件。原始动作只在 62。服务器工程根为 `/data1/wang_hu/MotionClean`，不建第二个 Git 仓库，实际结果均在 `runs/lafan` 下。上游 ZIP 以只读方式逐成员处理，没有新增数据下载。
+本地仓库为 `/home/wang/Dataclean`。浏览器打开 `evidence/lafan/index.html` 可离线切换动作族、样本、足点、调度、约束和复核条件。本批扫描使用 62 上现有的原始压缩包。[后续质量对照](tolerance-replay.md)也在本地现有的同摘要压缩包上复算。服务器工程根为 `/data1/wang_hu/MotionClean`，不建第二个 Git 仓库，实际结果均在 `runs/lafan` 下。上游 ZIP 以只读方式逐成员处理，没有新增数据下载。
 
 | 相对于 `runs/lafan` | 内容与实际生成版本 |
 |---|---|

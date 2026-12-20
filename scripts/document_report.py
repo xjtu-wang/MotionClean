@@ -151,13 +151,13 @@ def foot_witnesses(r, f, s, flat, edge):
     np.testing.assert_array_equal(observed.any(0), s)
     for i, leg, travel, d, rel in f["windows"]:
         j = i + w
-        if not lo[i:j].all() or edge[i + 1 : j].any():
-            continue
-        inside[i:j] = True
+        whole = lo[i:j].all() and not edge[i + 1 : j].any()
         small = min((x for x, h in zip(d, rel, strict=True) if h <= 35), default=np.inf)
-        opp10[i:j] |= small <= 10
-        opp20[i:j] |= small <= 20
-        dual[i:j] |= observed[1 - leg, i:j]
+        if whole:
+            inside[i:j] = True
+            opp10[i:j] |= small <= 10
+            opp20[i:j] |= small <= 20
+            dual[i:j] |= observed[1 - leg, i:j]
         allrows.append(
             dict(
                 take=r["take"],
@@ -171,6 +171,7 @@ def foot_witnesses(r, f, s, flat, edge):
                 relative_ankle_z=rel[0],
                 relative_toe_z=rel[1],
                 stable20=int(small <= 20),
+                whole_R2_long=int(whole),
             )
         )
     windows.update(
@@ -212,6 +213,7 @@ def document_rows(raw, feet, current):
     require(set(data) == set(reference) and len(raw) == len(data) == 77, "incomplete archive")
     refs = read_refs(ROOT, {k: dict(frames=r["n"]) for k, r in data.items()})
     foot = {r["take"]: r for r in feet}
+    require(set(foot) == set(data) and len(feet) == len(data), "incomplete foot observations")
     pairs, measures, events, risk, rank, examples = [], [], [], [], [], []
     geometry = []
     observed = []
@@ -1157,3 +1159,55 @@ def run_chains(data, baseline, current, bank):
     return dict(
         doc_chain=rows, doc_chain_totals=by_group(rows, ("panel", "mode", "quality", "decision"))
     )
+
+
+def source_tables(raw, observations):
+    """Produce the document × current audit without gait or policy evidence."""
+    _, tables = document_rows(raw, observations, {})
+    for row in tables["doc_cross"]:
+        require(sum(row[c] for c in CELLS) == row["n"], "incomplete frame contingency table")
+    return tables
+
+
+def main():
+    import argparse
+    import io
+    import sys
+    from pathlib import Path
+
+    from motionclean.document_cross import run
+    from motionclean.lafan import load as motion
+    from motionclean.lafan import members
+    from scripts.document_observe import observe
+    from scripts.tolerance_inputs import DEST, load
+
+    parser = argparse.ArgumentParser(description="Compare the original A and scene decisions only.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", type=Path, help="run both detectors on the original LAFAN1 zip")
+    source.add_argument("--folder", type=Path, help="use only doc-raw and doc-feet measurements")
+    parser.add_argument("--workers", type=int, default=1, choices=range(1, 5))
+    parser.add_argument("--out", type=Path, help="optional new directory for the twelve CSV tables")
+    args = parser.parse_args()
+    if args.out and args.out.exists():
+        parser.error("use a new output directory")
+    if args.archive:
+        records = list(run(args.archive, args.workers))
+        feet = [observe(motion(args.archive, name)[0]) for name in members(args.archive).values()]
+    else:
+        records, feet = (load(args.folder or DEST, "doc-" + name) for name in ("raw", "feet"))
+    tables = source_tables(records, feet)
+    if args.out:
+        args.out.mkdir(parents=True)
+    for name, rows in tables.items():
+        buffer = io.StringIO()
+        writer = csv.DictWriter(buffer, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        if name == "doc_cross":
+            sys.stdout.write(buffer.getvalue())
+        if args.out:
+            (args.out / f"{name}.csv").write_bytes(buffer.getvalue().encode("utf-8"))
+
+
+if __name__ == "__main__":
+    main()

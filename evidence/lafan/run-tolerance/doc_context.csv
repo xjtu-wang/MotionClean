@@ -1,0 +1,9 @@
+take,at,distant,remove_target,remove_other,doc_loss,now_loss,separation_s,causes
+obstacles2_subject5,6942,5901,0,0,0,0,34.699653,
+obstacles2_subject5,6942,5901,1,0,0,0,34.699653,
+obstacles2_subject5,6942,5901,0,1,1,0,34.699653,doc/review/floor/ambiguous_reference@5901..7322
+obstacles2_subject5,6942,5901,1,1,1,0,34.699653,doc/review/floor/ambiguous_reference@5901..7321
+obstacles5_subject2,859,2256,0,0,0,0,46.566201,
+obstacles5_subject2,859,2256,1,0,0,0,46.566201,
+obstacles5_subject2,859,2256,0,1,1,0,46.566201,doc/review/floor/ambiguous_reference@0..2256
+obstacles5_subject2,859,2256,1,1,1,0,46.566201,doc/review/floor/ambiguous_reference@0..2255

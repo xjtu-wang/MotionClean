@@ -1,0 +1,5 @@
+mode,total,eligible,both,doc_only,current_only,neither,doc_eligible,doc_blocked,doc_delta_out,doc_delta_in,doc_long_out,doc_long_in,doc_collateral,doc_long_collateral,now_eligible,now_blocked,now_delta_out,now_delta_in,now_long_out,now_long_in,now_collateral,now_long_collateral
+jitter_3,462,446,431,0,1,14,447,446,3303,7,6235,6,15,2842,459,447,3360,0,4777,0,15,1350
+repeat,462,454,440,14,0,0,454,462,41117,796,44117,915,39754,42772,461,448,1829,0,3214,0,487,1878
+rot_45,462,455,445,0,0,10,455,452,40225,807,43052,925,39780,42613,462,452,452,0,1730,0,0,1280
+tap_3,462,455,8,0,0,447,455,12,16,16,80,49,8,72,462,8,16,2,80,2,8,72

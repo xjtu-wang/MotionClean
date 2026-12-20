@@ -165,3 +165,32 @@ def test_chain_swaps_only_quality_and_rebuilds_support():
     assert bits(trial["edge"], n)[94] and not bits(trial["allowed"], n)[92]
     assert all(not bits(field, n)[92] for field in trial["keep"].values())
     assert (q[92], c[94]) == (1, True)
+
+
+def test_source_report_needs_no_robot_records_or_gait_bank(tmp_path, monkeypatch, capsys):
+    import csv
+    import shutil
+    import sys
+
+    from scripts.document_report import main
+    from scripts.tolerance_inputs import DEST
+
+    folder = tmp_path / "measures"
+    folder.mkdir()
+    for name in ("doc-raw.jsonl.xz", "doc-feet.jsonl.xz"):
+        shutil.copyfile(DEST / "measures" / name, folder / name)
+    out = tmp_path / "source"
+    monkeypatch.setattr(sys, "argv", ["audit", "--folder", str(tmp_path), "--out", str(out)])
+    main()
+    assert len(list(out.glob("*.csv"))) == 12
+    matrix = (out / "doc_cross.csv").read_text()
+    assert capsys.readouterr().out == matrix
+    assert "A,496672,486166,44,9563,899\n" in matrix
+    assert "trial" not in matrix
+    with (out / "doc_windows.csv").open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 1000
+    assert sum(int(r["whole_R2_long"]) for r in rows) == 437
+    # The standalone command rejects in-place overwrites.
+    with pytest.raises(SystemExit, match="2"):
+        main()
