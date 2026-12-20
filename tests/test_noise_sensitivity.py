@@ -65,3 +65,91 @@ def test_policy_target_paths_change_only_requested_arrays():
     assert not motion[:, 2].any()
     with pytest.raises(ValueError):
         make_targets(rows, "unknown", "clean")
+
+
+def test_time_mass_and_pairing():
+    from scripts.noise_tables import METRICS, pair_stats
+
+    def record(early, numbers, seed):
+        return dict(
+            condition="dr",
+            trials=2,
+            xi=seed,
+            failed=early,
+            errors=np.repeat(np.array(numbers)[:, None], len(METRICS), axis=1),
+        )
+
+    a = record([-1, -1, 9, 11], [2, 3, 4, 5], "pair")
+    b = record([-1, 4, -1, 2], [4, 99, 99, 99], "pair")
+    r = pair_stats(a, b, [0, 1])
+    assert [r[k] for k in ("shared", "lost", "gained", "neither")] == [1, 1, 1, 1]
+    assert r["ankle_z_mm_delta"] == 2 and r["windows"] == 1
+    assert pair_stats(a, b, [1])["ankle_z_mm_delta"] == ""
+    with pytest.raises(ValueError, match="unpaired"):
+        pair_stats(a, dict(b, xi="different"), [0, 1])
+
+
+def test_structural_carry_is_source_aligned():
+    from scripts.noise_tables import structural
+
+    y = np.ones(121, bool)
+    c = np.zeros_like(y)
+    ref = y, c, y
+    t = y.copy()
+    t[60] = False
+    r = structural((t, c, y), ref, 0.033333, [0])
+    assert r["long_frames"] == 0 and r["lost"] == r["direct"] == 1
+    assert r["fragmented"] == 120 and r["left_fast"] == 121 and r["clips"] == 2
+    c2 = c.copy()
+    c2[60] = True
+    r = structural((y, c2, y), ref, 0.033333, [0])
+    assert r["direct"] == 0 and r["new_cut"] == 1
+    assert r["long_frames"] == 61 and r["fragmented"] == 60 and r["sustained"] == 61
+    assert structural(ref, (y, c2, y), 0.033333, [0])["entered_long"] == 60
+
+
+def test_conditional_bound_uses_all_gaps_and_whole():
+    from scripts.noise_tables import grouped_bounds
+
+    def row(lo, hi):
+        return {"bounds": {"test": (lo, hi)}}
+
+    r = dict(**row(1, 11), gaps=[row(4, 5), row(6, 8)])
+    assert grouped_bounds(r, "test") == (6, 11)
+    r["gaps"][1] = row(11, 4)
+    with pytest.raises(ValueError, match="inverted"):
+        grouped_bounds(r, "test")
+
+
+def test_order_does_not_double_count_synergy():
+    from scripts.noise_tables import effects
+
+    r = effects(dict(clean=100, labels=95, poses=81, both=60))
+    assert r["labels_last"] == -21 and r["poses_last"] == -35
+    assert r["interaction"] == -16
+    assert r["net"] == r["labels_average"] + r["poses_average"] == -40
+
+
+@pytest.mark.parametrize("hz,phase", [(30, 0.0), (30, 0.898), (60, 0.3247984), (120, 0.162)])
+def test_analytic_launch_keeps_physical_phase(hz, phase):
+    from motionclean.gait_dynamics import required
+    from motionclean.kinematics import com_prior
+    from scripts.noise_contacts import additive
+
+    clean, target, meta = additive("zero", hz, phase, 0.012, 3, 4)
+    changed, loc, shift = additive("pulse", hz, phase, 0.012, 3, 4)
+    np.testing.assert_array_equal(loc, target)
+    assert meta["com_mm"] == 0 and shift["com_mm"] > 0
+    a, b = np.flatnonzero(loc)[[0, -1]]
+
+    def demand(m):
+        return required(com_prior(m)[a - 1 : b + 2], 1 / hz)
+
+    initial = demand(clean)
+    if phase:
+        assert initial[0, 2] > 0 and initial[-1, 2] > 0
+    delta = demand(changed) - initial
+    expected = np.full(len(delta), 0.15)
+    expected[len(delta) // 2] = 0.65
+    np.testing.assert_allclose(delta[:, 2], expected, atol=2e-7, rtol=0)
+    np.testing.assert_allclose(delta[:, :2], 0, atol=2e-7, rtol=0)
