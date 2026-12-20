@@ -7,7 +7,12 @@ import {setTimeout as delay} from 'node:timers/promises'
 
 export async function checkOffline(page,work,inspect){
 mkdirSync(work,{recursive:true})
-const tmp=mkdtempSync(join(work,'session-'))
+// Chromium puts its local sockets under the profile's temporary directory.
+// In a nested checkout the screenshot directory can exhaust the Unix path limit.
+const short=Buffer.byteLength(work)>47
+const root=short?join(process.cwd(),'.work'):work
+mkdirSync(root,{recursive:true})
+const tmp=mkdtempSync(join(root,short?'b-':'session-'))
 const chrome=spawn(process.env.CHROME||'google-chrome-stable',[
  '--headless=new','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--no-default-browser-check',
  '--disable-extensions','--disable-sync','--disable-component-update','--disable-background-networking',
