@@ -12,6 +12,7 @@ CONDITIONS = ("clean", *(f"{name}_{mm}" for mm in PEAKS for name in PROFILES))
 # Two extra draws to check the sensitivity of the 3 mm unordered condition.
 SOURCE_CASES = (*CONDITIONS, "resample1_3", "resample2_3")
 REPLAY_CASES = ("clean", "duplicate", *(f"{name}_{mm}" for mm in (3, 10) for name in PROFILES))
+CROSS_CASES = (*REPLAY_CASES[2:], *SOURCE_CASES[-2:])
 WINDOW = 4 * NATIVE + 1
 ACTIVE = slice(16, 105)
 
