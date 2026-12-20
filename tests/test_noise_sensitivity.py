@@ -41,3 +41,27 @@ def test_window_and_seed_are_shared_with_retargeting():
         waveform("slow_3", 48)
     with pytest.raises(ValueError):
         experiment(take, 1100, "slow_3")
+
+
+def test_policy_target_paths_change_only_requested_arrays():
+    from scripts.run_noise_policy import make_targets
+
+    motion = np.zeros((WINDOW, 36))
+    motion[:, 3] = 1
+    mapped = motion.copy()
+    mapped[:, 7] = 0.1
+    rows = [("run1_subject2", 0, {"clean": motion, "permuted_3": mapped})]
+    clean = make_targets(rows, "baseline", "clean")
+    assert clean.shape == (1, 201, 36)
+    np.testing.assert_array_equal(clean, make_targets(rows, "baseline", "duplicate"))
+    shifted = make_targets(rows, "direct", "constant_3")
+    np.testing.assert_allclose(shifted[0, :, 2], 0.003)
+    altered = make_targets(rows, "direct", "permuted_3")
+    np.testing.assert_array_equal(altered[:, :, 3:], clean[:, :, 3:])
+    assert np.max(np.abs(altered[0, :, 2])) > 0.002
+    source = make_targets(rows, "source", "permuted_3")
+    np.testing.assert_array_equal(source[:, :, :7], clean[:, :, :7])
+    np.testing.assert_allclose(source[:, :, 7], 0.1)
+    assert not motion[:, 2].any()
+    with pytest.raises(ValueError):
+        make_targets(rows, "unknown", "clean")
