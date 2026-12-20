@@ -1,0 +1,88 @@
+"""Unit tests on unmodified clocks and matched synthetic controls."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from motionclean.document_cross import change, pack, quality_pair
+from motionclean.scene_controls import control_motion
+from motionclean.tolerance_controls import control
+from scripts.document_hold import diagnostic, more_observable
+from scripts.document_report import cells, gated, site_range, structural
+from scripts.document_single import seam
+from scripts.document_stress import intervene, sites_for
+from scripts.tolerance_inputs import bits
+
+
+def test_clock_and_missing_planes():
+    vals = np.array([np.nan, np.nan, 0.0, 5e-10, 1.0, 1.0, np.nan])
+    assert change(vals).tolist() == [False, False, True, False, True, False, True]
+    rng = np.random.default_rng(2621)
+    for n in (1, 7, 8, 9, 63, 109):
+        x = rng.random(n) > 0.5
+        np.testing.assert_array_equal(bits(pack(x), n), x)
+    with pytest.raises(ValueError):
+        bits("ff", 7)
+    with pytest.raises(ValueError):
+        pack(vals)
+
+
+def test_joint_counts_keep_one_denominator():
+    old = np.array([True, False, True, False, True])
+    new = np.array([False, True, True, False, True])
+    assert cells(old, new) == dict(both=2, doc_only=1, current_only=1, neither=1)
+    assert cells(old, new, old) == dict(both=2, doc_only=1, current_only=0, neither=0)
+    with pytest.raises(ValueError):
+        cells(old, new.astype(int))
+    with pytest.raises(ValueError):
+        cells(old, new[1:])
+
+
+def test_measured_lafan_clock_and_cuts():
+    y = np.ones(182, bool)
+    c = np.zeros_like(y)
+    c[[30, 61, 121]] = True
+    expected = y.copy()
+    expected[:30] = False
+    np.testing.assert_array_equal(gated(y, c, 0.033333), expected)
+    np.testing.assert_array_equal(gated(y, c, 1 / 30), y)
+    assert structural(y, c, 0.033333) == dict(
+        kept=182, clips=4, short=1, short_frames=30, singles=0, long_clips=1, long_frames=61
+    )
+    assert seam(y, c, 61) is None
+    assert seam(y, c, 62) == [61, 121]
+    y[61] = False
+    assert seam(y, c, 62) is None
+
+
+def test_disclosed_and_hidden_loss_share_positions_not_clocks():
+    m = control_motion("static", 30)
+    sites = np.array([32, 108])
+    explicit, i = intervene(m, sites, "explicit")
+    hidden, j = intervene(m, sites, "missing")
+    assert j.tolist() == i.tolist() == [32, 107]
+    np.testing.assert_array_equal(hidden.xyz, explicit.xyz)
+    np.testing.assert_array_equal(np.diff(hidden.frames), 1)
+    assert (np.diff(explicit.frames)[i - 1] == 2).all()
+    f, _, _ = quality_pair(explicit)
+    assert f["doc_cut"][i].all() and f["now_cut"][i].all()
+    assert site_range("missing", 13, "originals") == (12, 14)
+    assert site_range("jitter_3", 17, "originals") == (13, 22)
+    assert (np.diff(sites_for(7500, 73)) > 80).all()
+
+
+@pytest.mark.parametrize(
+    "mm,flat,candidate", [(0, True, True), (3, True, True), (30, True, False), (150, False, False)]
+)
+def test_repeat_has_a_matched_static_control(mm, flat, candidate):
+    m, target, _ = control(("hold", "still", 30, mm, 2.0))
+    moved = more_observable(m, 30)
+    result, hit = diagnostic(moved, target)
+    assert not any("/repeat/" in k for k in hit)
+    assert result["doc_native"][0] == 60
+    assert result["now_flat"][0] == 60 * flat
+    assert result["practical_solved5"][0] == 60 * candidate
+    f, e, _ = quality_pair(m)
+    assert not f["doc"][target].all()
+    assert any("repeat/identical_channels" in key for key in e)
