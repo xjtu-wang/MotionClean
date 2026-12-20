@@ -739,3 +739,103 @@ def phase_summary(tables):
                         )
                     )
     return out
+
+
+def superposed(data):
+    """Score against the original geometric intervals even when the measurement moves."""
+    from scripts.noise_controls import NOISE, TIERS, tests
+
+    spec = list(tests())
+    keyed = {(r["index"], r["condition"]): r for r in data}
+    expected = {(j, k) for j in range(len(spec)) for k in NOISE}
+    require(keyed.keys() == expected and len(keyed) == len(data), "missing paired scenes")
+    tiers = ("doc", "base", "angular125", *TIERS, *("angular125_" + k for k in TIERS))
+    sums = {}
+    details = []
+    for i, case in enumerate(spec):
+        original = keyed[i, "clean"]
+        n = original["n"]
+        zone = bits(original["zone"], n)
+        require(
+            zone.any() and zone.sum() == original["target_frames"] == original["overlap"],
+            "uncovered target",
+        )
+        for k in NOISE:
+            r = keyed[i, k]
+            require(
+                {field: val for field, val in r.items() if field not in ("score", "condition")}
+                == {
+                    field: val for field, val in original.items() if field not in ("score", "condition")
+                },
+                "changed ground truth",
+            )
+            require(
+                r["panel"] == case[0] and r["kind"] == case[1] and set(r["score"]) == set(tiers),
+                "wrong panel",
+            )
+
+            def masks(item):
+                result = {}
+                for tier, (y, cuts) in item["score"].items():
+                    b = bits(y, n)
+                    result[tier] = b[zone], long_mask(b, bits(cuts, n), 1 / 30)[zone]
+                for a, prefix in (("base", ""), ("angular125", "angular125_")):
+                    previous = bits(item["score"][a][0], n)
+                    for g in reversed(TIERS):
+                        current = bits(item["score"][prefix + g][0], n)
+                        require(not (current & ~previous).any(), "unreviewed acceptance")
+                        previous = current
+                return result
+
+            measured = masks(r)
+            reference = masks(original)
+            if r["panel"] == "height":
+                category = f"height_{abs(int(r['mm']))}"
+            elif r["panel"] == "hold":
+                category = f"hold_{int(r['mm'])}"
+            else:
+                category = r["kind"]
+            for name in tiers:
+                y, long = measured[name]
+                b, z = reference[name]
+                family = name.removeprefix("angular125_")
+                base = measured[family if family != "angular125" else "base"]
+                v = dict(
+                    cases=1,
+                    frames=len(y),
+                    kept=int(y.sum()),
+                    long_frames=int(long.sum()),
+                    all_kept=int(y.all()),
+                    all_long=int(long.all()),
+                    some_long=int(long.any()),
+                    entered=int((y & ~b).sum()),
+                    lost=int((b & ~y).sum()),
+                    entered_long=int((long & ~z).sum()),
+                    left_long=int((z & ~long).sum()),
+                    angular_added=int((y & ~base[0]).sum()),
+                    angular_lost=int((base[0] & ~y).sum()),
+                    angular_long_added=int((long & ~base[1]).sum()),
+                    angular_long_lost=int((base[1] & ~long).sum()),
+                )
+                details.append(
+                    dict(
+                        index=i,
+                        panel=r["panel"],
+                        kind=r["kind"],
+                        category=category,
+                        level_mm=r.get("mm", ""),
+                        duration=r.get("duration", ""),
+                        v=r.get("v", ""),
+                        phase=r.get("phase", ""),
+                        condition=k,
+                        gate=name,
+                        **v,
+                    )
+                )
+                group = sums.setdefault((category, k, name), defaultdict(int))
+                for key, value in v.items():
+                    group[key] += value
+    return dict(
+        stress=[dict(category=c, condition=k, gate=g, **v) for (c, k, g), v in sums.items()],
+        stress_cases=details,
+    )

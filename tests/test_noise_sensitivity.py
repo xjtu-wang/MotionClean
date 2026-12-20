@@ -153,3 +153,47 @@ def test_analytic_launch_keeps_physical_phase(hz, phase):
     expected[len(delta) // 2] = 0.65
     np.testing.assert_allclose(delta[:, 2], expected, atol=2e-7, rtol=0)
     np.testing.assert_allclose(delta[:, :2], 0, atol=2e-7, rtol=0)
+
+
+@pytest.mark.parametrize("hz", [30, 60, 120])
+def test_equal_measurement_has_two_valid_error_models(hz):
+    from scripts.noise_drift import twins
+
+    m, z = twins(hz, 2.5)
+    # Include both endpoints when the 4.35 s onset falls on the sample grid.
+    assert int(z.sum()) == 2 * hz + int((435 * hz) % 100 == 0)
+    tip = m.xyz[z, m.names.index("LeftAnkle_tip"), 2]
+    np.testing.assert_allclose(tip, 0.0025, atol=1.0e-12, rtol=0)
+
+
+def test_raised_world_positions_need_valid_anchors_on_both_sides():
+    from scripts.noise_controls import generate, perturb
+    from scripts.noise_drift import translation
+
+    for mm in (0, 3, 50):
+        m, zone, _ = generate(("hold", "still", 30, mm, 2.0))
+        x, _ = perturb(m, zone, 17, "rapid_3")
+        bad = np.zeros(len(zone), np.int8)
+        cuts = np.zeros_like(zone)
+        hit = translation(x, bad, cuts)
+        assert hit[zone].sum() == (zone.sum() if mm == 50 else 0)
+        cuts[np.flatnonzero(zone)[0]] = True
+        assert not translation(x, bad, cuts)[zone].any()
+        bad[cuts] = 2
+        assert not translation(x, bad, np.zeros_like(zone))[zone].any()
+
+
+def test_world_origin_and_prop_stay_fixed():
+    from scripts.noise_controls import generate, perturb
+
+    x, z, _ = generate(("scene", "wall", 30))
+    y, i = perturb(x, z, 2, "slow_3")
+    other = sorted(set(range(len(x.nodes))) - set(x.human))
+    assert len(other) > 1
+    np.testing.assert_array_equal(x.xyz[:, other], y.xyz[:, other])
+    np.testing.assert_allclose(
+        y.xyz[i : i + 121, x.root, 2] - x.xyz[i : i + 121, x.root, 2],
+        waveform("slow_3", 2),
+        atol=1e-12,
+        rtol=0,
+    )
