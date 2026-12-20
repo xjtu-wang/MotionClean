@@ -30,13 +30,13 @@ PANEL = ("smooth_up", "smooth_down", "rapid_up", "rapid_down")
 TIERS = ("pressure0", "practical_solved5")
 
 
-def pulse(key):
-    """A 1 s wave with a given sign. Both sample orders peak at native index 15."""
-    if key not in PANEL:
+def pulse(key, hz=30):
+    """A 1 s wave with a given sign. Both sample orders peak halfway through."""
+    if hz not in (30, 60, 120) or key not in PANEL:
         raise ValueError("unknown pulse")
-    j = np.arange(30)
-    phase = j * (7 if key.startswith("rapid") else 1) % 30
-    table = np.sin(j * np.pi / 30) ** 2
+    j = np.arange(hz)
+    phase = j * (7 if key.startswith("rapid") else 1) % hz
+    table = np.sin(j * np.pi / hz) ** 2
     return np.r_[table[phase], 0.0] * (0.003 if key.endswith("up") else -0.003)
 
 
