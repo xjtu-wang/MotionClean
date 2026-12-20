@@ -76,11 +76,11 @@ def tests(row, parent, budget, local, whole=None):
     for i, j in ranges(proposal & ~original, cut_edges=edge):
         if i == 0 or j == len(out) or edge[i] or edge[j] or not (original[i - 1] and original[j]):
             raise ValueError(f"partial proposal {i}..{j}")
-        if local[row["take"], i, j] <= budget:
+        if 0 <= local[row["take"], i, j] <= budget:
             out[i:j] = True
     if whole is not None:
         for i, j in ranges(out, cut_edges=edge):
-            if not original[i:j].all() and whole[row["take"], i, j] > budget:
+            if not original[i:j].all() and not 0 <= whole[row["take"], i, j] <= budget:
                 out[i:j] = original[i:j]
     return out
 

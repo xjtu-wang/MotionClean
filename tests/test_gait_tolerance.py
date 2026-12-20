@@ -150,6 +150,13 @@ def test_joint_solution_may_remove_all_proposed_gaps():
     assert segment_decisions(obs, "practical", 3, local).all()
     y = segment_decisions(obs, "practical", 3, local, {("x", 0, 9): 3.01})
     np.testing.assert_array_equal(y, [1, 1, 0, 1, 1, 0, 0, 1, 1])
+    for invalid in (np.nan, np.inf, -np.inf, -1.0):
+        np.testing.assert_array_equal(
+            segment_decisions(obs, "practical", 3, local, {("x", 0, 9): invalid}), y
+        )
+        lp = dict(local)
+        lp["x", 2, 3] = invalid
+        assert not segment_decisions(obs, "practical", 3, lp)[2]
     with pytest.raises(KeyError):
         segment_decisions(obs, "practical", 3, local, {})
     obs["cuts"] = [2]

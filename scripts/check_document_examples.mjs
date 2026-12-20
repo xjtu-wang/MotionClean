@@ -1,0 +1,46 @@
+import {checkOffline} from "./offline_browser.mjs"
+import {resolve,join} from "node:path"
+import {writeFileSync} from "node:fs"
+import assert from "node:assert/strict"
+const work=resolve(".work/quality-examples")
+await checkOffline(join(work,"index.html"),work,async({ev,send,until,errors,delay})=>{
+  await until("document.body?.dataset.ready==='true'")
+  async function snap(name,width=1290,height=940){
+    await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false})
+    await delay(90)
+    assert(await ev("document.documentElement.scrollWidth<=innerWidth"),"overflow "+name)
+    const {data}=await send("Page.captureScreenshot",{format:"png"})
+    writeFileSync(join(work,name+".png"),Buffer.from(data,"base64"))
+  }
+  assert.equal(await ev("list.length"),10)
+  for (let i=0;i<10;i++){
+    await ev("$('nav').children["+i+"].click()")
+    assert(await ev("m.lo===k+m.start && $('title').textContent===m.title"))
+    assert(await ev("Object.values(m.traces).every(t=>t.keep.length===m.original.length)"))
+    assert(await ev("m.original.every(p=>p.every(x=>x.length===3&&x.every(Number.isFinite)))"))
+    assert(!await ev("/undefined|NaN/.test(document.body.innerText)"))
+    if(i===0)await snap("walk")
+    if(i===4){
+      assert.equal(await ev("m.delta[k].toFixed(2)"),"62.39")
+      assert(await ev("Object.values(m.traces).every(t=>t.keep[k]===-1 && t.keep[k-1]===1 && t.keep[k+1]===1)"))
+      await snap("seam")
+    }
+    if(i===6)await snap("twist")
+    if(i===8){
+      assert(await ev("!m.traces.incomplete.keep[k] && m.traces.practical_solved5.keep[k]"))
+      await snap("run")
+    }
+    await ev("$('forth').click()")
+    assert(await ev("k===m.lo-m.start+1"))
+    await ev("$('key').click()")
+    await ev("$('play').click()")
+    await delay(50)
+    assert(await ev("play && k<m.lo-m.start"))
+    await ev("$('play').click()")
+  }
+  await ev("show(4)")
+  await snap("narrow",375,980)
+  await snap("tiny",320,812)
+  assert.deepEqual(errors,[])
+  console.log("10 recordings inspected on a shared native clock, including 3 injected cases")
+})

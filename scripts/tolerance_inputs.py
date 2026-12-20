@@ -59,6 +59,11 @@ DOCUMENT = {
     "single": 462,
     "edges": 462,
     "context": 8,
+    "isolated": 1386,
+    "repeat": 462,
+    "tempo": 79,
+    "thresholds": 409,
+    "fresh": 539,
 }
 
 

@@ -50,6 +50,11 @@ def evaluate(r, ids):
         median_failure_s=round(float(np.median(f[~ok])) / 50, 4) if (~ok).any() else "",
     )
     data.update({k: rounded(e[ok, j]) for j, k in enumerate(MEASURES)})
+    root = e[ok, MEASURES.index("root_position_mm")]
+    data.update(
+        world_over500=int((root > 500).sum()),
+        worst_root_mm=round(float(root.max()), 5) if root.size else "",
+    )
     return data
 
 
@@ -220,6 +225,8 @@ def window_check(panels, tracks, raw, physical):
                     ("quality", "doc", "now"),
                     ("scene", "doc_native", "now_flat"),
                     ("trial", "doc_native", "practical_solved5"),
+                    ("trial_vs_r2", "now_flat", "practical_solved5"),
+                    ("trial_vs_anchor", "incomplete", "practical_solved5"),
                 ):
                     label = (
                         ("both" if right in got else "doc_only")
@@ -392,4 +399,50 @@ def compare_sources(bank, tracks, folder):
     output["reset_geometry"] = startup(panels, load(folder, "g1-start"))
     output.update(geometry(load(folder, "g1-feet"), load(folder, "g1-floor"), clips, tracks))
     output["paired_windows"] = fixed_pairs(panels)
+    output["human_quality"] = aligned_checks(panels, load(folder, "doc-aligned"))
     return output
+
+
+def aligned_checks(panels, data):
+    """Joint analysis only after the two upstream decision tracks have been sealed."""
+    from scripts.document_report import site_range, unpack
+
+    p = panels["human"]
+    clean = p["dr", "clean"]
+    duplicate = p["dr", "duplicate"]
+    source = {(r["take"], r["mode"]): r for r in data}
+    masks = {k: unpack(r) for k, r in source.items()}
+    result = []
+    for (condition, mode), perturbed in p.items():
+        if condition != "dr" or mode in ("clean", "duplicate"):
+            continue
+        groups = defaultdict(list)
+        for i, (take, a, b) in enumerate(identity(clean)):
+            require(b == a + 121 and a + 60 in source[take, mode]["sites"], "unmatched perturbation")
+            start, end = site_range(mode, a + 60, "aligned")
+
+            def missed(on, method):
+                obs = masks[take, on]
+                return not obs[method][start:end].all() or obs[method + "_cut"][start + 1 : end].any()
+
+            if any(missed("clean", key) for key in ("doc", "now")):
+                groups["ineligible"].append(i)
+                continue
+            left, right = (missed(mode, key) for key in ("doc", "now"))
+            k = ("both" if right else "doc") if left else ("current" if right else "neither")
+            groups[k].append(i)
+            groups["eligible"].append(i)
+        require(len(groups["eligible"]) + len(groups.get("ineligible", [])) == 48, "wrong cohort size")
+        for tag, ids in groups.items():
+            result.append(
+                dict(
+                    mode=mode,
+                    blocked=tag,
+                    windows=len(ids),
+                    clean=evaluate(clean, ids)["success"],
+                    duplicate=evaluate(duplicate, ids)["success"],
+                    changed=evaluate(perturbed, ids)["success"],
+                    **paired(clean, perturbed, ids),
+                )
+            )
+    return result

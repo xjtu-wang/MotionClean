@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>MotionClean · 原片过滤交叉复核</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#162c35;--muted:#4b6067;--teal:#00695f;--paper:#f6f5ef;--line:#c5cdc9;--dark:#132d35;--sand:#f2ddba}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.55rem,2.8vw,2.35rem);letter-spacing:-.04em;line-height:1.3}h2{font-size:1.22rem;line-height:1.4}h3{font-size:1.04rem}p{max-width:78em}p+p{margin-top:.45rem}small,.small,.over{font-size:.82rem;color:var(--muted)}.over{font-weight:650;letter-spacing:.04em}
+button,select,input{font:inherit;color:inherit;line-height:1.35;background:#fff;border:1px solid #aebbb8;border-radius:5px;padding:.48rem .7rem;max-width:100%;min-height:38px}
+button,select{cursor:pointer}button:disabled{opacity:.42;cursor:auto}button:enabled:hover,select:hover{border-color:var(--teal)}
+:focus-visible{outline:3px solid #ea9709;outline-offset:3px}
+.wrap{max-width:1360px;margin:auto;padding-inline:clamp(16px,4.5vw,68px)}
+header{background:var(--dark);color:#fff}
+.line{display:flex;align-items:center;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.brand{font-weight:700;font-size:1.08rem;display:flex;align-items:center;gap:10px}
+.brand svg{height:26px;width:32px}
+header .over{color:#c0d2d3;font-weight:500}
+header .line{padding:19px 0;border-bottom:1px solid #426069}
+nav{display:flex;gap:clamp(10px,4vw,54px)}
+nav button{border:none;border-radius:0;border-bottom:4px solid transparent;background:none;padding:15px 1px 12px;color:#d3dede;font-size:.95rem;font-weight:600}
+nav button[aria-pressed=true]{border-color:#8cded1;color:white}
+nav button:hover:enabled{border-color:#8cded1}
+main{padding-block:30px}section[hidden]{display:none}.subtitle{margin:9px 0 23px;color:var(--muted)}
+.filters{display:flex;gap:16px;align-items:end;flex-wrap:wrap;margin:14px 0 20px}
+.filters label{display:grid;gap:5px;color:var(--muted);font-size:.86rem;min-width:120px}
+.filters select{color:var(--ink);font-size:.94rem}
+.mini{margin:12px 0 0}.mini label{min-width:0}
+.hr{border-top:1px solid var(--line);margin:26px 0;padding-top:22px}
+.split{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(22px,4vw,56px);margin-bottom:22px}
+.split>div{min-width:0}
+.matrix{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
+.cell{border:2px solid transparent;border-radius:6px;text-align:left;padding:13px 17px;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:4px}
+.cell .what{font-size:.92rem;grid-column:span 2}
+.cell .big,.num{font-weight:670;letter-spacing:-.03em;font-size:clamp(1.38rem,2.15vw,1.9rem);line-height:1.4}
+.cell[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--paper)}
+.cell[aria-pressed=true] .what:after{content:" ✓"}
+.cell small{color:inherit}
+.c0{background:#d9e7dc}.c1{background:#f5dfb8;color:#714916}.c2{background:#bfe8e4;color:#034e4d}.c3{background:#dfe3e3;color:#384950}
+.status{font-size:.86rem;font-weight:600;color:var(--teal)}
+.pair{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:12px}
+.bar{background:#dfe5e2;height:9px;margin-top:5px}.bar i{background:var(--teal);display:block;height:100%}.bar.prev i{background:#af6f18}
+.side{padding:17px 0 0}.side strong{font-size:1.12rem}
+.note{border-left:3px solid #8aa39d;padding:3px 0 3px 14px;margin-top:18px;color:#395258;font-size:.92rem}
+.viewer{padding:20px 22px;background:var(--dark);color:#edf6f4;border-radius:7px;margin-top:16px}
+.viewer h2{color:#fff;overflow-wrap:anywhere}.viewer small,.viewer .small{color:#c2d4d7}
+.viewer button,.viewer select,.viewer input{background:#23424d;color:#fff;border-color:#54737a}
+.viewer button:hover:enabled{border-color:#8cded1}
+#frame{width:6rem}#seek{background:none;accent-color:#8cded1;width:100%;margin:0;padding:0;min-height:23px;cursor:pointer}
+.track{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 13px;margin:18px 0 8px;align-items:center;font-size:.83rem}
+.track canvas{width:100%;height:21px;cursor:crosshair;display:block;background:#35515a}
+#readout{min-height:3rem;padding-top:11px;border-top:1px solid #3a5660;display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
+#readout b{font-size:.91rem}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line);margin-top:15px}
+.kpi div{padding:13px 16px;background:var(--paper)}.kpi span{display:block;font-size:.87rem;color:var(--muted)}
+.table{width:100%;overflow:auto;max-height:510px;margin:12px 0}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:.91rem;white-space:nowrap}
+td,th{border-bottom:1px solid #ced4d1;padding:9px 12px}
+td:first-child,th:first-child{text-align:left}
+th{font-size:.8rem;position:sticky;top:0;color:#475e61;background:#e6ebe6;font-weight:600}
+tr.hot{background:#d8eeea;font-weight:650}tbody tr:hover{background:#ebe9dc}
+hr{border:none;border-top:1px solid var(--line);margin:20px 0}
+footer{border-top:1px solid var(--line);padding-block:16px 36px;color:var(--muted);font-size:.83rem}
+kbd,code{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.viewer .line{gap:8px}.ind{display:inline-block;width:.85em;height:.85em;margin:0 5px 0 10px;border-radius:1px}
+summary{cursor:pointer;font-weight:600}
+@media(max-width:820px){
+.split{grid-template-columns:minmax(0,1fr);gap:12px}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.side{padding-top:8px}
+.cell{padding:12px;gap:3px}.filters{gap:10px;margin-bottom:14px}nav{justify-content:space-between;gap:0}
+}
+@media(max-width:580px){
+body{font-size:14px}header .line{padding:11px 0;gap:4px}.brand{font-size:1rem}.over{font-size:.75rem}nav button{font-size:.85rem;padding-block:11px 8px}
+main{padding-block:20px}.cell{grid-template-columns:1fr;padding:9px}.cell .what{grid-column:auto;font-size:.85rem}.cell small{font-size:.75rem}
+.track{grid-template-columns:78px minmax(0,1fr);gap:6px}.viewer{padding:14px}.viewer .pair{gap:6px}
+#readout{grid-template-columns:1fr}.filters label{max-width:100%;flex:auto}td,th{padding:7px 9px}.kpi div{padding:10px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="line"><div class="brand"><svg viewBox="0 0 36 28" fill="none" stroke="#9fe0d6" stroke-width="3" aria-hidden="true"><path d="M1 22L7 11L12 18L19 3L24 17L30 9L35 21"/><path d="M2 26H34" opacity=".5"/></svg>MotionClean</div><div class="over">LAFAN1　·　离线复核</div></div>
+<nav aria-label="报告章节"><button data-tab="cross" aria-pressed="true">原片交叉</button><button data-tab="challenge">对照实验</button><button data-tab="run">跑步阈值</button><button data-tab="policy">策略复核</button></nav>
+</div></header>
+<main class="wrap">
+<section id="cross">
+<h1>两版过滤，分歧在哪些帧</h1>
+<p class="subtitle">原始记录质量、平地适用性和片段长度分开比较。点选四格中的任意一格，可回到发生分歧的源帧。</p>
+<div class="filters">
+<label>比较口径<select id="view"></select></label>
+<label>动作族<select id="family"></select></label>
+<label>录制<select id="take"></select></label>
+<button type="button" id="reset">全部原片</button>
+</div>
+<div class="split">
+<div>
+<div class="line"><h2 id="domain">逐帧交叉</h2><span id="den" class="status"></span></div>
+<div id="cells" class="matrix"></div>
+<p class="small" id="note"></p>
+</div>
+<div><h2>保留差异</h2><div id="compare"></div><p id="insight" class="note"></p></div>
+</div>
+<div class="line"><h2>回到源帧</h2><span class="small" id="sourceSummary"></span></div>
+<div id="empty" hidden class="note">当前筛选下没有这类帧。切换分组或选择其他格子。</div>
+<div class="viewer" id="viewer">
+<div class="line"><h2 id="source"></h2><div class="line"><button id="prev">上一个</button><span id="ordinal"></span><button id="next">下一个</button></div></div>
+<div class="line"><small id="interval"></small><small>色带为保留　深灰为排除　白线为当前帧</small></div>
+<div class="track" id="track"></div>
+<div class="line" style="margin-bottom:13px"><span class="small" id="time"></span><div class="line"><button id="minus" aria-label="上一帧">−1</button><label>帧号 <input id="frame" type="number" min="0" step="1"></label><button id="plus" aria-label="下一帧">+1</button></div></div>
+<div id="readout" aria-live="polite"></div>
+</div>
+<p class="small" style="margin-top:9px">帧号从 0 开始，区间含左端、不含右端。滑动或点击时间轴可定位。上下段导航按两边切点的并集划分。切边本身不删除帧。</p>
+<details class="hr" open><summary>按动作族核对</summary><div class="table" id="families"></div></details>
+</section>
+<section id="challenge" hidden>
+<h1>同一动作，只改变一项</h1>
+<p class="subtitle">在原片副本中插入已知变化。表中四格统计拦截次数，分母限定为改动前两侧都能连续通过的位置。合成地形和人工悬空另列。</p>
+<h2>原片质量拦截</h2>
+<div class="filters"><label>干预方式<select id="replicate"><option value="single">每次改一处</option><option value="batch">同一副本改六处</option></select></label></div>
+<div id="tests" class="table"></div>
+<p id="meaning" class="small"></p>
+<div class="hr"><h2>抖动阈值改变后的得失</h2>
+<div class="filters"><label>测试输入<select id="jKind"><option value="originals/clean">原片 · 77 条</option><option value="originals/jitter_3">九帧交替 ±3 mm</option><option value="originals/jitter_10">九帧交替 ±10 mm</option><option value="originals/foot1">足部交替 ±1°</option><option value="originals/foot3">足部交替 ±3°</option><option value="aligned/jitter_3">Run · 随机 ±3 mm</option><option value="aligned/jitter_10">Run · 随机 ±10 mm</option><option value="aligned/shelf_30">Run · 持续抬高 30 mm</option><option value="fresh/clean">第二批 · 原片</option><option value="fresh/jitter_3">第二批 · 随机 ±3 mm</option><option value="fresh/jitter_5">第二批 · 随机 ±5 mm</option><option value="fresh/jitter_10">第二批 · 随机 ±10 mm</option><option value="fresh/foot1">第二批 · 足部交替 ±1°</option><option value="fresh/foot3">第二批 · 足部交替 ±3°</option><option value="fresh/mixed">第二批 · 随机 ±3 mm 叠加足部 ±1°</option></select></label>
+<label>评价层<select id="jLayer"><option value="A">当前质量 A</option><option value="R2">重算后 R2 平地</option></select></label></div>
+<div id="jitter" class="table"></div>
+<p id="jExplain" class="small"></p><h2>单独看脚部旋转带来的变化</h2><div id="localAngle" class="table"></div><p class="small">上表在第二批位置固定相同的随机扰动和种子，再只加入脚部 ±1° 的九帧交替旋转。仅计原阈值和所选设置都让前者通过的位置。这里衡量对局部变化的额外识别。</p></div>
+<div class="hr"><h2>删掉一帧，连续重排时钟</h2>
+<div class="filters"><label>评价方式<select id="seam"><option value="blocked">精确切边或端点被挡</option><option value="cut">只算精确切边</option><option value="veto">只算端点被挡</option><option value="native">两边原生平地都可用</option><option value="long">两边原先都在长片内</option></select></label></div>
+<div id="byError" class="table"></div><p class="small">按被删姿态与相邻两帧中点的最大位置差分组，共 17 个身体点。差值越大，插值越难。列内的拦截数不代表真实原片错误率。</p></div>
+<div class="hr"><h2>静止与无支撑的区分</h2>
+<div class="filters"><label>匹配对照<select id="head"><option value="head">微动头部，足点与质心相同</option><option value="fixed">站稳后通道完全相同</option></select></label><label>采样率<select id="hz"><option>30</option><option>60</option><option>120</option></select></label></div>
+<div id="holds" class="table"></div><p class="small">各列为静止平台内保留的目标帧数。文档版可能因姿态重复排除整段。0 毫米是地面站立，刻意抬高时真值地面保持不变。</p></div>
+<div class="hr"><h2>已知场景的目标保留</h2><div class="filters"><label>统计单位<select id="unit"><option value="kept">保留帧</option><option value="long_frames">进入满两秒段的帧</option><option value="whole">整个目标通过的例数</option><option value="hit">任意一帧通过的例数</option></select></label></div>
+<div id="scenes" class="table"></div><p class="small">跨面、借力和悬停以减少保留为目标，平地跳跃应尽量保留。合成几何与受力只覆盖给定条件。两种 Run 试验均为离线诊断。</p></div>
+</section>
+<section id="run" hidden>
+<h1>小幅偏差能接回多少跑步</h1>
+<p class="subtitle">只比较 4 条 Run 的 28,960 帧。保留原始质量、场景、地面和切边约束，尝试接回两端都有依据的完整缺口。所有数据按原片去重。</p>
+<h2>逐步约束的结果</h2>
+<div class="filters"><label>录制<select id="runTake"></select></label><label>主指标<select id="sort"><option value="long_frames">连续满两秒</option><option value="sustained">满两秒且始终 ≥ 2 m/s</option><option value="as_is">按试验顺序</option></select></label></div>
+<div id="variants" class="table"></div>
+<p class="small">短片不足一秒。长片按源时钟连续满两秒，本批需 61 帧。速度由骨盆水平位置在前后约 0.2 秒的位移估算。受力挑战一列是 384 个独立受力挑战的完整放行数，未复测的配置显示空白。</p>
+<div id="decompose" class="note"></div>
+<div class="hr"><h2>四个阈值的单独与联合变化</h2>
+<p class="small">以下为实测的 1,620 种组合，尚未要求整段共用一个支撑力解。这里的质心下界只筛掉明显超限，不能证明动作一定可修复。</p>
+<div class="filters" id="sliders">
+<label>保留的动力学保护<select id="guard"></select></label><label>质心下界 · mm<select id="p"></select></label><label>足底近地 · mm<select id="h"></select></label><label>单帧残差 · 倍体重<select id="f"></select></label><label>累计额度 · ms<select id="t"></select></label><button id="baseline">恢复试验起点</button></div>
+<div class="kpi" id="readings"></div><div class="table" id="profile"></div>
+<p class="small">固定上面的其他条件，每行只变一个参数。累计额度把约 120 毫秒窗内超过 0.14 倍体重的残差按时间求和。选择“关闭”只取消这项累计检查。</p>
+</div>
+<div class="hr"><h2>整段使用同一组接触力</h2><div id="lp" class="table"></div><p class="small">保持前一步折中参数，先查缺口及两端各三帧，再查拼合后的整段。预算表示三轴各自允许的最大质心位置偏移。未改写任何姿态。</p></div>
+</section>
+<section id="policy" hidden>
+<h1>重映射后的独立复核</h1>
+<p class="subtitle">使用同一个冻结的 G1 策略在仿真中跟踪。只检查参考动作的可跟随性，策略结果不回写人体质量标签。未重新训练，也没有实机验证。</p>
+<h2>固定 4 秒窗的两版交叉</h2><div class="filters"><label>比较对象<select id="method"><option value="quality">质量 A</option><option value="scene">原生平地</option><option value="trial">文档平地与整段 5 mm 试验</option><option value="trial_vs_r2">R2 与整段 5 mm 试验</option><option value="trial_vs_anchor">上轮与整段 5 mm 试验</option></select></label><label>通过标准<select id="postScope"><option value="complete">整窗连续通过</option><option value="within">窗内至少连续两秒</option></select></label></div>
+<div id="crossed" class="table"></div><p class="small">每个窗口含 121 个源姿态，含两端。240 个固定窗口各 6 次随机化。机器人能跑完整个窗口，仍可能伴随明显的漂移或局部偏差。</p>
+<div class="hr"><h2>扰动加在人体参考动作上</h2><div id="policyNoise" class="table"></div><p class="small">每档 48 个窗口，各 10 次随机化。误差变化仅比较同窗、相同随机物理参数、两边都完成的试验。首行是未加扰动的重复回放。</p></div>
+<div class="hr"><h2>在同一位置核对质量决定</h2>
+<div class="filters"><label>人体扰动<select id="gMode"></select></label></div><div id="byDecision" class="table"></div>
+<p class="small">只比较改动前两版质量都通过的位置。每窗 10 次仿真。身体和踝高误差为扰动相对原片的变化，限同一组随机条件下都完成的回放。没有样本的分组省略。</p></div>
+<div class="hr"><h2>平移参考后再看机器人足底</h2><div id="floor" class="table"></div><p class="note">同一组 104 个整段试验，按 50 Hz 计算参考碰撞体最低点。误差改善和参考足底穿地可能同时发生。初始化、重采样和地面处理应与人体过滤分开评估。</p></div>
+</section>
+</main>
+<footer class="wrap">MotionClean　/　原片复核　·　全部数据在此文件内，离线可用。候选区间仅供研究，默认训练清单未改动。</footer>
+<script id="data" type="application/json">__MC_DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id)
+const data=JSON.parse($("data").textContent)
+const takes=data.takes, entries=Object.entries(takes), number=n=>Number(n).toLocaleString("zh-CN")
+const ratio=(v,n)=>n?(100*v/n).toFixed(2)+"%":"—"
+const seconds=n=>(n*.033333).toFixed(2)
+const opts=(id,list,value)=>{const root=$(id);root.replaceChildren(...list.map(([key,label])=>new Option(label,key)));if(value!==undefined)root.value=value}
+const sum=(a,k)=>a.reduce((n,r)=>n+r[k],0)
+function table(id,heads,rows,hot=-1){
+  const grid=document.createElement("table")
+  const line=grid.createTHead().insertRow()
+  for(const name of heads){const h=document.createElement("th");h.scope="col";h.textContent=name;line.append(h)}
+  const body=grid.createTBody()
+  rows.forEach((row,i)=>{const tr=body.insertRow();if(i===hot)tr.className="hot"
+    row.forEach(v=>{const cell=tr.insertCell();cell.textContent=v===""||v===undefined?"—":typeof v==="number"?number(v):v})})
+  $(id).replaceChildren(grid)
+}
+const views={
+ A:["质量 A · 原始逐帧","文档版","当前版","排除失效和待审帧。切点独立计数，暂不执行时长要求。"],
+ native:["平地 · 各自原生输出","文档导出","R2","文档复现执行两次一秒门槛。R2 保留短片并记录切点。"],
+ ungated:["平地 · 都不设时长门槛","文档版","R2","文档版取消前后两次时长筛选并重算场景。R2 保持原生口径。"],
+ matched:["平地 · 前后都要求一秒","文档版","当前版","两边在质量后、场景后各要求一次连续满一秒。前一道筛选后重新估计场景。"],
+ same_A:["平地 · 使用共同质量输入","文档场景","R2 场景","只给两版都通过的帧，合并切点，重算场景。分母仅含共同输入，不设时长门槛。"],
+ trial_practical_solved5:["四条 Run · 文档与整段试验","文档导出","整段 5 mm","整段 5 mm 是新接回的受力试验，保留上轮已有帧。限四条 Run。"],
+ vs_R2_practical_solved5:["四条 Run · R2 与整段试验","R2","整段 5 mm","只看四条 Run。R2 为现有平地基线，两者有共同保留，也各有不同排除。"]
+}
+const reasons={two_end_slide:"足部两端滑动",direction_reversals:"反复换向",ambiguous_reference:"地面高度不确定",non_ballistic_suspension:"疑似非抛物线悬空",below_joint_reference:"关节低于参考面",below_foot_reference:"足点低于参考面",local_rotation:"局部转角",prediction_residual:"相邻姿态预测残差",sustained_pace_change:"连续节奏变化",return_rad:"旋转突变后复原",return_m:"位置突变后复原"}
+const famNames={run:"跑步",walk:"步行",sprint:"冲刺",dance:"舞蹈",jumps:"跳跃",obstacles:"障碍",aiming:"瞄准",fight:"搏斗",ground:"地面动作",fallAndGetUp:"跌倒与起身",multipleActions:"组合动作",fightAndSports:"搏斗与运动",push:"推力",pushAndFall:"推倒",pushAndStumble:"推搡与踉跄"}
+const label=f=>famNames[f]||f
+const descriptions={
+ A:"两版都把突变与抖动纳入质量检查。当前版把一部分地面、悬空和滑步疑问留给场景层判断。下方可核对每一处原始提示。",
+ native:"文档版保留的长片更多。R2 对地形、支撑和交互的要求更强，也把不少连续动作切成了短片。保留率本身无法判断优劣。",
+ matched:"相同长度门槛消除了大量短片的统计差异。仍有分歧的主要来源是两种场景规则。",
+ same_A:"相同质量输入能隔离场景算法的差异。文档版有些位置没有运动学判断结果，正文另列可观测分母。",
+ trial_practical_solved5:"两边的训练可用性需再看片长和重映射。下方时间轴可逐帧核对，跑步阈值页可比较组合。",
+ vs_R2_practical_solved5:"新试验比较的直接起点是上轮步态方案。这里改用 R2 为参照，以免把不同基线之间的差异算成接回收益。"
+}
+const storage=new WeakMap()
+function unpack(r,key){
+  if(!storage.has(r))storage.set(r,{})
+  const cache=storage.get(r)
+  if(cache[key])return cache[key]
+  const b=r.masks[key],v=new Uint8Array(r.n)
+  if(typeof b==="string"){const u=atob(b);for(let i=0;i<v.length;i++)v[i]=(u.charCodeAt(i>>3)>>(7-(i&7)))&1}
+  else for(let i=0;i<b.length;i+=2)v.fill(1,b[i],b[i+1])
+  cache[key]=v
+  return v
+}
+let selected=2,list=[],cursor=0,pose=0,lines=[]
+const names=(a,b)=>["两版都留","仅"+a+"留","仅"+b+"留","两版都排"]
+function cohort(){return entries.filter(([n,r])=>r.totals[$("view").value])}
+function pickFamilies(){
+ const all=[...new Set(cohort().map(x=>x[1].family))]
+ const v=all.includes($("family").value)?$("family").value:""
+ opts("family",[["","所有动作族"],...all.map(v=>[v,label(v)])],v)
+ pickTakes()
+}
+function pickTakes(){
+ const options=cohort().filter(([n,r])=>!$("family").value||r.family===$("family").value)
+ const old=$("take").value
+ opts("take",[["","全部录制"],...options.map(([n])=>[n,n])],options.some(([n])=>n===old)?old:"")
+ cross()
+}
+function cross(){
+ const view=$("view").value
+ const records=cohort().filter(([n,r])=>(!$("family").value||r.family===$("family").value)&&(!$("take").value||n===$("take").value))
+ const [,a,b,note]=views[view]
+ const totals=records.reduce((v,[n,r])=>v.map((x,i)=>x+r.totals[view][i]),[0,0,0,0])
+ const n=totals.reduce((u,v)=>u+v)
+ const titles=names(a,b)
+ $("den").textContent=records.length+" 条 · "+number(n)+" 帧"
+ $("cells").replaceChildren(...totals.map((count,i)=>{
+    const btn=document.createElement("button");btn.className="cell c"+i;btn.dataset.n=count
+    btn.setAttribute("aria-pressed",String(selected===i))
+    btn.innerHTML='<span class="what">'+titles[i]+'</span><b class="big">'+number(count)+'</b><small>'+ratio(count,n)+'</small>'
+    btn.onclick=()=>{selected=i;cross()};return btn
+ }))
+ $("note").textContent=note
+ $("compare").innerHTML=[a,b].map((name,i)=>{
+  const x=totals[0]+totals[i+1]
+  return '<div class="side"><div class="line"><span>'+name+'</span><strong>'+number(x)+'　'+ratio(x,n)+'</strong></div><div class="bar '+(i?"":"prev")+'"><i style="width:'+(n?x/n*100:0)+'%"></i></div></div>'
+ }).join("")
+ $("insight").textContent=descriptions[view]||descriptions.native
+ const [l,r]=data.views[view], fam={}
+ list=[]
+ const ordered=records.slice().sort((a,b)=>a[0]==="walk3_subject3"?-1:b[0]==="walk3_subject3"?1:a[0].localeCompare(b[0]))
+ for(const [name,t] of ordered){
+   const m=unpack(t,l),p=unpack(t,r),x=unpack(t,"doc"),y=unpack(t,"now")
+   const boundaries=new Set([...t.cuts[l],...t.cuts[r]])
+   const c=[0,0,0,0]
+   let start=-1
+   for(let i=0;i<t.n;i++){
+      const idx=view==="same_A"&&(!x[i]||!y[i])?-1:3-2*m[i]-p[i]
+      if(idx>=0)c[idx]++
+      if(start>=0&&(idx!==selected||boundaries.has(i))){list.push([name,start,i]);start=-1}
+      if(idx===selected&&start<0)start=i
+   }
+   if(start>=0)list.push([name,start,t.n])
+   if(c.some((v,i)=>v!==t.totals[view][i]))throw Error("frame mismatch "+name)
+   const counts=fam[t.family]??=[0,0,0,0]
+   c.forEach((v,k)=>counts[k]+=v)
+ }
+ const famRows=Object.entries(fam).sort((a,b)=>b[1][selected]-a[1][selected]).map(([f,counts])=>[label(f),...counts,counts.reduce((a,b)=>a+b)])
+ table("families",["动作族",...titles,"分母"],famRows)
+ if(list.reduce((n,[t,a,b])=>n+b-a,0)!==totals[selected])throw Error("lost source interval")
+ $("sourceSummary").textContent=titles[selected]+" · "+number(list.length)+" 个区间"
+ $("empty").hidden=list.length>0
+ $("viewer").hidden=!list.length
+ if(list.length)jump(0)
+}
+function jump(to){
+ cursor=(to+list.length)%list.length
+ const [name,l,r]=list[cursor],t=takes[name]
+ $("source").textContent=name
+ $("source").title="SHA-256  "+t.sha
+ $("ordinal").textContent=(cursor+1)+" / "+number(list.length)
+ $("prev").disabled=$("next").disabled=list.length<2
+ $("interval").textContent="选中 ["+l+", "+r+")　"+(r-l)+" 帧　·　原片 "+number(t.n)+" 帧"
+ const view=$("view").value
+ const channels=[["文档质量","doc"],["当前质量","now"],["文档导出","doc_native"],["R2 平地","now_flat"]]
+ if(["same_A","matched","ungated"].includes(view)){
+    channels.push(["文档对照",data.views[view][0]],["当前对照",data.views[view][1]])
+ }
+ if(t.masks.incomplete)channels.push(["上轮步态","incomplete"],["整段 5 mm","practical_solved5"])
+ const root=$("track")
+ root.replaceChildren()
+ lines=channels.map(([label,k])=>{
+   const span=document.createElement("span"),c=document.createElement("canvas")
+   span.textContent=label;c.setAttribute("aria-label",label+"保留帧")
+   c.onclick=e=>move(Math.floor((e.clientX-c.getBoundingClientRect().left)*t.n/c.clientWidth))
+   root.append(span,c);return [c,k]
+ })
+ const l1=document.createElement("span");l1.textContent="当前帧"
+ const range=document.createElement("input")
+ range.type="range";range.id="seek";range.min=0;range.max=t.n-1;range.setAttribute("aria-label","定位原片帧")
+ range.oninput=()=>move(+range.value);root.append(l1,range)
+ $("frame").max=t.n-1
+ move(l)
+}
+function paint(){
+ if(!list.length||$("cross").hidden)return
+ const [name,a,b]=list[cursor],t=takes[name]
+ for(const [cv,k] of lines){
+   const width=cv.width=Math.max(1,Math.floor(cv.clientWidth*2)),h=cv.height=42,u=width/t.n
+   const ctx=cv.getContext("2d")
+   const mask=unpack(t,k)
+   ctx.fillStyle=k.startsWith("doc")?"#f2c578":"#6bc6bc"
+   let j=0
+   while(j<t.n){if(!mask[j]){j++;continue}
+     const x=j;while(j<t.n&&mask[j])j++
+     ctx.fillRect(x*u,5,Math.max(.7,(j-x)*u),h-10)
+   }
+   ctx.fillStyle="#0f2029"
+   for(const i of t.cuts[k])ctx.fillRect(i*u,0,1.6,h)
+   ctx.fillStyle="#ffd75d"
+   ctx.fillRect(a*u,h-5,Math.max(3,(b-a)*u),5)
+   ctx.fillStyle="#fff";ctx.fillRect(pose*u,0,3,h)
+ }
+}
+function explain(t,k){
+ const signal=[]
+ for(const [e,pairs] of Object.entries(t.causes)){
+   if(!e.startsWith(k+"/")||!pairs.some(([a,b])=>a<=pose&&pose<b))continue
+   const name=e.split("/").pop()
+   signal.push(reasons[name]||name)
+ }
+ let flat=[]
+ if(k==="doc"){
+   if(!unpack(t,"doc1")[pose])flat.push("质量后不足一秒或已排除")
+   if(unpack(t,"doc_kin")[pose])flat.push("运动学")
+   if(unpack(t,"doc_sem")[pose])flat.push("语义")
+   if(!flat.length&&!unpack(t,"doc_native")[pose])flat.push("场景后不足一秒")
+ }else{
+   if(!unpack(t,"now")[pose])flat.push("质量")
+   for(const [key,why] of Object.entries({terrain:"地形",edge:"边界",policy:"策略",asset:"物体或交互",slide:"滑动",conflict:"支撑力冲突",unavailable:"支撑证据不充分"})){
+     if(unpack(t,"current_"+key)[pose]&&!unpack(t,"now_flat")[pose])flat.push(why)
+   }
+ }
+ const cut=t.cuts[k].includes(pose)
+ return '<div><b>'+(k==="doc"?"文档复现":"当前 A 与 R2")+'　'+(unpack(t,k)[pose]?"质量通过":"质量排除")+(cut?" · 帧前切开":"")+'</b><br><small>'+(signal.length?signal.join("、")+"　":"")+(flat.length?"原生平地排除 · "+flat.join("、"):"原生平地保留")+"</small></div>"
+}
+function move(i){
+ if(!list.length)return
+ const t=takes[list[cursor][0]]
+ pose=Math.min(t.n-1,Math.max(0,Math.round(i)||0))
+ $("frame").value=$("seek").value=pose
+ $("time").textContent=(pose*t.dt).toFixed(3)+" 秒　/　"+((t.n-1)*t.dt).toFixed(3)+" 秒"
+ $("readout").innerHTML=explain(t,"doc")+explain(t,"now")
+ paint()
+}
+const targets={missing:"隐藏删一帧",explicit:"保留时钟缺口",repeat:"重复上一姿态三帧",tap_3:"单帧上移 3 mm",tap_30:"单帧上移 30 mm",tap_120:"单帧上移 120 mm",jitter_3:"九帧交替 ±3 mm",jitter_10:"九帧交替 ±10 mm",rot_45:"前臂旋转 45°",step_80:"水平跳变 80 mm",drift_30:"平滑起伏 30 mm"}
+const reviewMethods=["doc","now","doc_native","now_flat","incomplete","practical_solved5"]
+const testHeads=["样本数","文档 A","当前 A","文档导出","R2 平地","上轮步态","整段 5 mm"]
+const pairHeads=["可比较","都拦截","仅文档拦截","仅当前拦截","都未拦截"]
+const paircols=r=>[r.eligible,r.both,r.doc_only,r.current_only,r.neither]
+function challenge(){
+ const separate=$("replicate").value==="single"
+ const obs=separate?[{...data.doc_single_totals.find(r=>r.view==="A"&&r.measure==="blocked"&&r.error_mm==="all"),mode:"missing"},...data.doc_locality_totals]:
+  data.doc_inject.filter(r=>r.panel==="originals"&&r.view==="A"&&r.mode!=="clean")
+ table("tests",["干预",...pairHeads],obs.map(r=>[targets[r.mode],...paircols(r)]))
+ $("meaning").textContent=separate?"每条录制取六个位置，每个副本只改一处。这里查看的是改动区内的阻断，完整结果还记录了区外受影响的帧。":"六处同时干预会改变分段，可能影响几十秒外的位置。两处仅文档版拦住的隐删案例，都由远处的另一次删帧引发。"
+ const [panel,mode]=$("jKind").value.split("/"),layer=$("jLayer").value
+ const names={base:"当前阈值",amp125:"幅值 ×1.25",amp150:"幅值 ×1.50",three:"至少三次反转",three125:"三次且幅值 ×1.25",no_jitter:"反转仅记录",angular125:"幅值 ×1.25 并保留关节换向复核"}
+ const q=data.doc_threshold_totals.filter(r=>r.panel===panel&&r.mode===mode&&r.view===layer)
+ table("jitter",["设置","拦截 / 可比位置","保留帧","段数","短片","满两秒的帧","新增长帧","损失长帧"],Object.entries(names).filter(([k])=>q.some(x=>x.method===k)).map(([k,label])=>{
+   const r=q.find(x=>x.method===k)
+   return [label,mode==="clean"?"—":r.blocked+" / "+r.eligible,r.kept,r.clips,r.short,r.long_frames,r.new_long,r.lost_long]
+ }))
+ $("jExplain").textContent=({originals:"77 条录制，每条同一副本六处。",aligned:"四条 Run，使用策略对照的 48 个位置。",fresh:"在同一批 77 条录制另选 462 个位置。随机扰动覆盖 89 帧，叠加足部旋转时只计中央 9 帧。"})[panel]+(layer==="A"?"只在两版质量原先都通过的位置统计拦截。":"只在原先 R2 全部通过的位置统计拦截。每次根据新输入重算地面与支撑。")+"整片计数不限制在干预区。增减均相对同一输入使用当前阈值。"
+ const inc=data.doc_new_locations.filter(r=>r.background==="jitter_3"&&r.view===(layer==="A"?"quality":"flat"))
+ table("localAngle",["叠加前后","可再次加入旋转","因旋转新增拦截"],Object.entries(names).filter(([k])=>inc.some(r=>r.method===k)).map(([k,v])=>{
+   const r=inc.find(x=>x.method===k);return [v,r.unblocked,r.new_hits]
+ }))
+ const s=$("seam").value
+ const records=data.doc_single_totals.filter(r=>r.view===(["native","long"].includes(s)?s:"A")&&r.measure===(["veto","cut"].includes(s)?s:"blocked"))
+ const order=[["all","全部"],["below3","< 3 mm"],["3to10","3 ～ < 10 mm"],["10to30","10 ～ < 30 mm"],["30plus","≥ 30 mm"]]
+ table("byError",["位置差",...pairHeads],order.map(([k,name])=>[name,...paircols(records.find(r=>r.error_mm===k))]),0)
+ const h=data.doc_hold.filter(r=>r.fps===+$("hz").value&&r.kind===$("head").value)
+ table("holds",["真实高度","分母 · 帧",...testHeads.slice(1)],[0,3,3.5,5,30,50,52,150].map(mm=>[mm+" mm",h.find(r=>r.mm===mm).n,...reviewMethods.map(m=>h.find(r=>r.method===m&&r.mm===mm).kept)]))
+ const u=$("unit").value
+ const sc={"cross_all":"全部跨高","cross_+30":"上 3 cm","cross_-30":"下 3 cm","cross_+80":"上 8 cm","cross_-80":"下 8 cm","cross_+170":"上 17 cm","cross_-170":"下 17 cm","scene/ballistic":"平地垂直跳","scene/push":"借力推","scene/pull":"借力拉","scene/hover":"悬停","scene/rear_seat":"后坐"}
+ table("scenes",["目标",["kept","long_frames"].includes(u)?"分母 · 帧":"分母 · 例",...testHeads.slice(1)],Object.entries(sc).map(([g,title])=>{
+  const q=data.controls.filter(r=>r.group===g)
+  return [title,q[0][["kept","long_frames"].includes(u)?"n":"cases"],...reviewMethods.map(m=>q.find(r=>r.method===m)[u])]
+ }))
+}
+const armNames={original:"早期试验 CJH",cycle_all:"严格接回",incomplete:"上轮步态",guard:"保留方向保护",practical:"折中 · 局部",practical_solved5:"折中 · 整段 5 mm",pressure3:"整段后加 3 mm 载荷复核",pressure0:"整段后加 0 mm 载荷复核",practical_wide_solved5:"较宽 · 整段 5 mm",none:"去除受力形状保护"}
+function results(){
+ const t=$("runTake").value,key=$("sort").value
+ const rows=(t?data.by_take.filter(r=>r.take===t):data.summary).filter(r=>armNames[r.variant])
+ if(key==="as_is")rows.sort((a,b)=>Object.keys(armNames).indexOf(a.variant)-Object.keys(armNames).indexOf(b.variant))
+ else rows.sort((a,b)=>b[key]-a[key])
+ const hot=rows.findIndex(r=>r.variant==="practical_solved5")
+ table("variants",["方案","保留率","片段","短片","长片","长片秒数","持续快跑秒数","受力挑战 / 384"],
+ rows.map(r=>[armNames[r.variant],ratio(r.kept,r.frames),r.clips,r.short,r.long_clips,seconds(r.long_frames),seconds(r.sustained),
+ data.cases.find(x=>x.group==="load"&&x.variant===r.variant)?.whole]),hot)
+ const r=rows[hot]
+ $("decompose").textContent="整段 5 mm 相对上轮新增 "+number(r.added)+" 个原片帧。满两秒时长增加 "+seconds(r.new_long+r.carried)+" 秒，其中 "+number(r.new_long)+" 帧是新接回的，另有 "+number(r.carried)+" 个原先已留的短段帧进入长片。受力挑战独立于录制选择。"
+ const lr=data.solutions.filter(q=>q.parent==="practical"&&(!t||q.take===t))
+ table("lp",["每轴质心预算","只查缺口 · 秒","再查整段 · 秒","整段片数","整段短片","持续快跑秒数"],[3,4,5,6,8,10].map(mm=>{
+   const all=lr.filter(r=>r.mm===mm),padded=all.filter(r=>r.mode==="padded"),m=all.filter(r=>r.mode==="merged")
+   return [mm+" mm",seconds(sum(padded,"long_frames")),seconds(sum(m,"long_frames")),sum(m,"clips"),sum(m,"short"),seconds(sum(m,"sustained"))]
+ }),2)
+}
+const fields=["guard","p","h","f","t"]
+const fieldLabels=["保护","质心下界","近地范围","受力残差","累计额度"]
+const safety={practical:"折中",guard:"保留方向保护",none:"去除受力形状保护"}
+const levels=fields.map((_,i)=>[...new Set(data.sweep.map(r=>r[i]))])
+function option(i,v){return i===0?safety[v]:i===4&&!v?"关闭":v+(i<3?" mm":i===4?" ms":"")}
+function sweep(){
+ const point=fields.map((k,i)=>i?+$(k).value:$(k).value)
+ const find=values=>data.sweep.find(r=>values.every((v,i)=>r[i]===v))
+ const row=find(point)
+ const items=[["保留帧",number(row[5])],["总片段",number(row[6])],["长片 · 秒",seconds(row[8])],["持续快跑 · 秒",seconds(row[9])]]
+ $("readings").innerHTML=items.map(([key,v])=>'<div><span>'+key+'</span><b class="num">'+v+'</b></div>').join("")
+ const profile=[]
+ for(let i=0;i<5;i++)for(const v of levels[i]){
+   const x=point.slice();x[i]=v;const p=find(x)
+   profile.push([fieldLabels[i],option(i,v)+(v===point[i]?" ✓":""),p[5],p[6],p[7],seconds(p[8]),seconds(p[9])])
+ }
+ table("profile",["只改变","档位","保留帧","片段","短片","长片秒数","持续快跑秒数"],profile)
+}
+function initial(){
+ fields.forEach((key,i)=>opts(key,levels[i].map(v=>[v,option(i,v)]),["practical",5,10,.85,50][i]))
+ sweep()
+}
+function post(){
+ const m=$("method").value
+ const p=data.post.filter(r=>r.method===m&&r.view===$("postScope").value)
+ const labels=["两边都留","只留在前者","只留在后者","两边都排"]
+ table("crossed",["分组","窗口","完成 / 试验","完成时身体点误差 · mm","世界根误差 > 500 mm"],
+ ["both","doc_only","current_only","neither"].map((tag,i)=>{
+    const r=p.find(x=>x.cell===tag)
+    return r?[labels[i],r.windows,number(r.success)+" / "+number(r.trials),r.mpbpe_mm,r.world_over500]:[labels[i],0,"—","—","—"]
+ }))
+ const captions={duplicate:"无变化 · 重复",tap:"单帧上移",pulse:"短脉冲",jitter:"随机抖动",shelf:"持续抬高"}
+ table("policyNoise",["扰动","共同完成","通过转失败","失败转通过","踝高误差变化 · mm","根高误差变化 · mm"],
+ data.g1.map(r=>{const [kind,mm]=r.method.split("_");return [captions[kind]+(mm?" "+mm+" mm":""),r.shared,r.lost,r.gained,r.ankle_z_mm_change.toFixed(3),r.root_z_mm_change.toFixed(3)]}))
+ const title={both:"都拦截",doc:"仅文档拦截",current:"仅当前拦截",neither:"都未拦截",eligible:"全部可比"}
+ table("byDecision",["质量判断","窗口","原片完成","重复完成","扰动完成","共同完成","身体变化 · mm","踝高变化 · mm"],
+ Object.entries(title).flatMap(([key,name])=>{
+    const role=data.human_quality.find(x=>x.mode===$("gMode").value&&x.blocked===key)
+    return role?[[name,role.windows,role.clean,role.duplicate,role.changed,role.shared,role.mpbpe_mm_change.toFixed(3),role.ankle_z_mm_change.toFixed(3)]]:[]
+ }))
+ const methods={clean:"整条后截取",pelvis5:"片头骨盆初始化",shifted:"人体地面整段平移",quantile:"机器人足底分位数",extreme:"机器人足底最低值"}
+ table("floor",["地面处理","参考帧","低于 −10 mm","低于 −20 mm","低于 −30 mm","最深 · mm"],
+ data.ankles.map(r=>[methods[r.method],r.samples,r.below10,r.below20,r.below30,r.min_mm]))
+}
+function tab(id){
+ for(const section of document.querySelectorAll("main section"))section.hidden=section.id!==id
+ for(const btn of document.querySelectorAll("nav button"))btn.setAttribute("aria-pressed",String(btn.dataset.tab===id))
+ if(id==="cross")paint()
+}
+for(const b of document.querySelectorAll("nav button"))b.onclick=()=>{location.hash=b.dataset.tab;tab(b.dataset.tab)}
+function navigate(){const id=location.hash.slice(1);tab(["challenge","run","policy"].includes(id)?id:"cross")}
+window.addEventListener("hashchange",navigate)
+$("view").onchange=pickFamilies;$("family").onchange=pickTakes;$("take").onchange=cross
+$("reset").onclick=()=>{$("view").value="A";$("family").value=$("take").value="";selected=2;pickFamilies()}
+$("prev").onclick=()=>jump(cursor-1);$("next").onclick=()=>jump(cursor+1)
+$("frame").onchange=()=>move(+$("frame").value)
+$("minus").onclick=()=>move(pose-1);$("plus").onclick=()=>move(pose+1)
+window.addEventListener("resize",paint)
+for(const k of ["head","hz","seam","unit","replicate","jKind","jLayer"])$(k).onchange=challenge
+for(const k of ["method","postScope","gMode"])$(k).onchange=post
+for(const k of fields)$(k).onchange=sweep
+$("baseline").onclick=initial
+$("runTake").onchange=$("sort").onchange=results
+opts("view",Object.entries(views).map(([k,v])=>[k,v[0]]))
+opts("runTake",[["","全部 4 条"],...entries.filter(([n,r])=>r.family==="run").map(([n])=>[n,n])])
+opts("gMode",[...new Set(data.human_quality.map(x=>x.mode))].map(v=>{const [k,mm]=v.split("_");return [v,({jitter:"随机抖动",tap:"单帧抬高",pulse:"短脉冲",shelf:"持续抬高"})[k]+" "+mm+" mm"]}),"jitter_3")
+$("sort").value="as_is"
+pickFamilies();challenge();results();initial();post();navigate()
+document.body.dataset.ready="true"
+</script>
+</body>
+</html>

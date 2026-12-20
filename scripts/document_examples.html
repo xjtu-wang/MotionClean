@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>原片回看 · MotionClean</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#152b37;--muted:#516975;--light:#e7edec;--keep:#19796e;--miss:#d4ddd9;--orange:#c94b23}
+body{margin:0;background:#f5f6f2;color:var(--ink);font:15px/1.6 "Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body>header{background:#102b36;color:white}
+.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.between{justify-content:space-between}
+body>header>div,main,footer{margin:0 auto;max-width:1260px;padding:14px 26px}
+header b{letter-spacing:1px;font-weight:600} header span{font-size:13px;color:#a5cfc6}
+main{display:grid;grid-template-columns:246px minmax(0,1fr);gap:30px;padding-top:24px}
+button,select{background:white;color:inherit;font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #c5d1d1;cursor:pointer}
+button:hover,select:hover{border-color:#006c66}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #e88f2a}
+aside div{font-size:13px;color:var(--muted);margin:3px 0 10px}
+aside button{border:none;text-align:left;display:block;width:100%;margin-bottom:5px;padding:10px;background:none;font-size:14px;border-left:3px solid transparent}
+aside button[aria-pressed=true]{background:#dfece7;color:#0b5249;border-left-color:#117365}
+aside button b{font-size:12px;font-weight:500;display:block;color:#59716e;margin-bottom:2px}
+main>section{min-width:0}
+#mobile{display:none}
+h1{font-size:clamp(21px,2.2vw,29px);margin:0;line-height:1.32}
+h2{font-size:15px;margin:0;font-weight:600}
+code{font:14px/1.6 ui-monospace,monospace;color:#245a60}
+#note{margin:10px 0 16px;color:#334d57;min-height:3.2em;line-height:1.65}
+.tag{font-size:12px;color:#805027;background:#ffefd5;padding:3px 8px;border-radius:4px}
+.window{background:white;border:1px solid #ccd8d7;border-radius:12px;overflow:hidden}
+.views{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);background:#142e3c}
+figure{margin:0;position:relative;min-width:0}
+figure+figure{border-left:1px solid #32505c}
+figure label,figcaption{position:absolute;color:#bcdbd9;pointer-events:none;font-size:13px;left:10px;background:#142e3ce8;border-radius:3px;padding:2px 5px}
+figure label{top:10px}figcaption{bottom:7px}
+canvas{display:block;width:100%;height:clamp(290px,33vh,385px);cursor:grab;touch-action:none}
+.buttons{padding:12px;justify-content:space-between}
+.buttons button,.buttons select{font-size:14px}
+#play{background:#075e55;color:white;min-width:80px}
+#pos{font:600 15px ui-monospace,monospace}
+#range{width:100%;margin:0;accent-color:#166d62;cursor:grab}
+.timeline{padding:0 15px 12px}
+#track{position:relative;cursor:crosshair;touch-action:none;margin:5px 0 11px 91px}
+#track>div{height:17px;position:relative;margin-top:6px;background:#d4ddd9;border-radius:2px}
+#track i{position:absolute;height:100%;background:var(--keep);top:0}
+#track b{position:absolute;height:100%;background:#3f4c53;top:0;width:2px}
+#track span{position:absolute;left:-91px;color:var(--muted);font-size:13px;line-height:17px}
+#track #marker{position:absolute;width:2px;top:-6px;bottom:-4px;height:auto;margin:0;background:#f17f40;pointer-events:none;box-shadow:0 0 0 .5px #fff5}
+#track #zone{position:absolute;top:-7px;bottom:-4px;height:auto;margin:0;border:1px dashed #ce6c2e;background:#faac453a;pointer-events:none}
+#track em{position:absolute;height:100%;background:#fff;top:0}
+.legend{font-size:12px;gap:14px;color:var(--muted)}
+.legend i{width:11px;margin-right:4px;display:inline-block;height:10px;vertical-align:0}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #dce3e1;gap:16px;padding:11px 18px}
+#stats small{font-size:12px;display:block;color:var(--muted)}
+#stats b{font-size:17px;font-weight:500}
+footer{color:var(--muted);font-size:13px;padding-top:4px}
+@media(max-width:980px){aside{display:none}main{grid-template-columns:minmax(0,1fr);gap:15px}#mobile{display:block;width:100%}}
+@media(max-width:650px){body>header>div,main,footer{padding:10px 13px}main{gap:10px}.views{grid-template-columns:1fr}figure+figure{border-left:0;border-top:1px solid #32505c}canvas{height:256px}#zoom{height:205px}.buttons{gap:7px}.buttons button,.buttons select{padding:5px 9px}#stats{grid-template-columns:1fr 1fr;gap:8px}#stats section:last-child{grid-column:span 2}.timeline{padding:0 10px 10px}#note{font-size:14px}#track{margin-left:77px}#track span{left:-77px;font-size:12px}#pos{font-size:14px}}
+</style>
+<header><div class="line between"><b>MotionClean　 /　原片回看</b><span>本机 LAFAN1　 ·　零基帧号</span></div></header>
+<main>
+<aside><div>样本　 /　10</div><nav id="nav"></nav></aside>
+<select id="mobile" aria-label="样本选择"></select>
+<section>
+<div class="line between"><h1 id="title"></h1><span id="tag" class="tag"></span></div>
+<code id="source"></code><p id="note"></p>
+<div class="window">
+<div class="views">
+<figure><label>全身　·　左右拖动旋转视角</label><canvas id="main" aria-label="三维全身骨架"></canvas><figcaption>青色左侧　 ·　暖色右侧</figcaption></figure>
+<figure><label id="zoomName"></label><canvas id="zoom" aria-label="局部世界坐标轨迹"></canvas><figcaption id="zoomLabel"></figcaption></figure>
+</div>
+<div class="line buttons"><div class="line"><button id="play">播放</button><button id="back" aria-label="前一帧">−1</button><button id="forth" aria-label="后一帧">+1</button><button id="key">定位事件</button><button id="camera">转正</button></div><div class="line"><span id="pos"></span><select id="rate" aria-label="播放速度"><option value="0.125">⅛ 倍</option><option value="0.25" selected>¼ 倍</option><option value="0.5">½ 倍</option><option value="1">原速</option></select></div></div>
+<div class="timeline">
+<input type="range" id="range" min="0" max="94" step="1" aria-label="原片帧号">
+<div id="track"></div>
+<div class="legend line"><span><i style="background:#19796e"></i>保留</span><span><i style="background:#d4ddd9"></i>不留或送审</span><span><i style="background:#3f4c53;width:2px"></i>切边</span><span><i style="background:#faac4550;border:1px dashed #ce6c2e"></i>事件区间</span><span id="editInfo"></span></div>
+</div>
+<div id="stats"></div>
+</div>
+</section>
+</main>
+<footer>按原始采样逐帧播放。位移取世界坐标，角度取局部关节相邻两帧的最短旋转。坐标网格仅作尺度参考。涉及受控干预的样本以原片帧号对齐，保留行展示干预后判定。图中不推断真实载荷。</footer>
+<script type="application/json" id="cases">__CASES__</script>
+<script>
+const $=id=>document.getElementById(id), list=JSON.parse($("cases").textContent)
+const label={source:"原片",missing:"隐性丢帧",repeat:"重复姿态",rot_45:"局部旋转"}
+const segment={RightFoot:"右脚踝",RightForeArm:"右前臂",LeftFoot:"左脚踝",LeftToeBase:"左脚尖",RightToeBase:"右脚尖"}
+const hh=n=>String(n).padStart(2,"0"),clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+let active=0,m,k,camera,play=false,time,origin,request=0
+function show(i){
+ pause();active=i;m=list[i];camera=m.angle+.29
+ k=m.lo-m.start
+ Array.from($("nav").children).forEach((btn,a)=>btn.setAttribute("aria-pressed",a===i))
+ $("title").textContent=m.title;$("tag").textContent=label[m.mode];$("mobile").value=i
+ $("source").textContent=m.take+"　["+m.lo+", "+m.hi+")"
+ $("note").textContent=m.note
+ $("range").max=m.original.length-1
+ $("zoomName").textContent=segment[m.names[m.focus]]+"　·　世界位置"
+ $("zoomLabel").textContent=({source:"圆圈为当前点　·　点线为邻帧",missing:"橙色为相邻姿态中点　·　白线标出差值",repeat:"橙色为人工冻结　·　白线标出差值",rot_45:"青色为原轴　·　橙色为扭转后的轴"})[m.mode]
+ $("editInfo").textContent=m.mode==="missing"?"白色缺口为删去的原帧":""
+ const total=m.original.length,a=100/total
+ const root=$("track");root.replaceChildren()
+ for(const row of Object.values(m.traces)){
+   const line=document.createElement("div")
+   let text="<span>"+row.label+"</span>"
+   for(let i=0;i<total;){let j=i+1;while(j<total&&row.keep[i]===row.keep[j])j++
+      const t=row.keep[i]===1?"i":"em"
+      if(row.keep[i]!==0)text+="<"+t+" style='left:"+a*i+"%;width:"+a*(j-i)+"%'></"+t+">"
+      i=j}
+   for(const i of row.cuts)text+="<b style='left:"+a*i+"%'></b>"
+   line.innerHTML=text;root.appendChild(line)
+ }
+ root.insertAdjacentHTML("beforeend","<div id='zone' style='left:"+a*k+"%;width:"+a*(m.hi-m.lo)+"%'></div><div id='marker'></div>")
+ render()
+}
+function draw(canvas,detail){
+ const ratio=Math.min(devicePixelRatio,2),width=canvas.clientWidth,height=canvas.clientHeight
+ if(!width||!height)return
+ if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){canvas.width=width*ratio;canvas.height=height*ratio}
+ const g=canvas.getContext("2d")
+ g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,width,height)
+ const c=Math.cos(camera),s=Math.sin(camera),p=m.original[k],f=m.focus
+ const focus=p[f],a=m.lo-m.start
+ const center=detail?focus:[p[0][0],p[0][1],m.original[a][0][2]-50]
+ const yaw=detail ? .19 : .12
+ const sc=detail?Math.min(width,height)/530:Math.min(width/1700,(height-46)/2070)
+ function project(v){
+    const x=v[0]-center[0],y=v[1]-center[1],z=v[2]-center[2]
+    return [width/2+sc*(c*x+s*y),height/2-sc*(z*Math.cos(yaw)+(-s*x+c*y)*Math.sin(yaw))]
+ }
+ function bar(p,q,stroke,size){
+   g.strokeStyle=stroke;g.lineCap="round";g.lineWidth=size;g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()
+ }
+ function line(l,r,color,sw){bar(project(l),project(r),color,sw)}
+ function circle(point,color,d){g.fillStyle=color;g.beginPath();g.arc(...project(point),d,0,2*Math.PI);g.fill()}
+ const floor=detail?Math.floor(focus[2]/50)*50-150:Math.min(...m.original.flatMap(p=>[p[4][2],p[9][2],p[3][2],p[8][2]]))
+ const grid=detail?50:250
+ const gx=Math.floor(center[0]/grid)*grid,gy=Math.floor(center[1]/grid)*grid
+ for(let i=-10;i<=10;i++){
+  line([gx+grid*i,gy-11*grid,floor],[gx+grid*i,gy+11*grid,floor],"#254555",.75)
+  line([gx-11*grid,gy+grid*i,floor],[gx+11*grid,gy+grid*i,floor],"#254555",.75)
+ }
+ const side=i=>m.names[i].startsWith("Left")?"#60e3c7":m.names[i].startsWith("Right")?"#f9bb87":"#e5edeb"
+ if(detail){
+  for(const id of (m.mode==="rot_45"?[f]:[4,9,f].filter((x,i,v)=>v.indexOf(x)===i))){
+    for(let i=Math.max(k-8,0);i<=Math.min(k+8,m.original.length-1);i++){
+      if(i>Math.max(k-8,0))line(m.original[i-1][id],m.original[i][id],side(id)+"78",1.4)
+      circle(m.original[i][id],side(id)+"cb",2.2)
+    }
+  }
+ }
+ for(let i=1;i<p.length;i++){
+  if(detail&&m.mode==="rot_45" && ![23,24,25].includes(i))continue
+  const r=m.parents[i]
+  line(p[r],p[i],side(i)+(detail?"90":"ff"),detail?5:(i<=9?5:4))
+ }
+ for(let i=0;i<p.length;i++)circle(p[i],side(i),detail?4:2.6)
+ if(!detail){const head=p[15].map((x,j)=>(x+p[16][j])/2);circle(head,"#e5edeb",86*sc);circle(head,"#294856",64*sc)}
+ const ring=project(focus)
+ g.beginPath();g.arc(...ring,detail?9:6,0,Math.PI*2);g.lineWidth=2;g.strokeStyle="#e5fbff";g.stroke()
+ if(m.edited){
+   const e=m.edited[k]
+   for(let i=1;i<e.length;i++)if(Math.hypot(...e[i].map((x,j)=>x-p[i][j]))>.01)line(e[m.parents[i]],e[i],"#ff6637",2)
+   if(m.delta[k]>.01){
+      let max=0,idx=f;for(let i=0;i<p.length;i++){const d=Math.hypot(...e[i].map((x,j)=>x-p[i][j]));if(d>max){max=d;idx=i}}
+      line(e[idx],p[idx],"#ffffff",2);circle(e[idx],"#ff6d44",5);circle(p[idx],"#ffffff",3)
+   }
+ }
+ if(detail&&m.mode==="rot_45"){
+   for(const [v,col] of [[m.axes[k],"#76ffdc"],[m.other_axes[k],"#ff6936"]])
+    for(const t of v){const v=focus.map((x,j)=>x+t[j]);line(focus,v,col,2);circle(v,col,3.5)}
+ }
+ const dist=detail?100:500
+ const x=width-17-dist*sc,y=height-39
+ bar([x,y],[x+dist*sc,y],"#bed4d8",1.4)
+ for(const xx of [x,x+dist*sc])bar([xx,y-3],[xx,y+3],"#bed4d8",1)
+ g.font="11px system-ui";g.fillStyle="#bed4d8";g.textAlign="center";g.fillText(dist/10+" cm",x+dist*sc/2,y-7)
+}
+function render(){
+ $("range").value=k
+ $("marker").style.left=100*(k+.5)/m.original.length+"%"
+ $("pos").textContent="原帧 "+(k+m.start)
+ const a=segment[m.names[m.focus]]
+ const delta=m.mode==="rot_45"?m.delta[k].toFixed(5):m.delta[k].toFixed(2)
+ const rows=[["原片"+a+"位移",k?m.metrics.mm[k].toFixed(2)+" mm":"—"],["原片局部角变化",k?m.metrics.degrees[k].toFixed(2)+"°":"—"]]
+ if(m.edited)rows.push([m.mode==="missing"?"中点最大偏差":"干预最大点位偏差",delta+" mm"])
+ else rows.push(["质量层决定",["doc","now"].map((x,i)=>(i?"当前":"文档")+(m.traces[x].keep[k]?"留":"审")).join("　")])
+ $("stats").innerHTML=rows.map(([t,s])=>"<section><small>"+t+"</small><b>"+s+"</b></section>").join("")
+ draw($("main"),false);draw($("zoom"),true)
+}
+function pause(){cancelAnimationFrame(request);play=false;$("play").textContent="播放"}
+function tick(t){
+ if(!play)return
+ const step=Math.floor((t-time)*.001*Number($("rate").value)/m.dt)
+ const frame=(origin+step)%m.original.length
+ if(frame!==k){k=frame;render()}
+ request=requestAnimationFrame(tick)
+}
+function toggle(){
+ if(play){pause();return}
+ if(k===m.lo-m.start)k=Math.max(0,k-11)
+ play=true;origin=k;time=performance.now();$("play").textContent="暂停";render();request=requestAnimationFrame(tick)
+}
+function set(i){pause();k=clamp(i,0,m.original.length-1);render()}
+$("range").oninput=()=>set(+$("range").value)
+$("back").onclick=()=>set(k-1);$("forth").onclick=()=>set(k+1)
+$("key").onclick=()=>set(m.lo-m.start);$("play").onclick=toggle
+$("rate").onchange=()=>{time=performance.now();origin=k}
+$("camera").onclick=()=>{camera=m.angle;render()}
+function attach(node,fn){
+ let grab=null
+ node.onpointerdown=e=>{node.setPointerCapture(e.pointerId);grab=[e.clientX,camera];fn(e,grab)}
+ node.onpointermove=e=>{if(grab)fn(e,grab)}
+ node.onlostpointercapture=()=>{grab=null}
+}
+attach($("track"),e=>{const b=$("track").getBoundingClientRect();set(Math.floor((e.clientX-b.left)*m.original.length/b.width))})
+for(const name of ["main","zoom"])attach($(name),(e,g)=>{camera=g[1]+(e.clientX-g[0])*.012;render()})
+list.forEach((x,i)=>{
+ const b=document.createElement("button")
+ b.innerHTML="<b>"+hh(i+1)+"　"+label[x.mode]+"</b>"+x.title;b.onclick=()=>show(i)
+ $("nav").append(b);$("mobile").add(new Option(hh(i+1)+"　"+x.title,i))
+})
+$("mobile").onchange=()=>show(+$("mobile").value)
+window.onresize=render
+document.addEventListener("keydown",e=>{
+ if(["INPUT","SELECT","BUTTON"].includes(e.target.tagName))return
+ if(e.key===" "){e.preventDefault();toggle()}
+ if(["ArrowLeft","ArrowRight"].includes(e.key))set(k+(e.key==="ArrowLeft"?-1:1))
+})
+show(0);document.body.dataset.ready="true"
+</script></html>

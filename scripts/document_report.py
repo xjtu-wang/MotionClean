@@ -643,8 +643,10 @@ def assemble(data, bank, current):
     table["doc_controls"] = compare_controls(data["controls"], bank["controls"], bank["verify"])
     table["doc_slide"], table["doc_hold"] = extra_reviews(data["slide"], data["hold"])
     table.update(individual(data, baseline, tracks))
-    if "isolated" in data:
-        table.update(isolated(data, baseline))
+    table.update(isolated(data, baseline))
+    table["doc_collateral"] = collateral(data, baseline)
+    table.update(clock_hint(data, baseline, table["doc_single"]))
+    table.update(threshold_trials(data, baseline))
     return tracks, table
 
 
@@ -786,3 +788,259 @@ def isolated(data, baseline):
         rows.append(record)
     require(not wanted, "local control incomplete")
     return dict(doc_locality=rows, doc_locality_totals=to_rows(grouped, ("mode",)))
+
+
+def clock_hint(data, original, single):
+    """Diagnostic at held-out seams. Keep dense no-skip denominators separate."""
+    rows = []
+    counts = []
+    examples = []
+    cases = {(r["take"], r["at"]): r for r in single}
+    for r in data["tempo"]:
+        if r["take"] == "smooth":
+            examples.append(r)
+            continue
+        take = r["take"]
+        require(
+            r["source"] == original[take]["source"] and r["edges"] == original[take]["n"] - 3,
+            "unexpected unperturbed timing",
+        )
+        counts.append({k: r[k] for k in ("take", "edges", "original", "suggested")})
+        for record in r["cases"]:
+            if record["at"] + 2 >= original[take]["n"]:
+                raise ValueError("insufficient neighbors")
+            src = cases.pop((take, record["at"]))
+            rows.append(
+                dict(
+                    take=take,
+                    at=record["at"],
+                    maximum_mm=src["maximum_mm"],
+                    available=src["doc_before"] * src["now_before"],
+                    available_native=src["doc_native_before"] * src["now_flat_before"],
+                    missed=int(src["doc_start"] != "" and src["now_start"] != ""),
+                    missed_native=int(src["doc_native_start"] != "" and src["now_flat_start"] != ""),
+                    left_mm=record["mm"][0],
+                    seam_mm=record["mm"][1],
+                    right_mm=record["mm"][2],
+                    **{k: record[k] for k in ("votes", "cosine", "ratio", "simple", "signal")},
+                )
+            )
+    require(
+        len(examples) == 2
+        and {e["profile"] for e in examples} == {"erf", "tanh"}
+        and not cases
+        and len(counts) == 77,
+        "timing suite incomplete",
+    )
+    return dict(doc_tempo=rows, doc_tempo_control=examples, doc_tempo_original=counts)
+
+
+def collateral(data, baseline):
+    """Overlap of remote exclusions. Deduplicate by source index, across single-copy trials."""
+    rows = defaultdict(list)
+    for item in data["isolated"] + data["repeat"]:
+        rows[(item["take"], item["mode"])].append(item)
+    out = []
+    for (t, k), batch in sorted(rows.items()):
+        observed = unpack(baseline[t])
+        for label in ("doc", "now"):
+            affected = np.zeros(baseline[t]["n"], bool)
+            examples = 0
+            total = 0
+            for r in batch:
+                info = r[label]
+                v = np.zeros_like(affected)
+                for a, b in info["intervals"]:
+                    v[a:b] = True
+                require(not (v & ~observed[label]).any(), "counted a previous omission")
+                v[r["start"] : r["end"]] = False
+                require(v.sum() == info["collateral"], "wrong off-target count")
+                examples += int(v.any())
+                total += int(v.sum())
+                affected |= v
+            out.append(
+                dict(
+                    take=t,
+                    mode=k,
+                    method=label,
+                    examples=examples,
+                    total=total,
+                    unique=int(affected.sum()),
+                    was_document=int((affected & observed["doc_native"]).sum()),
+                    was_R2=int((affected & observed["now_flat"]).sum()),
+                    was_terrain=int((affected & observed["current_terrain"]).sum()),
+                )
+            )
+    return out
+
+
+def threshold_trials(data, baseline):
+    """Paired replays of the reversal controls. The scene pass is re-fitted per setting."""
+    from scripts.document_thresholds import ALIGNED, FRESH, FRESH_METHODS, SETTINGS, TRIALS, new_sites
+    from scripts.run_tolerance_tracker import SOURCE
+
+    lookup = {(r["panel"], r["take"], r["mode"]): r for k in ("originals", "aligned") for r in data[k]}
+    requests = {("originals", take, mode) for take in baseline for mode in TRIALS}
+    requests.update(("aligned", take, mode) for take in SOURCE for mode in ALIGNED)
+    requests.update(("fresh", take, mode) for take in baseline for mode in FRESH)
+    first = {r["take"]: r for r in data["thresholds"] if r["mode"] == "clean"}
+    sites = {take: new_sites(take, r["n"], i).tolist() for i, (take, r) in enumerate(baseline.items())}
+    result = []
+    for test in data["thresholds"] + data["fresh"]:
+        panel, take, mode = (test[k] for k in ("panel", "take", "mode"))
+        key = panel, take, mode
+        require(key in requests, f"unexpected sensitivity replay {key}")
+        requests.remove(key)
+        orig = baseline[take]
+        inputs = unpack(orig)
+        n, dt = orig["n"], orig["dt"]
+        expected_sites = sites[take] if panel == "fresh" else lookup[panel, take, "clean"]["sites"]
+        require(
+            test["source"] == orig["source"] and test["sites"] == expected_sites,
+            "unpaired threshold replay",
+        )
+        edges = bits(test["edge"], n)
+        parent = {name: bits(value, n) for name, value in test["masks"]["base"].items()}
+        expected = set(FRESH_METHODS) if panel == "fresh" else set(SETTINGS) | {"no_jitter"}
+        require(set(test["masks"]) == expected, "missing threshold arm")
+        if mode == "clean" and panel == "fresh":
+            for k in expected - {"angular125"}:
+                require(test["masks"][k] == first[take]["masks"][k], "different clean input")
+        if key in lookup or mode == "clean":
+            replay = inputs if mode == "clean" else unpack(lookup[key])
+            np.testing.assert_array_equal(edges, replay["now_cut"])
+            np.testing.assert_array_equal(parent["quality"], replay["now"])
+            if "now_flat" in replay:
+                np.testing.assert_array_equal(parent["flat"], replay["now_flat"])
+                np.testing.assert_array_equal(parent["edge"], edges | replay["floor_change"])
+        spans = [
+            (i - 44, i + 45)
+            if panel == "fresh" and mode.startswith("jitter_")
+            else (i - 4, i + 5)
+            if mode in ("clean", "foot1", "foot3", "mixed")
+            else site_range(mode, i, panel)
+            for i in test["sites"]
+        ]
+
+        def clear(y, edge):
+            return np.array([y[a:b].all() and not edge[a + 1 : b].any() for a, b in spans], bool)
+
+        eligible = {
+            "A": clear(inputs["doc"], inputs["doc_cut"]) & clear(inputs["now"], inputs["now_cut"]),
+            "R2": clear(inputs["now_flat"], inputs["now_cut"] | inputs["floor_change"]),
+        }
+        for method, record in test["masks"].items():
+            masks = {name: bits(value, n) for name, value in record.items()}
+            require(not (masks["flat"] & ~masks["quality"]).any(), "R2 escaped A")
+            require(not (parent["quality"] & ~masks["quality"]).any(), "stricter reversal rule")
+            require(not (edges & ~masks["edge"]).any(), "lost source cut")
+            for view, label in (("A", "quality"), ("R2", "flat")):
+                before, after = parent[label], masks[label]
+                old_edge, new_edge = (edges, edges) if view == "A" else (parent["edge"], masks["edge"])
+                valid = eligible[view]
+                blocked = ~clear(after, new_edge)
+                previously = ~clear(before, old_edge)
+                old_long = gated(before, old_edge, dt, 2)
+                now_long = gated(after, new_edge, dt, 2)
+                result.append(
+                    dict(
+                        panel=panel,
+                        take=take,
+                        mode=mode,
+                        method=method,
+                        view=view,
+                        sites=len(spans),
+                        eligible=int(valid.sum()),
+                        blocked=int((blocked & valid).sum()),
+                        released=int((valid & previously & ~blocked).sum()),
+                        newly_blocked=int((valid & ~previously & blocked).sum()),
+                        **structural(after, new_edge, dt),
+                        gained=int((after & ~before).sum()),
+                        lost=int((before & ~after).sum()),
+                        new_long=int((now_long & ~old_long).sum()),
+                        lost_long=int((old_long & ~now_long).sum()),
+                    )
+                )
+    require(not requests, "incomplete threshold replay")
+    return dict(
+        doc_thresholds=result,
+        doc_threshold_totals=by_group(result, ("panel", "mode", "method", "view")),
+        doc_new_locations=local_effect(data["fresh"], baseline),
+        doc_uncertainty=paired_threshold(result),
+    )
+
+
+def local_effect(records, baseline):
+    """At fixed translations isolate the incremental effect of the foot edit."""
+    r = {(x["take"], x["mode"]): x for x in records}
+    groups = defaultdict(Counter)
+    for name, take in baseline.items():
+        old = unpack(take)
+        for trial in ("foot1", "mixed"):
+            before = "clean" if trial == "foot1" else "jitter_3"
+            a, b = r[name, before], r[name, trial]
+            for method in b["masks"]:
+                for view in ("quality", "flat"):
+
+                    def available(y, c):
+                        return np.array(
+                            [y[i - 4 : i + 5].all() and not c[i - 3 : i + 5].any() for i in b["sites"]]
+                        )
+
+                    def ok(test, method):
+                        obs = test["masks"][method]
+                        return available(
+                            bits(obs[view], take["n"]),
+                            bits(test["edge"] if view == "quality" else obs["edge"], take["n"]),
+                        )
+
+                    valid = available(old["now"], old["now_cut"]) & available(old["doc"], old["doc_cut"])
+                    if view == "flat":
+                        valid = available(old["now_flat"], old["now_cut"] | old["floor_change"])
+                    parent_ok = ok(a, method)
+                    foot_ok = ok(b, method)
+                    targeted = valid & ok(a, "base") & parent_ok
+                    pairs = cells(~parent_ok, ~foot_ok, valid)
+                    groups[view, before, method].update(
+                        positions=int(valid.sum()),
+                        both=pairs["both"],
+                        noise_only=pairs["doc_only"],
+                        foot_only=pairs["current_only"],
+                        neither=pairs["neither"],
+                        unblocked=int(targeted.sum()),
+                        new_hits=int((targeted & ~foot_ok).sum()),
+                    )
+    return to_rows(groups, ["view", "background", "method"])
+
+
+def paired_threshold(rows):
+    """Resample by recording to preserve within-take correlation in the new sites."""
+    result = []
+    rng = np.random.default_rng(432195)
+    by_key = {
+        (r["mode"], r["method"], r["take"]): r
+        for r in rows
+        if r["panel"] == "fresh" and r["view"] == "A"
+    }
+    for mode, method in sorted({(m, k) for m, k, t in by_key if k != "base" and m != "clean"}):
+        paired = []
+        for t in sorted({t for m, k, t in by_key}):
+            a, b = by_key[mode, "base", t], by_key[mode, method, t]
+            paired.append((b["blocked"] - a["blocked"], a["eligible"]))
+        sample = np.asarray(paired)
+        trials = sample[rng.integers(len(paired), size=(2000, len(paired)))].sum(1)
+        delta = trials[:, 0] * 100 / trials[:, 1]
+        lo, hi = np.percentile(delta, [2.5, 97.5])
+        result.append(
+            dict(
+                mode=mode,
+                method=method,
+                takes=len(paired),
+                eligible=sample[:, 1].sum(),
+                changes=sample[:, 0].sum(),
+                delta_pp=round(100 * sample[:, 0].sum() / sample[:, 1].sum(), 3),
+                p025=round(lo, 3),
+                p975=round(hi, 3),
+            )
+        )
+    return result

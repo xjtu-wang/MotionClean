@@ -86,3 +86,58 @@ def test_repeat_has_a_matched_static_control(mm, flat, candidate):
     f, e, _ = quality_pair(m)
     assert not f["doc"][target].all()
     assert any("repeat/identical_channels" in key for key in e)
+
+
+def test_nominal_foot_and_kinematic_counterexample():
+    from scripts.document_tempo import counterexample
+
+    a = counterexample("erf")
+    assert (a["simple"], a["signal"], a["votes"], a["doc"], a["now"]) == (0, 1, 12, 0, 0)
+    assert -40 < a["cop_min_mm"] < 0 < a["cop_max_mm"] < 65
+    assert 0 < a["min_normal"] < 1 < a["max_normal"] < 2
+    assert a["friction"] < 0.20
+
+
+def test_reversal_variants_keep_cuts_fixed():
+    from scripts.document_thresholds import SETTINGS, variants
+
+    x = control_motion("static", 30)
+    from motionclean.scene_controls import _motion
+
+    raw = x.raw.copy()
+    raw[76:85, 2] += 0.003 * (-1.0) ** np.arange(9)
+    edited = _motion(x, x.nodes, raw, 30)
+    edge, result = variants(edited)
+    assert not bits(edge, len(x.frames)).any()
+    assert set(result) == set(SETTINGS) | {"no_jitter"}
+    q = {k: bits(z["quality"], len(x.frames)) for k, z in result.items()}
+    for k, r in result.items():
+        assert not (q["base"] & ~q[k]).any()
+        assert not (bits(r["flat"], len(x.frames)) & ~q[k]).any()
+    assert q["no_jitter"].sum() > q["base"].sum()
+
+
+def test_fresh_sites_do_not_touch_the_development_interventions():
+    from scripts.document_thresholds import new_sites
+    from scripts.run_tolerance_tracker import select_windows
+
+    old = sites_for(7210, 2)
+    windows = np.array(select_windows(7210, "human", False)) + 60
+    a = new_sites("run1_subject2", 7210, 2)
+    np.testing.assert_array_equal(a, new_sites("run1_subject2", 7210, 2))
+    assert len(a) == 6 and np.diff(a).min() > 140
+    assert abs(a[:, None] - np.r_[old, windows]).min() > 115
+
+
+def test_rotation_hint_cannot_look_across_a_cut():
+    from scripts.document_thresholds import angular_reversals, foot
+
+    x = control_motion("static", 30)
+    n = len(x.time)
+    z = np.zeros(n, dtype=np.int8)
+    cuts = np.zeros(n, dtype=bool)
+    edited = foot(x, np.array([80]), 1)
+    assert not angular_reversals(x, z, cuts).any()
+    assert angular_reversals(edited, z, cuts)[80]
+    cuts[2::4] = True
+    assert not angular_reversals(edited, z, cuts).any()
