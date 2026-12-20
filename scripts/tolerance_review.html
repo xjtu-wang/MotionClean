@@ -78,6 +78,8 @@ main{padding-block:20px}.cell{grid-template-columns:1fr;padding:9px}.cell .what{
 .track{grid-template-columns:78px minmax(0,1fr);gap:6px}.viewer{padding:14px}.viewer .pair{gap:6px}
 #readout{grid-template-columns:1fr}.filters label{max-width:100%;flex:auto}td,th{padding:7px 9px}.kpi div{padding:10px}
 }
+#openQueue summary{cursor:pointer;font-weight:600;color:#114f4e;padding:.5em 0}
+#queue td:nth-child(4){white-space:normal;min-width:138px;max-width:240px;line-height:1.7}
 </style>
 </head>
 <body>
@@ -150,6 +152,11 @@ main{padding-block:20px}.cell{grid-template-columns:1fr;padding:9px}.cell .what{
 <div id="variants" class="table"></div>
 <p class="small">短片不足一秒。长片按源时钟连续满两秒，本批需 61 帧。速度由骨盆水平位置在前后约 0.2 秒的位移估算。受力挑战一列是 384 个独立受力挑战的完整放行数，未复测的配置显示空白。</p>
 <div id="decompose" class="note"></div>
+<div class="hr"><h2>哪些断口会改变长片时长</h2>
+<p class="small">从额外 0 mm 载荷复核换到整段 5 mm。每行是一段完整的原片，方括号为起点，圆括号为不含的终点。多处缺口一起计算，按持续快跑增量优先排列。</p>
+<p id="queueSummary"></p><details id="openQueue"><summary>查看逐段复核清单</summary>
+<div class="table" id="queue"></div>
+<p class="small">持续快跑可来自已经够长的普通片段，所以快跑增量可能比总长片增量大。两者不能相加。仅用于定位，未更改训练清单。</p></details></div>
 <div class="hr"><h2>四个阈值的单独与联合变化</h2>
 <p class="small">以下为实测的 1,620 种组合，尚未要求整段共用一个支撑力解。这里的质心下界只筛掉明显超限，不能证明动作一定可修复。</p>
 <div class="filters" id="sliders">
@@ -418,6 +425,10 @@ function results(){
  data.cases.find(x=>x.group==="load"&&x.variant===r.variant)?.whole]),hot)
  const r=rows[hot]
  $("decompose").textContent="整段 5 mm 相对上轮新增 "+number(r.added)+" 个原片帧。满两秒时长增加 "+seconds(r.new_long+r.carried)+" 秒，其中 "+number(r.new_long)+" 帧是新接回的，另有 "+number(r.carried)+" 个原先已留的短段帧进入长片。受力挑战独立于录制选择。"
+ const queue=data.review_groups.filter(q=>!t||q.take===t)
+ $("queueSummary").textContent=queue.length?sum(queue,"gaps")+" 处缺口涉及 "+queue.length+" 段长片，合计多 "+seconds(sum(queue,"gain_long"))+" 秒。影响持续快跑的有 "+queue.filter(x=>x.gain_sustained).length+" 段，合计多 "+seconds(sum(queue,"gain_sustained"))+" 秒。":"这条录制的两个方案在满两秒的区间上完全一致。"
+ $("openQueue").hidden=!queue.length
+ table("queue",["组","录制","整段","缺口","补入帧","带入原帧","长片增量 · 秒","快跑增量 · 秒"],queue.map(q=>[q.group,q.take,"["+q.start+","+q.end+")",q.intervals,q.added,q.carried,seconds(q.gain_long),seconds(q.gain_sustained)]))
  const lr=data.solutions.filter(q=>q.parent==="practical"&&(!t||q.take===t))
  table("lp",["每轴质心预算","只查缺口 · 秒","再查整段 · 秒","整段片数","整段短片","持续快跑秒数"],[3,4,5,6,8,10].map(mm=>{
    const all=lr.filter(r=>r.mm===mm),padded=all.filter(r=>r.mode==="padded"),m=all.filter(r=>r.mode==="merged")

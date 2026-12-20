@@ -128,6 +128,7 @@ def render(tables, tracks, raw, run):
     for name in (
         "summary",
         "by_take",
+        "review_groups",
         "solutions",
         "doc_single_totals",
         "doc_locality_totals",

@@ -20,7 +20,14 @@ aside button{border:none;text-align:left;display:block;width:100%;margin-bottom:
 aside button[aria-pressed=true]{background:#dfece7;color:#0b5249;border-left-color:#117365}
 aside button b{font-size:12px;font-weight:500;display:block;color:#59716e;margin-bottom:2px}
 main>section{min-width:0}
-#mobile{display:none}
+#mobile{display:none;max-width:100%;min-width:0}
+#nav{max-height:calc(100vh - 134px);overflow:auto}
+#jump:not(:empty){margin:-6px 0 12px;font-size:13px;color:var(--muted);gap:7px}
+#jump button{font:13px monospace;padding:4px 9px}
+#jump button[aria-pressed=true]{color:#77320c;border-color:#c94b23;background:#fff0e0}
+#track .fast i{background:#367db4}
+#track .load i{background:#ba581b}
+#stats.evidence{grid-template-columns:1fr 1.5fr 1fr 1fr}
 h1{font-size:clamp(21px,2.2vw,29px);margin:0;line-height:1.32}
 h2{font-size:15px;margin:0;font-weight:600}
 code{font:14px/1.6 ui-monospace,monospace;color:#245a60}
@@ -54,15 +61,15 @@ canvas{display:block;width:100%;height:clamp(290px,33vh,385px);cursor:grab;touch
 #stats b{font-size:17px;font-weight:500}
 footer{color:var(--muted);font-size:13px;padding-top:4px}
 @media(max-width:980px){aside{display:none}main{grid-template-columns:minmax(0,1fr);gap:15px}#mobile{display:block;width:100%}}
-@media(max-width:650px){body>header>div,main,footer{padding:10px 13px}main{gap:10px}.views{grid-template-columns:1fr}figure+figure{border-left:0;border-top:1px solid #32505c}canvas{height:256px}#zoom{height:205px}.buttons{gap:7px}.buttons button,.buttons select{padding:5px 9px}#stats{grid-template-columns:1fr 1fr;gap:8px}#stats section:last-child{grid-column:span 2}.timeline{padding:0 10px 10px}#note{font-size:14px}#track{margin-left:77px}#track span{left:-77px;font-size:12px}#pos{font-size:14px}}
+@media(max-width:650px){body>header>div,main,footer{padding:10px 13px}main{gap:10px}.views{grid-template-columns:1fr}figure+figure{border-left:0;border-top:1px solid #32505c}canvas{height:256px}#zoom{height:205px}.buttons{gap:7px}.buttons button,.buttons select{padding:5px 9px}#stats{grid-template-columns:1fr 1fr;gap:8px}#stats.evidence{grid-template-columns:1fr 1.4fr}#stats:not(.evidence) section:last-child{grid-column:span 2}.timeline{padding:0 10px 10px}#note{font-size:14px}#track{margin-left:77px}#track span{left:-77px;font-size:12px}#pos{font-size:14px}}
 </style>
 <header><div class="line between"><b>MotionClean　 /　原片回看</b><span>本机 LAFAN1　 ·　零基帧号</span></div></header>
 <main>
-<aside><div>样本　 /　10</div><nav id="nav"></nav></aside>
+<aside><div id="count"></div><nav id="nav"></nav></aside>
 <select id="mobile" aria-label="样本选择"></select>
 <section>
 <div class="line between"><h1 id="title"></h1><span id="tag" class="tag"></span></div>
-<code id="source"></code><p id="note"></p>
+<code id="source"></code><p id="note"></p><div id="jump" class="line"></div>
 <div class="window">
 <div class="views">
 <figure><label>全身　·　左右拖动旋转视角</label><canvas id="main" aria-label="三维全身骨架"></canvas><figcaption>青色左侧　 ·　暖色右侧</figcaption></figure>
@@ -78,7 +85,7 @@ footer{color:var(--muted);font-size:13px;padding-top:4px}
 </div>
 </section>
 </main>
-<footer>按原始采样逐帧播放。位移取世界坐标，角度取局部关节相邻两帧的最短旋转。坐标网格仅作尺度参考。涉及受控干预的样本以原片帧号对齐，保留行展示干预后判定。图中不推断真实载荷。</footer>
+<footer id="footer">按原始采样逐帧播放。位移取世界坐标，角度取局部关节相邻两帧的最短旋转。坐标网格仅作尺度参考。涉及受控干预的样本以原片帧号对齐，保留行展示干预后判定。图中不推断真实载荷。</footer>
 <script type="application/json" id="cases">__CASES__</script>
 <script>
 const $=id=>document.getElementById(id), list=JSON.parse($("cases").textContent)
@@ -86,21 +93,41 @@ const label={source:"原片",missing:"隐性丢帧",repeat:"重复姿态",rot_45
 const segment={RightFoot:"右脚踝",RightForeArm:"右前臂",LeftFoot:"左脚踝",LeftToeBase:"左脚尖",RightToeBase:"右脚尖"}
 const hh=n=>String(n).padStart(2,"0"),clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 let active=0,m,k,camera,play=false,time,origin,request=0
-function show(i){
+const bridges=!!list[0].bridges
+$("count").textContent=(bridges?"断口复核":"样本")+"　 /　"+list.length
+if(bridges){
+ document.title="跑步断口复核 · MotionClean"
+ $("footer").textContent="每组保留整段上下文，零基帧号，右端不含。网格放在当前拟合平面。足高取双侧脚尖和估计脚跟中的最低值，范围来自九种足部几何。竖向需求取三帧质心差分，载荷提示与接触均为模型估计。整段上界只约束平动，不能证明真实接触或全身力矩可行。蓝条逐帧显示骨盆速度，持续快跑要求连续满两秒。"
+ $("stats").className="evidence"
+}
+function show(i,part=0){
  pause();active=i;m=list[i];camera=m.angle+.29
+ const jump=$("jump")
+ jump.replaceChildren()
+ if(m.bridges){
+   const gap=m.bridges.gaps[part]
+   m.lo=gap[0];m.hi=gap[1];m.focus=gap[2]
+   jump.append("跳转断口")
+   m.bridges.gaps.forEach(([l,r],j)=>{
+      const b=document.createElement("button")
+      b.textContent="["+l+", "+r+")";b.setAttribute("aria-pressed",part===j)
+      b.onclick=()=>show(i,j);jump.append(b)
+   })
+ }
  k=m.lo-m.start
  Array.from($("nav").children).forEach((btn,a)=>btn.setAttribute("aria-pressed",a===i))
- $("title").textContent=m.title;$("tag").textContent=label[m.mode];$("mobile").value=i
- $("source").textContent=m.take+"　["+m.lo+", "+m.hi+")"
+ $("title").textContent=m.title;$("tag").textContent=bridges?"仅供复核":label[m.mode];$("mobile").value=i
+ $("source").textContent=m.take+"　["+(bridges?m.start:m.lo)+", "+(bridges?m.start+m.original.length:m.hi)+")"
  $("note").textContent=m.note
  $("range").max=m.original.length-1
  $("zoomName").textContent=segment[m.names[m.focus]]+"　·　世界位置"
  $("zoomLabel").textContent=({source:"圆圈为当前点　·　点线为邻帧",missing:"橙色为相邻姿态中点　·　白线标出差值",repeat:"橙色为人工冻结　·　白线标出差值",rot_45:"青色为原轴　·　橙色为扭转后的轴"})[m.mode]
  $("editInfo").textContent=m.mode==="missing"?"白色缺口为删去的原帧":""
+ if(bridges)$("editInfo").innerHTML='<i style="background:#367db4"></i>速度达标　<i style="background:#ba581b"></i>载荷提示'
  const total=m.original.length,a=100/total
  const root=$("track");root.replaceChildren()
- for(const row of Object.values(m.traces)){
-   const line=document.createElement("div")
+ for(const [key,row] of Object.entries(m.traces)){
+   const line=document.createElement("div");line.className=key
    let text="<span>"+row.label+"</span>"
    for(let i=0;i<total;){let j=i+1;while(j<total&&row.keep[i]===row.keep[j])j++
       const t=row.keep[i]===1?"i":"em"
@@ -132,7 +159,7 @@ function draw(canvas,detail){
  }
  function line(l,r,color,sw){bar(project(l),project(r),color,sw)}
  function circle(point,color,d){g.fillStyle=color;g.beginPath();g.arc(...project(point),d,0,2*Math.PI);g.fill()}
- const floor=detail?Math.floor(focus[2]/50)*50-150:Math.min(...m.original.flatMap(p=>[p[4][2],p[9][2],p[3][2],p[8][2]]))
+ const floor=m.bridges?.plane[k]??(detail?Math.floor(focus[2]/50)*50-150:Math.min(...m.original.flatMap(p=>[p[4][2],p[9][2],p[3][2],p[8][2]])))
  const grid=detail?50:250
  const gx=Math.floor(center[0]/grid)*grid,gy=Math.floor(center[1]/grid)*grid
  for(let i=-10;i<=10;i++){
@@ -179,11 +206,18 @@ function render(){
  $("range").value=k
  $("marker").style.left=100*(k+.5)/m.original.length+"%"
  $("pos").textContent="原帧 "+(k+m.start)
- const a=segment[m.names[m.focus]]
- const delta=m.mode==="rot_45"?m.delta[k].toFixed(5):m.delta[k].toFixed(2)
- const rows=[["原片"+a+"位移",k?m.metrics.mm[k].toFixed(2)+" mm":"—"],["原片局部角变化",k?m.metrics.degrees[k].toFixed(2)+"°":"—"]]
- if(m.edited)rows.push([m.mode==="missing"?"中点最大偏差":"干预最大点位偏差",delta+" mm"])
- else rows.push(["质量层决定",["doc","now"].map((x,i)=>(i?"当前":"文档")+(m.traces[x].keep[k]?"留":"审")).join("　")])
+ let rows
+ if(m.bridges){
+    const d=m.bridges,fmt=(v,p=2)=>v===null?"—":v.toFixed(p)
+    const bounds=[d.lower[k],d.upper[k]]
+    rows=[["标称最低足高 · mm",fmt(d.low[k])],["九种足形范围 · mm",bounds.includes(null)?"—":bounds.map(v=>fmt(v)).join(" ~ ")],["竖向需求 · 倍体重",fmt(d.vertical[k],3)],["推断接触",["未识别","左脚","右脚","双脚","其他"][d.side[k]]??"其他"]]
+ }else{
+    const a=segment[m.names[m.focus]]
+    const delta=m.mode==="rot_45"?m.delta[k].toFixed(5):m.delta[k].toFixed(2)
+    rows=[["原片"+a+"位移",k?m.metrics.mm[k].toFixed(2)+" mm":"—"],["原片局部角变化",k?m.metrics.degrees[k].toFixed(2)+"°":"—"]]
+    if(m.edited)rows.push([m.mode==="missing"?"中点最大偏差":"干预最大点位偏差",delta+" mm"])
+    else rows.push(["质量层决定",["doc","now"].map((x,i)=>(i?"当前":"文档")+(m.traces[x].keep[k]?"留":"审")).join("　")])
+ }
  $("stats").innerHTML=rows.map(([t,s])=>"<section><small>"+t+"</small><b>"+s+"</b></section>").join("")
  draw($("main"),false);draw($("zoom"),true)
 }
@@ -216,8 +250,10 @@ attach($("track"),e=>{const b=$("track").getBoundingClientRect();set(Math.floor(
 for(const name of ["main","zoom"])attach($(name),(e,g)=>{camera=g[1]+(e.clientX-g[0])*.012;render()})
 list.forEach((x,i)=>{
  const b=document.createElement("button")
- b.innerHTML="<b>"+hh(i+1)+"　"+label[x.mode]+"</b>"+x.title;b.onclick=()=>show(i)
- $("nav").append(b);$("mobile").add(new Option(hh(i+1)+"　"+x.title,i))
+ const labelText=bridges?x.take+"　"+x.start:x.title
+ const hint=bridges?(x.bridges.sustained?"快跑 +"+(x.bridges.sustained*x.dt).toFixed(2)+" 秒":"长片 +"+(x.bridges.long*x.dt).toFixed(2)+" 秒"):label[x.mode]
+ b.innerHTML="<b>"+hh(i+1)+"　"+hint+"</b>"+labelText;b.onclick=()=>show(i)
+ $("nav").append(b);$("mobile").add(new Option(hh(i+1)+"　"+labelText,i))
 })
 $("mobile").onchange=()=>show(+$("mobile").value)
 window.onresize=render
@@ -226,5 +262,14 @@ document.addEventListener("keydown",e=>{
  if(e.key===" "){e.preventDefault();toggle()}
  if(["ArrowLeft","ArrowRight"].includes(e.key))set(k+(e.key==="ArrowLeft"?-1:1))
 })
-show(0);document.body.dataset.ready="true"
+function locate(){
+ const [i,j]=location.hash.slice(1).split("-").map(Number)
+ if(bridges&&list[i-1]?.bridges.gaps[j-1]){
+   show(i-1,j-1)
+   const nav=$("nav"),b=nav.children[i-1]
+   nav.scrollTop=b.offsetTop-nav.offsetTop
+ }else show(0)
+}
+window.onhashchange=locate
+locate();document.body.dataset.ready="true"
 </script></html>

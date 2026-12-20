@@ -90,6 +90,51 @@ def verify_grid(raw):
             )
 
 
+def review_groups(run, masks, whole):
+    """Count each changed long interval once, keeping interacting gaps together."""
+    rows = []
+    for r in run:
+        name, dt = r["take"], r["dt"]
+        edge, fast = cuts(r), mask(r, "fast")
+        base = masks[name]["pressure0"]
+        expanded = masks[name]["practical_solved5"]
+        require(not (base & ~expanded).any(), "non-nested review methods")
+        longer = long_mask(expanded, edge, dt) & ~long_mask(base, edge, dt)
+        faster = long_mask(expanded & fast, edge, dt) & ~long_mask(base & fast, edge, dt)
+        # A new sustained run can include frames that already belonged to a long
+        # clip but missed the separate speed criterion because of a nearby gap.
+        restored = base.copy()
+        for a, b in ranges(expanded, cut_edges=edge):
+            if not longer[a:b].any():
+                continue
+            gaps = [(a + i, a + j) for i, j in ranges(~base[a:b])]
+            require(gaps and a < gaps[0][0] and gaps[-1][1] < b, "missing original flank")
+            restored[a:b] = True
+            extra = sum(j - i for i, j in gaps)
+            gain = int(longer[a:b].sum())
+            rows.append(
+                dict(
+                    take=name,
+                    start=a,
+                    end=b,
+                    gaps=len(gaps),
+                    intervals=" ".join(f"[{i},{j})" for i, j in gaps),
+                    added=extra,
+                    carried=gain - extra,
+                    gain_long=gain,
+                    gain_sustained=int(faster[a:b].sum()),
+                    merged_upper_mm=whole[name, a, b],
+                    authority="review_only",
+                )
+            )
+        for domain in (np.ones_like(fast), fast):
+            np.testing.assert_array_equal(
+                long_mask(restored & domain, edge, dt), long_mask(expanded & domain, edge, dt)
+            )
+    rows.sort(key=lambda x: (-x["gain_sustained"], -x["gain_long"], x["take"], x["start"]))
+    return [dict(group=i, **row) for i, row in enumerate(rows, 1)]
+
+
 def series(raw, strict, lp, merged, replay):
     local = witnesses(lp, "gap")
     whole = witnesses(merged, "merged")
@@ -232,6 +277,7 @@ def series(raw, strict, lp, merged, replay):
         "by_take": by_take,
         "fragments": spans,
         "joins": joined,
+        "review_groups": review_groups(run, masks, whole),
         "sweep": list(verify_grid(run)),
         "solutions": study,
     }

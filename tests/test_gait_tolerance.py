@@ -183,3 +183,22 @@ def test_new_long_is_counted_once():
     support[29] = True
     assert complete_contact(a, support, c).sum() == 30
     assert persist(a, c, 31).sum() == 31
+
+
+def test_review_groups_respect_cuts_and_count_joint_gains():
+    from scripts.build_tolerance_report import review_groups
+
+    r = dict(take="run", dt=0.033333, n=180, cuts=[70, 140], spans=dict(fast=[[68, 70], [70, 140]]))
+    expanded = np.ones(180, bool)
+    base = expanded.copy()
+    base[[1, 48, 49, 90, 145]] = False
+    masks = {"run": dict(pressure0=base, practical_solved5=expanded)}
+    rows = review_groups([r], masks, {("run", 0, 70): 3.2, ("run", 70, 140): 2.9})
+    assert len(rows) == 2
+    assert rows[0]["start"] == 70 and rows[0]["gain_sustained"] == 70
+    assert rows[1]["intervals"] == "[1,2) [48,50)"
+    assert rows[1]["gain_long"] == 70 and rows[1]["added"] == 3 and rows[1]["carried"] == 67
+    assert rows[1]["gain_sustained"] == 0
+    expanded[3] = False
+    with pytest.raises(ValueError, match="non-nested"):
+        review_groups([r], masks, {})

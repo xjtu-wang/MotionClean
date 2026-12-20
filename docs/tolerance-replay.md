@@ -19,7 +19,7 @@ python -m pytest -q tests/test_document_cross.py tests/test_gait_tolerance.py
 ```
 
 - `scripts.document_report` 从 `measures/doc-raw.jsonl.xz` 和 `doc-feet.jsonl.xz` 重算原片四格、分组、片长、足部与参考区间等 12 张表，标准输出为四格汇总。可用 `--out` 写到新目录。
-- `scripts.build_tolerance_report --check` 从 39 份压缩数值记录重建 58 张表和离线页，核对每个文件的摘要及原始清单。它会检查源片和上轮证据的对应关系、计数、随机条件配对与窗口时钟。仓库不含原 BVH、策略参数、重映射轨迹或个人标注。
+- `scripts.build_tolerance_report --check` 从 39 份压缩数值记录重建 59 张表和离线页，核对每个文件的摘要及原始清单。它会检查源片和上轮证据的对应关系、计数、随机条件配对与窗口时钟。仓库不含原 BVH、策略参数、重映射轨迹或个人标注。
 - `node scripts/check_tolerance_review.mjs` 用本机 Chrome 离线检查筛选、换帧、四格、阈值与策略切换，截图保存在 `.work/tolerance-browser`。默认调用 `google-chrome-stable`，可由环境变量 `CHROME` 指定其他可执行路径。
 
 手工对照时，先看 [doc_cross.csv](../evidence/lafan/run-tolerance/doc_cross.csv) 与 [doc_lengths.csv](../evidence/lafan/run-tolerance/doc_lengths.csv)。在原片交叉表中，`both` 表示两边都保留。在人为损坏表中，`both` 表示两边都拦截。脚部的 [doc_windows.csv](../evidence/lafan/run-tolerance/doc_windows.csv) 保留 1,000 个重叠六帧窗，`whole_R2_long=1` 的 437 个窗按源坐标去重后为 1,808 帧。勿直接把窗口数乘六。
@@ -41,10 +41,11 @@ diff -qr "$W/archived" "$W/source"
 
 同一独立入口下，从 ZIP 和两份归档数值记录分别重算的 12 张表逐字节相同。完整报告目录里有 5 张同名表还追加了四条 Run 的实验行，比较时用上面的独立输出。以 `(take, source_frame)` 为键，从零起算，区间左闭右开。每帧 0.033333 秒，满一秒和两秒均按实际时钟判断。删除样本后接缝映射回原片号，不能把重编号后的相同整数误作原始帧。
 
-要查看十段原始动作和干预回放，使用以下命令。页面嵌入选定姿态，**留在本地** `.work/quality-examples/index.html`，不随数值报告同步。检查脚本会截取宽屏和手机布局。
+以下命令生成两份回放。`.work/quality-examples/index.html` 包含十段原片与干预，`bridges.html` 按 [24 组复核清单](../evidence/lafan/run-tolerance/review_groups.csv) 查看 38 处跑步断口。可在后者地址末尾添加 `#1-3` 定位第一组第三处。每次在完整录制上估计接触与足高，最后截取查看区间。这两份页面嵌入选定姿态，**只留在本地**。检查脚本会截取宽屏和手机布局。
 
 ```bash
 python -m scripts.document_examples "$L"
+python -m scripts.document_examples "$L" --bridges
 node scripts/check_document_examples.mjs
 ```
 

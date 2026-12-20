@@ -13,10 +13,15 @@ from pathlib import Path
 
 import numpy as np
 
+from motionclean.core import ranges
 from motionclean.document_cross import quality_pair
+from motionclean.gait_tolerance import measures
 from motionclean.lafan import load as motion
 from motionclean.lafan import members
 from motionclean.quality_scan import rotation_increment
+from motionclean.run_flight import trace
+from motionclean.tolerance_segments import cuts, mask
+from motionclean.tolerance_verify import pressure_check
 from scripts.document_report import unpack
 from scripts.document_stress import intervene, native_views
 from scripts.tolerance_inputs import DEST, ROOT, load, require
@@ -129,10 +134,123 @@ def clips():
         yield from csv.DictReader(stream)
 
 
+def bridge_playback(archive):
+    """Compute the two foot height estimates and load evidence before cutting clips."""
+    annotations = {r["take"]: unpack(r) for r in load(DEST, "doc-raw") if r["family"] == "run"}
+    names = members(archive)
+    source = list(clips())
+    results = {}
+    with (DEST / "review_groups.csv").open(newline="") as stream:
+        groups = list(csv.DictReader(stream))
+    for row in load(DEST, "raw"):
+        if row["family"] != "run":
+            continue
+        name = row["take"]
+        selected = [g for g in groups if g["take"] == name]
+        if not selected:
+            continue
+        m, _ = motion(archive, names[name])
+        require(m.sha256 == row["sha256"], "recording mismatch")
+        t = trace(m)
+        np.testing.assert_array_equal(t.cuts, cuts(row))
+        np.testing.assert_array_equal(t.contact, mask(row, "contact"))
+        field = measures(t, 10)
+        notice = pressure_check(t, field, minimum=0)
+        fast = mask(row, "fast")
+        flag = annotations[name]
+        # Do not infer new segment boundaries by clipping the motion before analysis.
+        decisions = {}
+        for key in ["incomplete", "pressure0", "practical_solved5"]:
+            y = np.zeros(row["n"], bool)
+            for r in source:
+                if r["take"] == name and r["variant"] == key:
+                    y[int(r["start"]) : int(r["end"])] = True
+            decisions[key] = y
+        for g in selected:
+            a, b = int(g["start"]), int(g["end"])
+            sl = slice(a, b)
+            require(
+                decisions["practical_solved5"][sl].all() and not t.cuts[a + 1 : b].any(),
+                "invalid full clip",
+            )
+            portions = [(a + i, a + j) for i, j in ranges(~decisions["pressure0"][sl])]
+            require(" ".join(f"[{i},{j})" for i, j in portions) == g["intervals"], "different gap list")
+            nav = []
+            for i, j in portions:
+                require(not decisions["incomplete"][i:j].any() and notice[i:j].any(), "unexplained gap")
+                side = int(np.argmin(t.z[i]) % 2)
+                nav.append([i, j, m.names.index(("LeftToeBase", "RightToeBase")[side])])
+            points = m.xyz[sl].copy()
+            points[:, :, :2] -= m.xyz[a, 0, :2]
+            axis = points[-1, 0, :2] - points[0, 0, :2]
+            tracks = {}
+
+            def lane(key, title, y, cut):
+                tracks[key] = dict(
+                    label=title, keep=y[sl].astype(int).tolist(), cuts=np.flatnonzero(cut[sl]).tolist()
+                )
+
+            lane("doc", "文档质量", flag["doc"], flag["doc_cut"])
+            lane("now", "当前质量", flag["now"], flag["now_cut"])
+            lane("doc_native", "文档导出", flag["doc_native"], flag["doc_cut"])
+            lane("now_flat", "R2 平地", flag["now_flat"], flag["now_cut"] | flag["floor_change"])
+            for key, title in (
+                ("incomplete", "上轮步态"),
+                ("pressure0", "载荷复核"),
+                ("practical_solved5", "整段 5 mm"),
+            ):
+                lane(key, title, decisions[key], t.cuts)
+            lane("fast", "≥ 2 m/s", fast, t.cuts)
+            lane("load", "载荷提示", notice, t.cuts)
+
+            def values(x, scale=1.0):
+                return [round(float(v) * scale, 4) if np.isfinite(v) else None for v in x[sl]]
+
+            extra = int(g["added"])
+            long = int(g["gain_long"])
+            speedy = int(g["gain_sustained"])
+            idx = int(g["group"])
+            results[idx] = dict(
+                take=name,
+                start=a,
+                lo=nav[0][0],
+                hi=nav[0][1],
+                mode="source",
+                title=f"第 {idx:02} 组　{len(nav)} 处断口",
+                note=(
+                    f"相对额外载荷复核，整组补入 {extra} 帧，带入原有 {long - extra} 帧。"
+                    f"满两秒多 {long * m.dt:.2f} 秒，持续快跑多 {speedy * m.dt:.2f} 秒。两者分开计数。"
+                    f"全段质心每轴修正上界 {float(g['merged_upper_mm']):.3f} mm。"
+                ),
+                names=m.names,
+                parents=[n.parent for n in m.nodes],
+                dt=m.dt,
+                angle=float(np.arctan2(axis[1], axis[0])),
+                focus=nav[0][2],
+                original=np.round(points * 1000, 3).tolist(),
+                traces=tracks,
+                bridges=dict(
+                    index=idx,
+                    gaps=nav,
+                    sustained=speedy,
+                    long=long,
+                    plane=values(t.f["plane"], 1000),
+                    low=values(t.low, 1000),
+                    lower=values(t.low_min, 1000),
+                    upper=values(t.low_max, 1000),
+                    vertical=values(field.q[:, 2]),
+                    side=t.side[sl].tolist(),
+                ),
+            )
+    require(len(results) == len(groups), "missing review window")
+    return [results[i] for i in range(1, len(groups) + 1)]
+
+
 def produce(archive):
     records = {x["take"]: x for x in load(DEST, "doc-raw")}
     names = members(archive)
     run_spans = list(clips())
+    run_edges = {r["take"]: cuts(r) for r in load(DEST, "raw") if r["family"] == "run"}
     for take, a, b, focus, mode, title, note in CHOICES:
         m, _ = motion(archive, names[take])
         require(m.sha256 == records[take]["source"], "mismatched source")
@@ -167,7 +285,7 @@ def produce(archive):
                 y = np.zeros(len(m.frames), bool)
                 for r in spans:
                     y[int(r["start"]) : int(r["end"])] = True
-                edge = flags["now_cut"] | flags["floor_change"]
+                edge = run_edges[take]
             else:
                 y = flags[k]
                 edge = flags["doc_cut"] if k.startswith("doc") else flags["now_cut"]
@@ -225,8 +343,13 @@ def produce(archive):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("archive", type=Path)
+    p.add_argument(
+        "--bridges",
+        action="store_true",
+        help="Review whole Run clips where the load veto affects continuous duration.",
+    )
     args = p.parse_args()
-    data = list(produce(args.archive))
+    data = bridge_playback(args.archive) if args.bridges else list(produce(args.archive))
     tpl = Path(__file__).with_name("document_examples.html").read_text(encoding="utf-8")
     page = tpl.replace(
         "__CASES__",
@@ -234,7 +357,7 @@ if __name__ == "__main__":
             "<", r"\u003c"
         ),
     )
-    output = ROOT / ".work/quality-examples/index.html"
+    output = ROOT / ".work/quality-examples" / ("bridges.html" if args.bridges else "index.html")
     output.parent.mkdir(exist_ok=True, parents=True)
     output.write_text(page, encoding="utf-8")
     print(output, len(data), len(page))

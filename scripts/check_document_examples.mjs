@@ -44,3 +44,35 @@ await checkOffline(join(work,"index.html"),work,async({ev,send,until,errors,dela
   assert.deepEqual(errors,[])
   console.log("10 recordings inspected on a shared native clock, including 3 injected cases")
 })
+await checkOffline(join(work,"bridges.html"),work,async({ev,send,until,errors,delay})=>{
+  await until("document.body?.dataset.ready==='true'")
+  assert.equal(await ev("list.length"),24)
+  let n=0
+  for(let i=0;i<24;i++){
+    await ev("$('nav').children["+i+"].click()")
+    assert(await ev("m.bridges.index===active+1 && m.bridges.gaps.length===$('jump').children.length"))
+    const count=await ev("m.bridges.gaps.length")
+    for(let j=0;j<count;j++){
+      await ev("$('jump').children["+j+"].click()")
+      assert(await ev("m.lo===m.start+k && m.lo===m.bridges.gaps["+j+"][0]"))
+      assert(await ev("!m.traces.pressure0.keep.slice(k,m.hi-m.start).some(Boolean) && m.traces.load.keep.slice(k,m.hi-m.start).some(Boolean)"))
+      assert(await ev("m.traces.practical_solved5.keep.every(Boolean) && $('stats').children.length===4"))
+      assert(!await ev("/undefined|NaN|Infinity/.test(document.body.innerText)"))
+      await ev("$('forth').click();$('key').click()")
+      assert(await ev("k===m.lo-m.start"))
+      n++
+    }
+  }
+  assert.equal(n,38)
+  await ev("location.hash='1-3'")
+  await until("m.lo===6454 && k===83")
+  for(const [name,width,height] of [["bridges",1340,1090],["bridges-phone",360,1040]]){
+    await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false})
+    await delay(140)
+    assert(await ev("document.documentElement.scrollWidth<=innerWidth"),"overflow "+name)
+    const {data}=await send("Page.captureScreenshot",{format:"png"})
+    writeFileSync(join(work,name+".png"),Buffer.from(data,"base64"))
+  }
+  assert.deepEqual(errors,[])
+  console.log("24 full clips and 38 pressure-sensitive gaps checked")
+})
