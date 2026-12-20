@@ -64,6 +64,7 @@ DOCUMENT = {
     "tempo": 79,
     "thresholds": 409,
     "fresh": 539,
+    "chain": 32,
 }
 
 

@@ -127,6 +127,12 @@ main{padding-block:20px}.cell{grid-template-columns:1fr;padding:9px}.cell .what{
 <label>评价层<select id="jLayer"><option value="A">当前质量 A</option><option value="R2">重算后 R2 平地</option></select></label></div>
 <div id="jitter" class="table"></div>
 <p id="jExplain" class="small"></p><h2>单独看脚部旋转带来的变化</h2><div id="localAngle" class="table"></div><p class="small">上表在第二批位置固定相同的随机扰动和种子，再只加入脚部 ±1° 的九帧交替旋转。仅计原阈值和所选设置都让前者通过的位置。这里衡量对局部变化的额外识别。</p></div>
+<div class="hr"><h2>把四套质量判定接入同一套跑步筛选</h2>
+<p>固定四条 Run 和各自的干预位置。只更换前面的质量判定，重新求地面、接触、周期和断口处理。文档版一行也使用所选的实验流程，未加旧版两次一秒限制。</p>
+<div class="filters"><label>四条 Run 的输入<select id="chainKind"><option value="originals/clean">原片</option><option value="aligned/jitter_3">48 处 · 随机 ±3 mm</option><option value="aligned/shelf_30">48 处 · 持续抬高 30 mm</option><option value="fresh/foot1">另 24 处 · 足部交替 ±1°</option><option value="fresh/foot3">另 24 处 · 足部交替 ±3°</option><option value="fresh/jitter_3">另 24 处 · 随机 ±3 mm</option><option value="fresh/jitter_10">另 24 处 · 随机 ±10 mm</option><option value="fresh/mixed">另 24 处 · 随机 ±3 mm 及足部 ±1°</option></select></label>
+<label>跑步筛选<select id="chainGate"><option value="practical_solved5">完整复核 · 5 mm</option><option value="incomplete">上轮参考</option><option value="practical">仅局部检查</option><option value="pressure0">额外限制离地受力</option></select></label></div>
+<div id="chain" class="table"></div>
+<p class="small">长帧指处于连续满两秒片段的源帧。前两列增减与相同输入的当前 A 比较，最后两列与该行质量判定下未加扰动的原片比较。持续快跑要求片内每帧都达到 2 m/s 且连续满两秒。</p></div>
 <div class="hr"><h2>删掉一帧，连续重排时钟</h2>
 <div class="filters"><label>评价方式<select id="seam"><option value="blocked">精确切边或端点被挡</option><option value="cut">只算精确切边</option><option value="veto">只算端点被挡</option><option value="native">两边原生平地都可用</option><option value="long">两边原先都在长片内</option></select></label></div>
 <div id="byError" class="table"></div><p class="small">按被删姿态与相邻两帧中点的最大位置差分组，共 17 个身体点。差值越大，插值越难。列内的拦截数不代表真实原片错误率。</p></div>
@@ -381,6 +387,12 @@ function challenge(){
  table("localAngle",["叠加前后","可再次加入旋转","因旋转新增拦截"],Object.entries(names).filter(([k])=>inc.some(r=>r.method===k)).map(([k,v])=>{
    const r=inc.find(x=>x.method===k);return [v,r.unblocked,r.new_hits]
  }))
+ const [set,edit]=$("chainKind").value.split("/"), gate=$("chainGate").value
+ const chains=data.doc_chain_totals.filter(r=>r.panel===set&&r.mode===edit&&r.decision===gate)
+ table("chain",["质量判定","保留帧","段数","短片","满两秒的帧","持续快跑帧","对当前 A 新增长帧","对当前 A 损失长帧","对原片新增长帧","对原片损失长帧"],["base","doc","amp125","angular125"].map(k=>{
+   const r=chains.find(x=>x.quality===k)
+   return [k==="doc"?"文档版 A":names[k],r.kept,r.clips,r.short,r.long_frames,r.sustained,r.longer,r.shortened,r.edit_gain_long,r.edit_loss_long]
+ }))
  const s=$("seam").value
  const records=data.doc_single_totals.filter(r=>r.view===(["native","long"].includes(s)?s:"A")&&r.measure===(["veto","cut"].includes(s)?s:"blocked"))
  const order=[["all","全部"],["below3","< 3 mm"],["3to10","3 ～ < 10 mm"],["10to30","10 ～ < 30 mm"],["30plus","≥ 30 mm"]]
@@ -470,7 +482,7 @@ $("prev").onclick=()=>jump(cursor-1);$("next").onclick=()=>jump(cursor+1)
 $("frame").onchange=()=>move(+$("frame").value)
 $("minus").onclick=()=>move(pose-1);$("plus").onclick=()=>move(pose+1)
 window.addEventListener("resize",paint)
-for(const k of ["head","hz","seam","unit","replicate","jKind","jLayer"])$(k).onchange=challenge
+for(const k of ["head","hz","seam","unit","replicate","jKind","jLayer","chainKind","chainGate"])$(k).onchange=challenge
 for(const k of ["method","postScope","gMode"])$(k).onchange=post
 for(const k of fields)$(k).onchange=sweep
 $("baseline").onclick=initial

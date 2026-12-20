@@ -647,6 +647,7 @@ def assemble(data, bank, current):
     table["doc_collateral"] = collateral(data, baseline)
     table.update(clock_hint(data, baseline, table["doc_single"]))
     table.update(threshold_trials(data, baseline))
+    table.update(run_chains(data, baseline, current, bank))
     return tracks, table
 
 
@@ -886,6 +887,7 @@ def threshold_trials(data, baseline):
     first = {r["take"]: r for r in data["thresholds"] if r["mode"] == "clean"}
     sites = {take: new_sites(take, r["n"], i).tolist() for i, (take, r) in enumerate(baseline.items())}
     result = []
+    changed = []
     for test in data["thresholds"] + data["fresh"]:
         panel, take, mode = (test[k] for k in ("panel", "take", "mode"))
         key = panel, take, mode
@@ -942,6 +944,29 @@ def threshold_trials(data, baseline):
                 previously = ~clear(before, old_edge)
                 old_long = gated(before, old_edge, dt, 2)
                 now_long = gated(after, new_edge, dt, 2)
+                if panel == "fresh" and method == "angular125" and view == "A":
+                    post = bits(record["flat"], n)
+                    post_cut = bits(record["edge"], n)
+                    post_long = gated(post, post_cut, dt, 2)
+                    pre = bits(test["masks"]["base"]["flat"], n)
+                    pre_long = gated(pre, bits(test["masks"]["base"]["edge"], n), dt, 2)
+                    for hit in np.flatnonzero(valid & previously & ~blocked):
+                        a, b = spans[hit]
+                        changed.append(
+                            dict(
+                                take=take,
+                                mode=mode,
+                                at=test["sites"][hit],
+                                start=a,
+                                end=b,
+                                center9_max_mm=test["peak_mm"][hit],
+                                R2_pre=int(pre[a:b].sum()),
+                                R2_post=int(post[a:b].sum()),
+                                R2_pre_long=int(pre_long[a:b].sum()),
+                                R2_post_long=int(post_long[a:b].sum()),
+                                post_whole=int(bool(post[a:b].all() and not post_cut[a + 1 : b].any())),
+                            )
+                        )
                 result.append(
                     dict(
                         panel=panel,
@@ -964,6 +989,7 @@ def threshold_trials(data, baseline):
     require(not requests, "incomplete threshold replay")
     return dict(
         doc_thresholds=result,
+        doc_released=changed,
         doc_threshold_totals=by_group(result, ("panel", "mode", "method", "view")),
         doc_new_locations=local_effect(data["fresh"], baseline),
         doc_uncertainty=paired_threshold(result),
@@ -1044,3 +1070,90 @@ def paired_threshold(rows):
             )
         )
     return result
+
+
+def run_chains(data, baseline, current, bank):
+    """Score decisions on their native clocks. Refit speed on the same spans as each rule."""
+    from motionclean.tolerance_segments import mask
+    from scripts.document_chain import JOBS, METHODS
+    from scripts.run_tolerance_tracker import SOURCE
+
+    rows = []
+    raw = {r["take"]: r for r in bank["raw"]}
+    paired = {(r["panel"], r["take"], r["mode"]): r for r in data["fresh"] + data["thresholds"]}
+    old = {(r["take"], r["mode"]): r for r in data["aligned"]}
+    expected = {(panel, take, k) for panel, k in JOBS for take in SOURCE}
+    before = {}
+    for r in data["chain"]:
+        panel, take, mode = (r[k] for k in ("panel", "take", "mode"))
+        key = panel, take, mode
+        require(key in expected and r["sha256"] == SOURCE[take], "unexpected chain")
+        expected.remove(key)
+        dt = baseline[take]["dt"]
+        n = r["n"]
+        require(n == baseline[take]["n"] and set(r["variants"]) == set(METHODS), "mismatched shape")
+        if mode != "clean":
+            require(r["sites"] == paired[key]["sites"], "misaligned test")
+        for method, dec in r["variants"].items():
+            if method == "doc" and panel != "fresh":
+                doc = baseline[take] if mode == "clean" else old[take, mode]
+                require(
+                    dec["allowed"] == doc["flags"]["doc"]
+                    and dec["source_edge"] == doc["flags"]["doc_cut"],
+                    "unexpected doc decision",
+                )
+            if method in paired[key]["masks"]:
+                require(
+                    dec["allowed"] == paired[key]["masks"][method]["quality"]
+                    and dec["source_edge"] == paired[key]["edge"],
+                    "changed A decision",
+                )
+            edge = bits(dec["edge"], n)
+            ok = bits(dec["allowed"], n)
+            require(not (bits(dec["source_edge"], n) & ~edge).any(), "quality cut was crossed")
+            fast = bits(dec["fast"], n)
+            require(
+                set(dec["keep"]) == {"incomplete", "practical", "practical_solved5", "pressure0"},
+                "missing arm",
+            )
+            parent = bits(dec["keep"]["incomplete"], n)
+            for layer, values in dec["keep"].items():
+                y = bits(values, n)
+                require(
+                    not (y & ~ok).any() and not (parent & ~y).any(), "quality or parent was overwritten"
+                )
+                z = gated(y, edge, dt, 2)
+                sustained = gated(y & fast, edge, dt, 2)
+                if method == "base" and mode == "clean":
+                    np.testing.assert_array_equal(edge, current[take][1])
+                    np.testing.assert_array_equal(y, current[take][0][layer])
+                    np.testing.assert_array_equal(fast, mask(raw[take], "fast"))
+                parent_rule = r["variants"]["base"]
+                a = bits(parent_rule["keep"][layer], n)
+                prior_long = gated(a, bits(parent_rule["edge"], n), dt, 2)
+                if mode == "clean":
+                    before[take, method, layer] = (y, z)
+                source, source_long = before[take, method, layer]
+                rows.append(
+                    dict(
+                        panel=panel,
+                        take=take,
+                        mode=mode,
+                        quality=method,
+                        decision=layer,
+                        **structural(y, edge, dt),
+                        sustained=int(sustained.sum()),
+                        longer=int((z & ~prior_long).sum()),
+                        shortened=int((prior_long & ~z).sum()),
+                        gained=int((y & ~a).sum()),
+                        lost=int((a & ~y).sum()),
+                        edit_gain=int((y & ~source).sum()),
+                        edit_loss=int((source & ~y).sum()),
+                        edit_gain_long=int((z & ~source_long).sum()),
+                        edit_loss_long=int((source_long & ~z).sum()),
+                    )
+                )
+    require(not expected, "missing chain")
+    return dict(
+        doc_chain=rows, doc_chain_totals=by_group(rows, ("panel", "mode", "quality", "decision"))
+    )

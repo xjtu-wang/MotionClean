@@ -141,3 +141,27 @@ def test_rotation_hint_cannot_look_across_a_cut():
     assert angular_reversals(edited, z, cuts)[80]
     cuts[2::4] = True
     assert not angular_reversals(edited, z, cuts).any()
+
+
+def test_chain_swaps_only_quality_and_rebuilds_support():
+    from motionclean.gait_controls import sequence
+    from motionclean.tolerance_verify import compare
+    from scripts.document_chain import rebuild, settings
+
+    m = sequence("gravity", fps=30, stride=12, airtime=5).motion
+    n = len(m.frames)
+    original, reference = compare(m)
+    q, c = settings(m)["base"]
+    replay = rebuild(m, q, c)
+    np.testing.assert_array_equal(bits(replay["edge"], n), original.cuts)
+    for label, field in replay["keep"].items():
+        np.testing.assert_array_equal(bits(field, n), reference[label])
+    # Artificially move both a cut and a quality review into the same
+    # known good interval. Neither decision may be bypassed downstream.
+    assert reference["incomplete"][92]
+    q[92] = 1
+    c[94] = True
+    trial = rebuild(m, q, c)
+    assert bits(trial["edge"], n)[94] and not bits(trial["allowed"], n)[92]
+    assert all(not bits(field, n)[92] for field in trial["keep"].values())
+    assert (q[92], c[94]) == (1, True)

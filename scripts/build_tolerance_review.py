@@ -138,6 +138,7 @@ def render(tables, tracks, raw, run):
         "doc_foot",
         "doc_threshold_totals",
         "doc_new_locations",
+        "doc_chain_totals",
         "human_quality",
     ):
         content[name] = tables[name]
