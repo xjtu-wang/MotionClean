@@ -133,6 +133,15 @@ details{margin:22px 0}summary{cursor:pointer;color:var(--teal);font-weight:600}d
 <div class="sheet"><table id="alerts" aria-label="起落边界警示与长片损失"></table></div>
 <p class="micro">汇总五种测量方式，同一动作重复出现。表中“正常”和“冲突”只看已完整保留的案例。提示与目标相交至少一帧即计一次。后三列在原始四条 Run 上模拟屏蔽提示再重切，给出代价。实际未修改清洗输出。</p>
 <div class="list"><a href="boundary.csv">每条 Run 的代价</a><a href="followup_summary.csv">换相位复测</a><a href="followup_trials.csv">复测逐项明细</a></div>
+<h2>起落两次受力，哪种复查能保留正常动作？</h2>
+<p>仅改变重复受力检查。每个新缺口仍需通过保守档的其他保护，合并整段也要有解。将同一动作重测时的高度偏移与真实增加的外力分开计数。</p>
+<div class="settings">
+<label>采样组<select id="peakSet"><option value="load">首批</option><option value="followup">新相位复测</option></select></label>
+<label>测量偏移<select id="peakWave"><option value="clean">未扰动</option><option value="smooth_up" selected>慢，向上 3 毫米</option><option value="smooth_down">慢，向下 3 毫米</option><option value="rapid_up">快，向上 3 毫米</option><option value="rapid_down">快，向下 3 毫米</option></select></label>
+</div>
+<div class="sheet"><table id="peaks" aria-label="重复受力与起落误判"></table></div>
+<p class="micro">正常与额外受力单列，较大冲突指未扰动时逐轴修正下界超过 5 毫米。最后一列为不加测量误差的四条 Run。相邻支撑要求支撑峰有落脚证据、无接触时合力接近零。只改净空把本项的 1 毫米提升到 4 毫米。这三项均为事后复查。</p>
+<div class="list"><a href="peak_controls.csv">全部测量</a><a href="peak_source.csv">四条 Run 的变化</a></div>
 <h2>原试验放宽后新增的 5 个受力反例</h2>
 <p>每例另将采样时刻偏移 ±0.02、±0.20、±0.35 帧。固定脚印及起落两侧质心，分别测试正常运动和加力。条件间存在重复，不能视作独立抽样。</p>
 <div class="settings"><label>受力构造<select id="challenge"><option value="additive">保留原有起落受力</option><option value="phase">指定全部三点合力</option></select></label>
@@ -300,6 +309,19 @@ function force(){
 }
 listen("noise safety unit",stress)
 listen("challenge series",force)
+function peakPanel(){
+ const batch=val("peakSet"),key=val("peakWave")
+ const selected=data.peaks.filter(r=>r.panel===batch&&r.condition===key)
+ const labels={base:"原保守档",adjacent:"另查相邻支撑",offset:"只改净空",removed:"撤去重复受力检查"}
+ const originals=data.peakSource.filter(r=>r.condition==="clean")
+ table("peaks",["方案","正常完整 / 例","额外受力完整 / 例","其中较大冲突 / 例","新增受力帧","其中离地超 3 毫米","原片长段 / 秒"],Object.entries(labels).map(([k,name])=>{
+    const item=category=>selected.find(r=>r.arm===k&&r.category===category)
+    const count=category=>item(category).whole+" / "+item(category).cases
+    const frames=originals.filter(r=>r.arm===k).reduce((sum,r)=>sum+r.long_frames,0)
+    return row([name,count("zero"),count("nonzero"),count("beyond5"),item("nonzero").added,item("nonzero").added_above3,dur(frames)])
+ }))
+}
+listen("peakSet peakWave",peakPanel)
 function policy(){
  const setting=val("setting"),score=+val("rating"),mm=val("goalMm"),channel=val("stage"),all=val("subgroup")==="common"
  const arms=[["baseline","duplicate"],...primary.map(k=>[channel,k+"_"+mm]),["direct","constant_3"]]
@@ -315,7 +337,7 @@ function policy(){
    return row([named(k),...[r.ref_root_z_rms_mm,r.ref_joint_rms_mrad,r.goal_dz_rms_mm,r.goal_vel_rms_mm_s,r.command_rms_mrad,r.command_peak_mrad].map(x=>x.toFixed(3))])
  }))
 }
-listen("stage goalMm rating subgroup setting",policy)
+if($("policy"))listen("stage goalMm rating subgroup setting",policy)
 function show(key){
  for(const b of document.querySelectorAll("[data-tab]")){
    const active=b.dataset.tab===key
@@ -324,9 +346,9 @@ function show(key){
  }
 }
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{location.hash=b.dataset.tab})
-const route=()=>show(["pressure","risk","policy"].includes(location.hash.slice(1))?location.hash.slice(1):"source")
+const route=()=>show(Array.from(document.querySelectorAll("[data-tab]")).some(b=>b.dataset.tab===location.hash.slice(1))?location.hash.slice(1):"source")
 window.addEventListener("hashchange",()=>{route();scrollTo(0,0)})
-source();timing();stability();stress();loadPanel();alerts();force();policy();route()
+source();timing();stability();stress();loadPanel();alerts();peakPanel();force();if($("policy"))policy();route()
 document.body.dataset.ready="true"
 </script>
 </body>

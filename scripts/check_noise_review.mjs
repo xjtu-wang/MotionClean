@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {writeFileSync} from "node:fs"
 import {join,resolve} from "node:path"
 import {checkOffline} from "./offline_browser.mjs"
-const page=resolve("evidence/lafan/run-noise/index.html")
+const page=resolve(process.argv[2]||"evidence/lafan/run-noise/index.html")
 const work=resolve(".work/noise-browser")
 await checkOffline(page,work,async({send,ev,until,errors,delay})=>{
   await until("document.body?.dataset.ready==='true'")
@@ -86,6 +86,18 @@ await checkOffline(page,work,async({send,ev,until,errors,delay})=>{
   await choose("alertTier","pressure0")
   await ev("$('alertTier').scrollIntoView()")
   await snap("alerts")
+  assert.equal(await combinations("peakSet peakWave","risk","peakPanel"),10)
+  await choose("peakWave","smooth_up")
+  await ev("$('peakSet').scrollIntoView()")
+  await snap("peaks");await snap("peaks-phone",390,844)
+  assert.equal((await values("peaks",1))[1],await ev("data.peaks.filter(r=>r.category==='zero'&&r.panel===val('peakSet')&&r.arm==='base'&&r.condition===val('peakWave')).map(r=>r.whole+' / '+r.cases)[0]"))
+  if(!await ev("!!$('policy')")){
+    assert.equal(await ev("document.querySelectorAll('[data-tab]').length"),3)
+    assert.equal(await ev("data.pairs.length + data.all.length + data.features.length"),0)
+    assert.deepEqual(errors,[])
+    console.log("Source-only views and 534 settings checked offline.")
+    return
+  }
   await open("policy")
   const checkRating=async()=>{
     const side=await ev("data.pairs.find(r=>r[0]===val('setting')&&r[1]===val('stage')&&r[2]==='raised_'+val('goalMm'))")
@@ -108,5 +120,5 @@ await checkOffline(page,work,async({send,ev,until,errors,delay})=>{
   await snap("policy");await snap("policy-phone",390,844)
   assert.equal(await combinations("goalMm stage setting rating subgroup","policy","policy"),32)
   assert.deepEqual(errors,[])
-  console.log("All four views and 556 settings checked offline.")
+  console.log("All four views and 566 settings checked offline.")
 })

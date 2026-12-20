@@ -15,12 +15,21 @@ def compact(rows, columns):
     return [[r[name] for name in columns.split()] for r in rows]
 
 
-def render(tables):
+def render(tables, *, source_only=False):
     page = Path(__file__).with_name("noise_review.html").read_text(encoding="utf-8")
     require(page.count("__MEASUREMENTS__") == 1, "invalid noise template")
-    arms = [r for r in tables["paired"] if r["take"] == "all" and r["base_condition"] == "clean"]
-    trials = [r for r in tables["common"] if r["take"] == "all"]
-    require(len(arms) == 44 and len(trials) == 46, "incomplete policy panel")
+    if source_only:
+        arms = trials = []
+        require("paired" not in tables, "unexpected policy data")
+        # Keep the source-only page entirely free of absent file links.
+        i = page.index('<section id="policy"')
+        page = page[:i] + page[page.index("</section>", i) + len("</section>") :]
+        i = page.index('<button data-tab="policy"')
+        page = page[:i] + page[page.index("</button>", i) + len("</button>") :]
+    else:
+        arms = [r for r in tables["paired"] if r["take"] == "all" and r["base_condition"] == "clean"]
+        trials = [r for r in tables["common"] if r["take"] == "all"]
+        require(len(arms) == 44 and len(trials) == 46, "incomplete policy panel")
     total = [dict(r, take="all") for r in tables["source"]]
     labels = "condition gate take kept clips short long_clips long_frames entered_long left_long direct fragmented sustained"
     same = [dict(r, take="all") for r in tables["crossed"]]
@@ -35,7 +44,9 @@ def render(tables):
         source=compact(total + tables["by_take"], labels),
         profiles=compact(tables["signals"], "condition rms_mm rms_g mean_mm"),
         cross=compact(cross, "condition gate take clean labels poses both"),
-        features=tables["features"],
+        features=[] if source_only else tables["features"],
+        peaks=tables["peak_controls"],
+        peakSource=tables["peak_source"],
         pairs=compact(
             arms, "setting stage condition trials shared left_ok right_ok lost gained " + metric
         ),

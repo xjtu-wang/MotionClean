@@ -402,3 +402,87 @@ def test_second_phase_panel_has_distinct_timing():
     assert set(s[3] for s in later).isdisjoint(first)
     for group in range(48):
         assert tuple(s[1] for s in later if s[-1] == group) == KINDS
+
+
+def test_source_only_mode_skips_the_policy_log(tmp_path, monkeypatch):
+    import scripts.build_noise_report as report
+
+    monkeypatch.setattr(report, "COUNTS", dict(synthetic=1, meta=1, track=1, probe=1))
+    (tmp_path / "synthetic.jsonl").write_text('{"kind":"test"}\n')
+    assert dict(report.measurements(tmp_path, source_only=True)) == {"synthetic": [{"kind": "test"}]}
+    with pytest.raises(FileNotFoundError):
+        dict(report.measurements(tmp_path))
+    with pytest.raises(ValueError, match="incomplete audit"):
+        report.assemble({"synthetic": [{}], "meta": [{}]}, source_only=True)
+
+
+def test_rechecking_contact_peaks_preserves_load_conflicts():
+    from types import SimpleNamespace
+
+    from motionclean.gait_bounds import pressure
+    from scripts.noise_peaks import review_peaks
+
+    n = 7
+    off = np.zeros(n, bool)
+    t = SimpleNamespace(
+        contact=np.array([1, 1, 1, 0, 1, 1, 1], bool),
+        low=np.full(n, 0.003),
+        cuts=off,
+        f=dict(dt=1 / 30, quality=np.zeros(n), valid=~off),
+    )
+    q = np.zeros((n, 3))
+    q[[2, 4], 2] = 1.7
+    original = pressure(t, q)["spaced"]
+    assert np.flatnonzero(original).tolist() == [2, 3, 4]
+
+    def expected(allow=True, *, warning=off):
+        marks = review_peaks(t, q, original, warning)
+        assert marks["base"].sum() == 3
+        assert marks["adjacent"].sum() == (0 if allow else 3)
+        assert not marks["removed"].any()
+        return marks["offset"]
+
+    assert not expected().any()
+    expected(False, warning=original)
+    q[3, 2] = 0.35
+    expected(False)
+    q[3, 2] = 0
+    t.contact[2] = False
+    expected(False)
+    t.contact[2] = True
+    t.low[:] = 0.00401
+    assert expected(False).sum() == 3
+    t.cuts = off.copy()
+    t.cuts[3] = True
+    assert not pressure(t, q)["spaced"].any()
+
+
+def test_paired_review_reopens_only_after_complete_solve():
+    from motionclean.tolerance_controls import cases
+    from scripts.noise_contacts import additive
+    from scripts.noise_loads import shifted
+    from scripts.noise_peak_tables import replay
+    from scripts.noise_peaks import study
+    from scripts.tolerance_inputs import bits
+
+    job = next(j for j in cases() if j[:2] == ("forces", "zero"))
+    m, zone, _ = additive(*job[1:])
+    record = study(shifted(m, zone, "smooth_up"))
+    n = len(zone)
+    masks = replay(record, record["masks"]["base"], record["edge"], n)
+    assert bits(record["echo"], n)[zone].all()
+    assert not masks["base"][zone].any()
+    assert masks["adjacent"][zone].all()
+    with pytest.raises(ValueError, match="starting mask"):
+        replay(record, record["masks"]["adjacent"], record["edge"], n)
+
+
+def test_bridge_annotations_are_optional_for_source_replay(tmp_path, monkeypatch):
+    from scripts import document_examples
+
+    monkeypatch.setattr(document_examples, "DEST", tmp_path / "run-tolerance")
+    assert document_examples.bridge_checks()(1, "example", 2, 3, []) == {}
+    # A partially installed audit must not be mistaken for a complete one.
+    (tmp_path / "run-noise").mkdir()
+    with pytest.raises(FileNotFoundError):
+        document_examples.bridge_checks()

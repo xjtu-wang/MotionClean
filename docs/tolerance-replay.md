@@ -153,3 +153,97 @@ python -m scripts.build_tolerance_report --folder "$W/publish" --check
 ```
 
 [打包脚本](../scripts/tolerance_inputs.py)核对每一份记录数。只保存源帧区间、判定掩码、几何与受力指标、策略误差和配置摘要。每个数值文件是一行一条 JSON，使用 XZ 压缩。十六个 `doc-` 文件来自文档交叉与质量干预，十个为跑步和质心核验，十三个 `g1-` 文件用于回放与几何归因。完整离线报告可复核已发生的结果。改变任一算法或姿态后，应基于对应原始输入重算。
+
+## 7. 相同位移的排列、方向与误差位置
+
+[各干预的含义与适用条件](run-noise.md)
+
+第 7 节的数值结果留在本机工作区，代码仓库只提供复算程序。安装了对应数值归档时，使用第 1 节的虚拟环境即可核对。首次运行请先按下方步骤生成归档。浏览器检查额外需要 Node.js 与 Chromium。两个页面都可断网查看。
+
+```bash
+python -m scripts.build_tolerance_report --check
+python -m scripts.build_noise_report --check
+node scripts/check_noise_review.mjs
+```
+
+### 重新计算源动作与已知物理条件
+
+沿用第 2 节的原始库路径 `$L`，从工程根目录运行。清洗过程不读取策略结果。下列各程序独立输出数值，重建时会核对源摘要、原有遮罩、成对的时钟、条件与条数。工作进程数可以调小。
+
+```bash
+mkdir -p .work
+N=$(mktemp -d .work/noise-paired.XXXXXXXX)
+python -m scripts.run_noise_source "$L" --workers 8 > "$N/source.jsonl"
+python -m scripts.run_noise_source "$L" --cross --workers 8 > "$N/cross.jsonl"
+python -m scripts.noise_contacts "$L" > "$N/contacts.jsonl"
+python -m scripts.noise_contacts "$L" --additive > "$N/additive.jsonl"
+python -m scripts.noise_controls --workers 8 > "$N/superposed.jsonl"
+python -m scripts.noise_drift "$L" --workers 8 > "$N/drift.jsonl"
+python -m scripts.noise_bridges "$L" --workers 16 > "$N/bridges.jsonl"
+python -m scripts.noise_loads --workers 16 > "$N/loads.jsonl"
+python -m scripts.noise_repair --workers 2 > "$N/repair.jsonl"
+python -m scripts.noise_boundary "$L" "$N" > "$N/boundary.jsonl"
+python -m scripts.noise_heldout --workers 16 > "$N/heldout.jsonl"
+python -m scripts.noise_peaks "$L" --workers 16 > "$N/peaks.jsonl"
+```
+
+- `source` 按 4 条录制各算 28 种情况。`cross` 对慢、快、打乱的 3 毫米偏移交叉替换质量判定与姿态。两种干预位置在合并报告时与原始端点逐项核对。
+- `contacts` 将原片 24 组接回及其 38 个断口分别求解，另重放新增的五个受力反例。`additive` 保留正常起落的受力贡献，两个实验分别保存。解的数值预算指每个坐标轴上的质心修正量。
+- `superposed` 记录 146 个场景的六种观测。`drift` 另外检查同步升降、脚高差异和能产生相同观测的两种真实动作。
+- `bridges` 对每个位置单独修改整条录制，分别放入四种测量偏移。重新生成第 2 节的 `--bridges` 私有回放可在未改动的姿态下方查看对应位置的四次结果及四种支撑时间假设。
+- `loads` 先生成 48 组重力运动及对应的 384 个受力对照。水平转向或反转时同时调整双腿的三维姿态，验证脚踝、脚尖的三个坐标与配对重力轨迹一致，并回代验证质心差分。随后才对每份动作分别加四种测量偏移，保留原始测量作对照。总计 2,160 个副本，不涉及策略。
+- `repair` 独立使用已知支撑时间，求出每份副本在位移误差加入前和加入后，逐轴质心的最小修正区间。窗口为真实离地段前后各加 0.10 秒，使用 16 面摩擦锥近似和每间隔六等分。真值和解不传回清洗模块。
+- `boundary` 读取前面的 `source.jsonl` 和 `loads.jsonl`，逐帧查竖向差分冲突，只输出疑点掩码。`heldout` 用种子 410293 生成新的采样相位，重复 48 组、四种受力与正常对照，记录同一套提示。
+
+- `peaks` 固定保守档所有既有决定，只让一项重复受力检查参与消融。比较去除、净空门槛放宽与两端均有明确支撑的条件复核。每个提议仍需局部与整段求解，保留原始切边。只以控制波形标记比较结果，不把真起落时间传入筛查。
+
+### 仅查看人体源数据
+
+到此可直接生成独立的三页对照。不需要策略、机器人、重映射环境或旧的配对日志。使用一个空的结果目录。两种报告共享源侧表。重新校验时也要提供 `--source-only`。
+
+```bash
+OUT="$N/source-review"
+python -m scripts.build_noise_report --source-only --from-run "$N" --folder "$OUT"
+python -m scripts.build_noise_report --source-only --folder "$OUT" --check
+node scripts/check_noise_review.mjs "$OUT/index.html"
+```
+
+### 可选的同条件回放
+
+沿用第 5 节的路径和设备设置。此项使用已冻结的权重。策略输入对照只读未扰动的状态历史。实际闭环回放则各自演化，用两份目标分别评分，并保存原样重复。不启动优化器。
+
+```bash
+: "${CUDA_VISIBLE_DEVICES:?select one idle device}"
+PYTHONPATH="$PWD:$G:$G/GMR-headless:$B/src" PYTHONDONTWRITEBYTECODE=1 MUJOCO_GL=egl \
+    "$G/.venv-gmr/bin/python" -u -m scripts.run_noise_policy \
+    --archive "$L" --checkpoint "$C" --history "$H" \
+    --workers 4 --trials 10 > "$N/paired.log"
+```
+
+若本地已有第 7 节的数值归档，只需重建源侧对照，可用同一实验里已归档的后验数值。只允许重放相同条件，不能在改动动作、取窗或目标后沿用旧回放。此命令在没有新日志时才使用。
+
+```bash
+python - "$N" <<'PY'
+import json
+import sys
+from pathlib import Path
+from scripts.build_noise_report import FOLDER
+from scripts.tolerance_inputs import load
+
+with (Path(sys.argv[1]) / "paired.log").open("x") as f:
+    for name in ("meta", "track", "probe"):
+        for row in load(FOLDER, name):
+            print(name.upper(), json.dumps(row, separators=(",", ":")), file=f)
+PY
+```
+
+### 加入策略后验后的汇总与自检
+
+```bash
+# 全部数值留在本地。原目录存在时请给新实验选择空目录。
+OUT=evidence/lafan/run-noise
+python -m scripts.build_noise_report --from-run "$N" --folder "$OUT"
+python -m scripts.build_noise_report --folder "$OUT" --check
+```
+
+表格以两个分母记录结果。源运动按原片时钟保留或丢失的区间计，窗口内的两秒要求在窗口里重新切段。策略比较以同窗同一随机条件配对，分别给出共同完成的两组和全部输入共同完成的子集。数值复核只确认记录可重建。重新调用仿真时应重新计算配对差异。
