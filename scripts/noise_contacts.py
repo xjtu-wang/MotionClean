@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial.transform import Rotation
 
 from motionclean.gait_controls import sequence
 from motionclean.gait_dynamics import required
@@ -25,6 +26,7 @@ from motionclean.kinematics import com_prior
 from motionclean.lafan import load, members
 from motionclean.run_flight import trace
 from motionclean.run_gait_report import long_mask
+from motionclean.scene_controls import _motion
 from motionclean.tolerance_controls import cases, control, forces
 from motionclean.tolerance_verify import compare, pressure_check
 from scripts.run_tolerance_tracker import SOURCE
@@ -119,6 +121,49 @@ def clips(archive):
             yield dict(panel="clip", group=g, take=take, start=a, end=b, bounds=complete, gaps=gaps)
 
 
+def _fixed_feet(reference, translated, air, hz):
+    """Match all three COM coordinates while fixing both feet, also during flight.
+
+    The original planar IK translates the entire body in X during side loads.
+    Tilt each two-link bending plane about Y to reach the original ankle and
+    undo that tilt at the ankle. Only the open flight samples may change.
+    """
+    keep = np.flatnonzero(air)
+    goal = com_prior(translated)[air]
+    raw = translated.raw[air].copy()
+    channels = [(node.name, key) for node in reference.nodes for key in node.channels]
+    legs = []
+    for side in ("Left", "Right"):
+        hip = reference.names.index(side + "Hip")
+        ankle = reference.names.index(side + "Ankle")
+        leg = reference.xyz[air, ankle] - reference.nodes[hip].offset
+        ids = [channels.index((side + joint, "Zrotation")) for joint in ("Hip", "Knee", "Ankle")]
+        legs.append((leg, *ids))
+    for _ in range(28):
+        for leg, hip, knee, ankle in legs:
+            dx, dy, dz = (leg - raw[:, :3]).T
+            reach = np.hypot(dx, dz)
+            angle = np.arctan2(-dx, -dz)
+            theta = np.arctan2(dy, reach)
+            length = np.hypot(dy, reach) / 0.86
+            if (length >= 1).any():
+                raise ValueError("fixed feet unreachable")
+            phi = np.arccos(length)
+            r = Rotation.from_euler("YX", np.column_stack([angle, theta + phi]))
+            raw[:, hip : hip + 3] = r.as_euler("ZXY", degrees=True)
+            raw[:, knee + 1] = np.rad2deg(-2 * phi)
+            raw[:, ankle + 1 : ankle + 3] = np.rad2deg(np.column_stack([phi - theta, -angle]))
+        delta = goal - com_prior(_motion(reference, reference.nodes, raw, hz))
+        if np.max(np.abs(delta)) < 1e-12:
+            break
+        raw[:, :3] += delta
+    values = reference.raw.copy()
+    values[keep] = raw
+    result = _motion(reference, reference.nodes, values, hz)
+    np.testing.assert_allclose(com_prior(result)[air], goal, rtol=0, atol=1e-12)
+    return result
+
+
 def additive(kind, hz, phase, gap, airtime, idx):
     """Keep the genuine support contributions to sampled acceleration at the two ends."""
     c = sequence(
@@ -147,7 +192,13 @@ def additive(kind, hz, phase, gap, airtime, idx):
     if kind == "zero":
         y = c.motion
     else:
-        y = prescribe(c, q + forces(kind, len(q), idx)).motion
+        load = forces(kind, len(q), idx)
+        y = prescribe(c, q + load).motion
+        if np.any(load[:, 0]):
+            y = _fixed_feet(c.motion, y, t, hz)
+        np.testing.assert_allclose(
+            required(com_prior(y)[i - 1 : j + 2], y.dt), q + load, rtol=0, atol=2e-7
+        )
         for name in ("LeftAnkle", "RightAnkle", "LeftAnkle_tip", "RightAnkle_tip"):
             p = c.motion.names.index(name)
             np.testing.assert_allclose(y.xyz[:, p], c.motion.xyz[:, p], rtol=0, atol=1e-8)
