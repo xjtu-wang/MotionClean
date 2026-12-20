@@ -9,3 +9,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 .env*
+
+# Locally generated paired source and controller measurements.
+/evidence/lafan/run-noise/
+/docs/run-noise-results.md

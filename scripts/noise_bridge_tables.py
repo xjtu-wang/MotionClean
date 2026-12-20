@@ -125,3 +125,36 @@ def bridges(records):
                 )
             )
     return dict(bridge_trials=table, bridge_summary=summary)
+
+
+def joint_evidence(checks, trials):
+    """Require the same original take and interval when cross-referencing two tests.
+
+    Support limits refer to the unedited clip. A simultaneous multi-gap edit
+    was never run, so the perturbation counts refer to separate replays.
+    """
+    by_group = defaultdict(list)
+    for r in trials:
+        if r["group"]:
+            by_group[r["group"]].append(r)
+    result = []
+    for c in checks:
+        inside = by_group[c["group"]]
+        require(
+            len(inside) == c["gaps"] * len(PANEL)
+            and all(
+                (r["take"], r["clip_start"], r["clip_end"]) == (c["take"], c["start"], c["end"])
+                for r in inside
+            ),
+            "wrong interval for perturbations",
+        )
+        result.append(
+            dict(
+                **c,
+                replicas=len(inside),
+                connected=sum(x["connected"] for x in inside),
+                in_long=sum(x["in_long"] for x in inside),
+                intact=sum(x["intact"] for x in inside),
+            )
+        )
+    return result

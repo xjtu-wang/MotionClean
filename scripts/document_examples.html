@@ -59,6 +59,15 @@ canvas{display:block;width:100%;height:clamp(290px,33vh,385px);cursor:grab;touch
 #stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #dce3e1;gap:16px;padding:11px 18px}
 #stats small{font-size:12px;display:block;color:var(--muted)}
 #stats b{font-size:17px;font-weight:500}
+#checks{border-top:1px solid #dce3e1;padding:12px 18px 16px;font-size:13px}
+#checks b{font-size:15px;font-weight:550}
+#checks p{margin:6px 0;color:var(--muted)}
+#checks ul{margin:4px 0 14px;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+#checks li{border-left:3px solid #d6b76b;display:grid;gap:2px;background:#f6f7f4;padding:7px 10px}
+#checks li.stable{border-color:#19796e}
+#checks li small{font-size:12px;color:var(--muted)}
+#checks strong{font-weight:550}
+#checks a{color:#146b5d}
 footer{color:var(--muted);font-size:13px;padding-top:4px}
 @media(max-width:980px){aside{display:none}main{grid-template-columns:minmax(0,1fr);gap:15px}#mobile{display:block;width:100%}}
 @media(max-width:650px){body>header>div,main,footer{padding:10px 13px}main{gap:10px}.views{grid-template-columns:1fr}figure+figure{border-left:0;border-top:1px solid #32505c}canvas{height:256px}#zoom{height:205px}.buttons{gap:7px}.buttons button,.buttons select{padding:5px 9px}#stats{grid-template-columns:1fr 1fr;gap:8px}#stats.evidence{grid-template-columns:1fr 1.4fr}#stats:not(.evidence) section:last-child{grid-column:span 2}.timeline{padding:0 10px 10px}#note{font-size:14px}#track{margin-left:77px}#track span{left:-77px;font-size:12px}#pos{font-size:14px}}
@@ -82,6 +91,15 @@ footer{color:var(--muted);font-size:13px;padding-top:4px}
 <div class="legend line"><span><i style="background:#19796e"></i>保留</span><span><i style="background:#d4ddd9"></i>不留或送审</span><span><i style="background:#3f4c53;width:2px"></i>切边</span><span><i style="background:#faac4550;border:1px dashed #ce6c2e"></i>事件区间</span><span id="editInfo"></span></div>
 </div>
 <div id="stats"></div>
+<div id="checks" hidden>
+<b id="checkTitle"></b>
+<p>画面显示原片。下列每次只在这一处加一秒高度偏移，各自从整条录制重算。接通后，动作仍可能因另一处断开而不足两秒。</p>
+<ul id="offsets"></ul>
+<b>更换支撑假设后，5 毫米的质心预算够吗？</b>
+<p>按整段和各缺口两侧的合力检验取最大。区间为逐轴所需修正量的下界与上界，单位为毫米。改变假设不会修改上方回放。</p>
+<ul id="certificates"></ul>
+<a href="../../evidence/lafan/run-noise/index.html#pressure">查看全部 24 组及其他误差预算 ↗</a>
+</div>
 </div>
 </section>
 </main>
@@ -99,6 +117,7 @@ if(bridges){
  document.title="跑步断口复核 · MotionClean"
  $("footer").textContent="每组保留整段上下文，零基帧号，右端不含。网格放在当前拟合平面。足高取双侧脚尖和估计脚跟中的最低值，范围来自九种足部几何。竖向需求取三帧质心差分，载荷提示与接触均为模型估计。整段上界只约束平动，不能证明真实接触或全身力矩可行。蓝条逐帧显示骨盆速度，持续快跑要求连续满两秒。"
  $("stats").className="evidence"
+ $("checks").hidden=!list[0].bridges.tests
 }
 function show(i,part=0){
  pause();active=i;m=list[i];camera=m.angle+.29
@@ -107,6 +126,19 @@ function show(i,part=0){
  if(m.bridges){
    const gap=m.bridges.gaps[part]
    m.lo=gap[0];m.hi=gap[1];m.focus=gap[2]
+   if(m.bridges.tests){
+   $("checkTitle").textContent="断口 ["+m.lo+", "+m.hi+") 偏 3 毫米后，较宽档还能接通吗？"
+   const profiles=["慢，向上","慢，向下","快，向上","快，向下"]
+   const calendars=["仅识别触点","额外支撑限 ±3 毫米","同脚稳定邻点","邻点支撑时间缩半"]
+   $("offsets").innerHTML=m.bridges.tests[part].map(([joined,long,intact,strict],j)=>{
+     const result=intact?"原段完整":long?"仍有长片":joined?"仅接成短片":"未接通"
+     return '<li class="'+(intact?"stable":"")+'"><small>'+profiles[j]+'</small><strong>'+result+'</strong><small>保守档'+(strict?"也接通":"未接通")+'</small></li>'
+   }).join("")
+   $("certificates").innerHTML=m.bridges.bounds.map(([lo,hi],j)=>{
+     const result=hi<=5?"有解":lo>5?"超限":"未定"
+     return '<li class="'+(hi<=5?"stable":"")+'"><small>'+calendars[j]+'</small><strong>'+result+'</strong><small>'+lo.toFixed(5)+' – '+hi.toFixed(5)+'</small></li>'
+   }).join("")
+   }
    jump.append("跳转断口")
    m.bridges.gaps.forEach(([l,r],j)=>{
       const b=document.createElement("button")

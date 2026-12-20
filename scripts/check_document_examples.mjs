@@ -56,6 +56,10 @@ await checkOffline(join(work,"bridges.html"),work,async({ev,send,until,errors,de
       await ev("$('jump').children["+j+"].click()")
       assert(await ev("m.lo===m.start+k && m.lo===m.bridges.gaps["+j+"][0]"))
       assert(await ev("!m.traces.pressure0.keep.slice(k,m.hi-m.start).some(Boolean) && m.traces.load.keep.slice(k,m.hi-m.start).some(Boolean)"))
+      if(await ev("!!m.bridges.tests")){
+      assert(await ev("!$('checks').hidden && $('offsets').children.length===4 && $('certificates').children.length===4 && $('checkTitle').textContent.includes('['+m.lo+', '+m.hi+')')"))
+      assert(await ev("$('offsets').querySelectorAll('.stable').length===m.bridges.tests["+j+"].filter(t=>t[2]).length"))
+      }else assert(await ev("$('checks').hidden"))
       assert(await ev("m.traces.practical_solved5.keep.every(Boolean) && $('stats').children.length===4"))
       assert(!await ev("/undefined|NaN|Infinity/.test(document.body.innerText)"))
       await ev("$('forth').click();$('key').click()")
@@ -66,8 +70,9 @@ await checkOffline(join(work,"bridges.html"),work,async({ev,send,until,errors,de
   assert.equal(n,38)
   await ev("location.hash='1-3'")
   await until("m.lo===6454 && k===83")
-  for(const [name,width,height] of [["bridges",1340,1090],["bridges-phone",360,1040]]){
+  for(const [name,width,height] of [["bridges",1340,1090],["bridges-phone",360,1040],["certainty",1280,750],["certainty-phone",365,900]]){
     await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false})
+    if(name.startsWith("certainty"))await ev("$('checks').scrollIntoView()")
     await delay(140)
     assert(await ev("document.documentElement.scrollWidth<=innerWidth"),"overflow "+name)
     const {data}=await send("Page.captureScreenshot",{format:"png"})

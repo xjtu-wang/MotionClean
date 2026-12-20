@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MotionClean · 同样的毫米误差</title>
+<style>
+:root{--navy:#142f39;--ink:#173641;--muted:#47636a;--teal:#006b60;--coral:#ab432a;--cream:#f7f6f0;--line:#c9d3d0;--aqua:#e3f3ee}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.65 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main,.wrap{max-width:1320px;margin:auto;padding-inline:clamp(15px,4.2vw,64px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3.2vw,39px);line-height:1.32;letter-spacing:-.03em}h2{font-size:20px;margin:28px 0 10px;line-height:1.4}h3{font-size:17px}p{max-width:73em}p+p{margin-top:6px}
+small,.sub,.micro,footer{color:var(--muted);font-size:13px}.sub{font-size:15px;margin:9px 0 17px}.micro{margin:7px 0}
+header{background:var(--navy);color:#fff}.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding-block:16px;border-bottom:1px solid #46616a}
+a{color:#006257;text-underline-offset:3px}header a{color:#d3e5e5;font-size:14px}.brand{display:flex;align-items:center;gap:11px;font-weight:bold;font-size:18px}.brand svg{width:35px;height:26px}
+nav{display:flex;gap:clamp(16px,3.4vw,53px)}
+button,select{color:var(--ink);font:inherit;background:#fff;cursor:pointer;border:1px solid #91aaa8;min-height:40px;max-width:100%;border-radius:4px;padding:6px 11px}
+button:hover,select:hover{border-color:var(--teal)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #f49e3d;outline-offset:2px}
+nav button{background:none;color:#bfd6da;border:none;border-bottom:4px solid transparent;border-radius:0;padding:13px 0 11px;font-weight:600}
+nav button:hover,nav button[aria-pressed=true]{border-color:#8ce0ca;color:#fff}
+main{padding-block:28px 52px}.over{font-size:13px;letter-spacing:.05em;font-weight:700;color:var(--teal);margin:0 0 5px}
+.settings{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:16px 0}
+label{display:grid;gap:3px;color:var(--muted);font-size:13px;max-width:100%}label select{font-size:15px;min-width:115px}
+.status{padding:11px 16px;border-left:4px solid var(--teal);background:var(--aqua);margin:15px 0;font-size:15px}
+.status strong{font-size:18px} .loss{color:var(--coral)}.gain{color:var(--teal)}
+.sheet{overflow:auto;background:white;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;text-align:right;white-space:nowrap;width:100%;font:inherit;font-size:14px}
+td,th{padding:10px 14px;border-bottom:1px solid #dae1df;text-align:right}th{color:#425d65;background:#eff2ef;font-size:13px;font-weight:600}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white;z-index:1;box-shadow:1px 0 var(--line)}
+th:first-child{background:#eff2ef}tr:last-child td{border-bottom:none}
+tr.current td,tr[data-k]:hover td{background:#e8f4ee}tr.current td:first-child{box-shadow:inset 4px 0 var(--teal)}
+.pick{border:0;background:none;padding:5px 3px;color:var(--teal);min-height:30px;text-decoration:underline;text-underline-offset:4px}
+.flow td{padding-block:7px}.flow svg{display:block;width:clamp(142px,18vw,250px);height:44px}
+.num{font-size:18px;font-weight:650}.plot{display:grid;gap:6px}.plot i{display:block;height:4px;width:100%;border-radius:3px;background:#d3e0dd;overflow:hidden}.plot i span{display:block;height:100%;background:#097e6f}
+.note{background:#fff;border:1px solid var(--line);border-radius:6px;padding:19px;margin:12px 0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:12px}.pair>*{min-width:0}
+.balance{display:flex;flex-wrap:wrap;gap:20px;margin-top:10px}
+.balance div{min-width:95px}.balance b{font-size:24px;line-height:1.35;display:block}.list{margin:8px 0 3px;display:flex;flex-wrap:wrap;gap:8px 17px;font-size:14px}
+details{margin:22px 0}summary{cursor:pointer;color:var(--teal);font-weight:600}details .sheet{margin-top:9px}footer{margin:36px 0 0;border-top:1px solid var(--line);padding-top:16px}
+.label{padding:3px 7px;border-radius:3px;background:#f4e1c3;color:#6c4210}
+@media(max-width:770px){
+ main{padding-top:20px}.bar{padding-block:10px}nav{justify-content:space-between;gap:6px}nav button{font-size:14px;padding:10px 0}
+ .settings{gap:8px 12px;margin-bottom:12px}label select{font-size:14px;min-width:82px}
+ .pair{grid-template-columns:1fr;gap:0}.note{margin:6px 0;padding:13px}
+ td,th{padding:8px}.flow svg{width:135px}.num{font-size:16px}
+ .status{font-size:14px;padding:10px 12px}.balance{gap:12px}.balance b{font-size:20px}
+ .sheet:after{content:"可以左右滑动查看其余列";display:block;text-align:left;color:var(--muted);font-size:12px;position:sticky;left:0;background:#eef3f0;padding:5px 9px}
+}
+@media(max-width:390px){nav button{font-size:13px}.bar{gap:0 11px}.brand{font-size:16px}.brand svg{width:27px}header a{font-size:12px}.settings label{flex:auto}.flow svg{width:112px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="bar">
+<div class="brand"><svg viewBox="0 0 42 28" fill="none" aria-hidden="true"><path stroke="#82decb" stroke-width="2.7" stroke-linejoin="round" d="M1 17h8l5-13 7 21 6-17 4 9h10"/></svg>MotionClean</div>
+<a href="../run-tolerance/index.html">回到两版过滤对照 ↗</a></div>
+<nav aria-label="复核内容"><button data-tab="source" aria-pressed="true">源片连续性</button><button data-tab="pressure" aria-pressed="false">接触假设</button><button data-tab="risk" aria-pressed="false">反例与代价</button><button data-tab="policy" aria-pressed="false">策略后验</button></nav>
+</div></header>
+<main>
+<section id="source">
+<div class="over">LAFAN1 &nbsp; / &nbsp; 4 条 Run &nbsp; / &nbsp; 28,960 帧</div>
+<h1>同样偏 <span id="mmTitle">3</span> 毫米，会少多少连续动作？</h1>
+<p class="sub">在 48 个位置使用同样一组竖向偏移。前 3 种只改变出现顺序，后 2 种只改变方向。整条重新清洗后，按原始时钟统计连续满 2 秒的片段。</p>
+<div class="settings">
+<label>偏移峰值<select id="mm"></select></label>
+<label>过滤方案<select id="tier"></select></label>
+<label>原始录制<select id="take"></select></label>
+</div>
+<div id="sourceIntro" class="status" aria-live="polite"></div>
+<div class="sheet"><table class="flow" id="effects" aria-label="误差波形与长片覆盖"></table></div>
+<div class="micro">选择波形名称查看分解。波形显示第一个采样窗口的 4 秒，虚线为零。加速度按注入量做三点差分后取均方根，以重力加速度 g 为单位。持续快跑要求连续 2 秒每帧均达到 2 m/s。</div>
+<div class="pair">
+<div class="note" id="account"></div>
+<div class="note" id="cause"></div></div>
+<div id="detail"></div>
+<div class="list"><a href="source.csv">全体计数</a><a href="by_take.csv">分录制</a><a href="crossed.csv">两层交叉</a><a href="signals.csv">波形量纲</a></div>
+</section>
+<section id="pressure" hidden>
+<div class="over">38 处缺口 &nbsp; / &nbsp; 24 组长片</div>
+<h1>同一段跑步，支撑时刻改变了多少结论？</h1>
+<p class="sub">只看较宽档比保守档多出的长片。逐个缺口连同相邻样本求解，再对整段求解。每次可以有不同解，每次都要满足相同的误差预算。</p>
+<div class="settings">
+<label>质心每轴最大修正<select id="budget"><option>3</option><option>4</option><option selected>5</option></select></label>
+<label>查看支撑假设<select id="calendar"></select></label>
+</div>
+<div id="pressureIntro" class="status"></div>
+<div class="sheet"><table id="timing" aria-label="支撑时间的敏感性"></table></div>
+<p class="micro">有解表示在该假设下可以构造平移合力。下界已经超限才记为超限。上下界跨过预算时，保留未定。此项不检验关节力矩，不能单独证明接触真实。</p>
+<h2>缺口正中偏 3 毫米，原来接好的位置还能连上吗？</h2>
+<p class="micro">每次只改一个位置，连续一秒内只向上或只向下。快慢两种曲线的 31 个值相同、排列不同，峰值均在缺口中点。重算整条录制。这里固定原两档规则，不随上方的支撑假设切换。</p>
+<div class="settings">
+<label>原有长片中的缺口<select id="batch"><option value="practical_solved5">较宽档新增的 38 处</option><option value="pressure0">保守档接回的 71 处</option></select></label>
+<label>查看副本<select id="testMode"><option value="smooth_up">慢升降，向上</option><option value="smooth_down">慢升降，向下</option><option value="rapid_up">快升降，向上</option><option value="rapid_down">快升降，向下</option></select></label>
+</div>
+<div class="sheet"><table id="stability" aria-label="逐一扰动后的完整性"></table></div>
+<p class="micro">接通要求整个缺口和紧邻两侧连续保留。仍在长片要求这段连续保留满两秒。原段完整要求原长片从头到尾都保留且未切开。只要一个缺口失去连续性，同一段内其他位置也可能掉出长片。</p>
+<details id="examine"><summary id="explain"></summary>
+<div class="sheet"><table id="gapTrial" aria-label="逐缺口的扰动结果"></table></div>
+<p class="micro">未接通时只显示第一个未通过的阶段。较宽档新增组中的序号与下表一致。每行对应单独改过的整条录制，不能把它们合算为一条同时改过的动作。</p></details>
+<div class="list"><a href="bridge_summary.csv">缺口稳定性</a><a href="bridge_trials.csv">436 次独立复算</a></div>
+<h2>逐组核对支撑证据</h2>
+<div class="status" id="joint"></div>
+<p class="micro">支撑解按未修改的原片和上方选择的预算核对。最后一列分母为组内断口数乘四，统计每次只改一处时，原段仍从头到尾连续的次数。没有同时扰动多处。</p>
+<div class="sheet"><table id="groups" aria-label="逐组支撑证据"></table></div>
+<div class="list"><a href="gaps.csv">缺口明细</a><a href="group_checks.csv">逐组上下界</a><a href="../run-tolerance/review_groups.csv">源帧位置与回放编号</a></div>
+</section>
+<section id="risk" hidden>
+<div class="over">已知场景 &nbsp; / &nbsp; 146 个动作条件 × 6 种测量</div>
+<h1>保留轻微偏差时，还能拦住哪些异常？</h1>
+<p class="sub">相同的动作分别加入五种 3 毫米误差，另保留未扰动对照。只移动观测到的人体，固定地面、道具和目标时段。正对照看误伤，负对照看残留。</p>
+<div class="settings"><label>观测误差<select id="noise"></select></label>
+<label>过滤方案<select id="safety"></select></label>
+<label>计数范围<select id="unit"><option value="long_frames">进入长片的目标帧</option><option value="kept">全部保留的目标帧</option><option value="all_long">目标全部进入长片</option></select></label></div>
+<div class="sheet"><table id="stress" aria-label="逐类已知场景"></table></div>
+<p class="micro">每个场景只计预先指定的部分。楼梯类统计已知跨层的腾空帧。静止组加入轻微头动，排除全通道完全重复的影响。人工对照不代表实际误判率。</p>
+<div class="status" id="drift"></div>
+<h2>同样的脚印，加入受力偏离和测量误差</h2>
+<p>每个正常腾空都配八种受力偏离，再分别给这两类记录加入一秒的 3 毫米偏移。这里使用独立计数，保留起落时刻的支撑力贡献。先看正常动作还剩多少，再看异常留下了多少。</p>
+<div class="settings">
+<label>过滤方案<select id="loadTier"></select></label>
+<label>受力对照<select id="loadKind"></select></label>
+</div>
+<div class="sheet"><table id="loads" aria-label="同脚印物理对照"></table></div>
+<p class="micro">正常列固定列出全部 48 个脚印的结果。完整要求目标帧全部保留，内部没有切开。部分保留单列。新增按同一测量下相对上轮参考计算。离地高度取加测量误差前的真实脚底。质心位移是额外受力对原轨迹的最大三维改变量。修正下界按已知接触时间和未加测量误差的轨迹计算，表示为满足平移合力，每轴位置误差预算至少要有多大。</p>
+<div class="list"><a href="load_summary.csv">各项汇总</a><a href="load_trials.csv">2,160 份副本的三档判定</a></div>
+<h2>起落边界的重复向下异常</h2>
+<p>在平地、重力和非负支撑力的假设下，若质心向下的加速度超过重力，可计算至少要改动多少高度才能消除冲突。比较一次提示与 50 至 300 毫秒内两次提示。这里只统计疑点，原判定保持不变。</p>
+<div class="settings">
+<label>筛选档位<select id="alertTier"></select></label>
+<label>受力样本<select id="alertSet"><option value="load">首批，八种额外受力</option><option value="followup">复测，新时刻与四种受力</option></select></label>
+</div>
+<div id="alertNote" class="status"></div>
+<div class="sheet"><table id="alerts" aria-label="起落边界警示与长片损失"></table></div>
+<p class="micro">汇总五种测量方式，同一动作重复出现。表中“正常”和“冲突”只看已完整保留的案例。提示与目标相交至少一帧即计一次。后三列在原始四条 Run 上模拟屏蔽提示再重切，给出代价。实际未修改清洗输出。</p>
+<div class="list"><a href="boundary.csv">每条 Run 的代价</a><a href="followup_summary.csv">换相位复测</a><a href="followup_trials.csv">复测逐项明细</a></div>
+<h2>原试验放宽后新增的 5 个受力反例</h2>
+<p>每例另将采样时刻偏移 ±0.02、±0.20、±0.35 帧。固定脚印及起落两侧质心，分别测试正常运动和加力。条件间存在重复，不能视作独立抽样。</p>
+<div class="settings"><label>受力构造<select id="challenge"><option value="additive">保留原有起落受力</option><option value="phase">指定全部三点合力</option></select></label>
+<label>样本<select id="series"><option value="shift">额外 30 例</option><option value="base">原 5 例的时刻</option></select></label></div>
+<div class="sheet"><table id="force" aria-label="受力反例"></table></div>
+<div class="list"><a href="stress_cases.csv">876 次场景对照</a><a href="drift.csv">地面与相对高度</a><a href="additive.csv">保留边界的反例</a><a href="phase.csv">原合力构造</a></div>
+</section>
+<section id="policy" hidden>
+<div class="over">GMR &nbsp; / &nbsp; 冻结的 Blink G1 &nbsp; / &nbsp; 48 个 4 秒窗口</div>
+<h1>状态估计和动作参考，改变的是不同的输入</h1>
+<p class="sub">只改变估计的世界高度和竖直速度，当前策略的 99 维观测和 730 维未来目标都没有变化。改变动作参考时，目标的相对位移、速度和关节命令会变化。</p>
+<div class="settings">
+<label>峰值<select id="goalMm"><option value="3">3 毫米</option><option value="10">10 毫米</option></select></label>
+<label>误差位置<select id="stage"><option value="source">人体源片，整条重映射</option><option value="direct">直接改变机器人参考</option></select></label>
+<label>试验条件<select id="setting"><option value="dr">域随机化</option><option value="nominal">名义环境</option></select></label>
+<label>评分目标<select id="rating"><option value="0">各自收到的参考</option><option value="3">共同的未扰动参考</option></select></label>
+<label>误差统计范围<select id="subgroup"><option value="paired">两边共同完成</option><option value="common">全部 23 种都完成</option></select></label></div>
+<div id="policyIntro" class="status"></div>
+<div class="sheet"><table id="replay" aria-label="相同随机条件的跟踪变化"></table></div>
+<p class="micro">误差变化为该方案减未扰动，正数表示误差增大。身体位置误差先减根平移。完成数包含所有试次，误差只计所选范围。每个窗口是同一录制的一部分，试次不等于独立动作数。</p>
+<h2>固定观测历史，只换未来目标</h2>
+<div class="sheet"><table id="goals" aria-label="指令变化"></table></div>
+<p class="micro">对未扰动的名义回放，固定全部历史观测，分别输入两种目标。每窗取均方根再跨窗平均，最大值取全部采样的最大。关节指令按动作尺度换算为毫弧度，未模拟这一步的执行。整窗上移 3 毫米一行仅改机器人参考。</p>
+<div class="list"><a href="paired.csv">逐对比较</a><a href="common.csv">同一批次</a><a href="trial_windows.csv">逐窗成败</a><a href="features.csv">策略输入</a><a href="by_gate.csv">按清洗变化分组</a></div>
+</section>
+<footer>仅供研究复核。原始动作、训练索引和默认规则均保持不变。&nbsp; <a href="../../../docs/run-noise.md">方法与限制</a> · <a href="SHA256SUMS">校验清单</a></footer>
+</main>
+<script>
+"use strict"
+const data=__MEASUREMENTS__;
+
+
+const $=id=>document.getElementById(id), val=id=>$(id).value
+const fmt=n=>Number(n).toLocaleString("en-US"), signed=(v,d=0)=>v===0?"0":(v>0?"+":"−")+Math.abs(v).toFixed(d), dur=n=>(n*.033333).toFixed(2)
+const labels={clean:"未扰动",slow:"慢起伏",rapid:"快起伏",permuted:"打乱顺序",raised:"只向上",lowered:"只向下",resample1:"另一次打乱",resample2:"第三次打乱",duplicate:"原样重跑",constant:"整窗上移 3 毫米"}
+const primary=["slow","rapid","permuted","raised","lowered"]
+const named=k=>labels[k.split("_")[0]]
+const tiers={pressure0:"保守档",practical_solved5:"较宽档",incomplete:"上轮参考",practical:"放宽后未做整段求解",R2:"默认 R2 平地",base:"当前质量层",doc:"文档质量层",angular125:"附加角度检查的质量层",angular125_pressure0:"角度检查＋保守档",angular125_practical_solved5:"角度检查＋较宽档",angular125_incomplete:"角度检查＋上轮参考",angular125_practical:"角度检查＋未整段求解",guard:"局部防护",pressure3:"离地 3 毫米起查"}
+const opt=(key,items,initial)=>{ $(key).innerHTML=Object.entries(items).map(([k,n])=>`<option value="${k}">${n}</option>`).join(""); $(key).value=initial }
+const table=(name,cols,rows)=>{$(name).innerHTML="<thead><tr>"+cols.map(n=>"<th scope='col'>"+n+"</th>").join("")+"</tr></thead><tbody>"+rows.join("")+"</tbody>"}
+const row=(arr,attr="")=>"<tr "+attr+">"+arr.map(t=>"<td>"+t+"</td>").join("")+"</tr>"
+const metric=(name,s,style="")=>`<div><small>${name}</small><b class="${style}">${s}</b></div>`
+const listen=(ids,f)=>ids.split(" ").forEach(k=>$(k).addEventListener("change",f))
+const tag=v=>`<span class="${v<0?"loss":v>0?"gain":""}">${signed(v)}</span>`
+let selected="permuted"
+opt("mm",{1:"1 毫米",2:"2 毫米",3:"3 毫米",5:"5 毫米",10:"10 毫米"},"3")
+opt("tier",Object.fromEntries(Object.entries(tiers).filter(([n])=>!["guard","pressure3"].includes(n))),"practical_solved5")
+opt("take",Object.fromEntries(["all",...data.takes].map(s=>[s,s=="all"?"4 条合计":s])),"all")
+function trace(key) {
+ const path=(data.curves[key]||[0,0]).map((v,i,a)=>((i/(a.length-1))*230).toFixed(2)+","+(22-19*v).toFixed(2)).join(" ")
+ const color={slow:"#11725f",rapid:"#326ca0",permuted:"#995432",raised:"#8b562c",lowered:"#665487"}[key]||"#57757b"
+ return `<svg aria-hidden="true" viewBox="-1 0 232 44" preserveAspectRatio="none"><path d="M0 22H230" fill="none" stroke="#9aafae" stroke-dasharray="3 5"/><polyline points="${path}" stroke="${color}" vector-effect="non-scaling-stroke" stroke-width="1.75" fill="none" stroke-linejoin="round"/></svg>`
+}
+function source(){
+ const mm=val("mm"), name=val("tier"),take=val("take")
+ const which=k=>k=="clean"?k:k+"_"+mm
+ const arms=Object.fromEntries(data.source.filter(v=>v[1]===name && v[2]===take).map(v=>[v[0],v]))
+ const old=arms.clean
+ const choices=["clean",...primary,...(mm=="3"?["resample1","resample2"]:[])]
+ if(!choices.includes(selected))selected="permuted"
+ const max=Math.max(...choices.map(k=>arms[which(k)][7]))
+ $("mmTitle").textContent=mm
+ const sig=k=>data.profiles.find(a=>a[0]===which(k))
+ const d=arms[which(selected)]
+ $("sourceIntro").innerHTML=`${tiers[name]} · ${labels[selected]}　长片 <strong>${dur(old[7])} → ${dur(d[7])} 秒</strong>，净变化 <strong class="${d[7]<old[7]?"loss":"gain"}">${signed((d[7]-old[7])*.033333,2)} 秒</strong>。片段 ${fmt(old[4])} → ${fmt(d[4])}。`
+ table("effects",["误差顺序","注入波形","长片秒数","长片净变化 / 帧","持续快跑 / 秒","总段数","不足 1 秒","加速度 / g"],choices.map(k=>{
+   const v=arms[which(k)]
+   return row([`<button class="pick" aria-pressed="${selected==k}">${labels[k]}</button>`,trace(k),
+    `<div class="plot"><strong class="num">${dur(v[7])}</strong><i><span style="width:${100*v[7]/max}%"></span></i></div>`, tag(v[7]-old[7]),v[12]===""?"—":dur(v[12]),fmt(v[4]),fmt(v[5]),sig(k)[2].toFixed(3)],`data-k="${k}" class="${selected===k?"current":""}"`)
+ }))
+ const sums=`<div class="balance">${metric("新增长片帧","+"+fmt(d[8]),"gain")}${metric("原帧直接剔除",fmt(d[10]),"loss")}${metric("余段不足两秒",fmt(d[11]),"loss")}</div>`
+ $("account").innerHTML=`<h3>${labels[selected]} · 长片变化分解</h3>${sums}<p class="micro">原有长片损失 ${fmt(d[9])} 帧。全部片段还保留 ${fmt(d[3])} 帧，其中 ${fmt(d[7])} 帧分布在 ${d[6]} 个长片中。</p>`
+ const c=data.cross.find(a=>a[0]==which(selected)&&a[1]==name&&a[2]==take)
+ $("cause").innerHTML=`<h3>把质量判断和后续姿态分别固定</h3>`+(c?`<div class="balance">${metric("只换质量判断",tag(c[4]-c[3]))}${metric("只换姿态",tag(c[5]-c[3]))}${metric("两项都换",tag(c[6]-c[3]))}</div><p class="micro">与未扰动相比，单位为长片帧。两项相互影响，不能直接相加。</p>`:`<p class="micro">选择上轮参考、保守档、较宽档或未整段求解，峰值选 3 或 10 毫米，点击任一扰动波形，查看两层交叉。</p>`)
+ const signal=sig(selected)
+ $("detail").innerHTML=`<p class="micro">本行注入区间内偏移均值 ${signal[3].toFixed(3)} 毫米，均方根 ${signal[1].toFixed(3)} 毫米。原片每帧 0.033333 秒，至少 61 帧才算满两秒。每条录制同时扰动 12 处，切段时保留原始帧号。</p>`
+}
+$("effects").addEventListener("click",e=>{const r=e.target.closest("[data-k]");if(r){selected=r.dataset.k;source();if(e.detail===0)$("effects").querySelector(".current button").focus()}})
+listen("mm tier take",source)
+const calendars={observed:"仅识别触点",low3:"额外支撑限最低点 ±3 毫米",material:"允许同脚稳定邻点",half:"同脚邻点，时间缩半"}
+opt("calendar",calendars,"observed")
+function timing(){
+ const mm=+val("budget"), mode=val("calendar")
+ const a=data.contacts.filter(r=>r.budget===mm),u=a.find(r=>r.calendar===mode)
+ $("pressureIntro").innerHTML=`${calendars[mode]}，预算 ${mm} 毫米。<strong>${u.witness} / 24 组</strong> 有解，其中涉及持续快跑的 <strong>${u.fast_groups} / 7 组</strong>。下表时长为这些组原本可能带入的增量，尚未批准放行。`
+ table("timing",["假设","有解","已超限","未定","涉及快跑","长片增量 / 秒","持续快跑增量 / 秒"],a.map(r=>row([calendars[r.calendar],r.witness,r.exceeded,r.unresolved,r.fast_groups,dur(r.long_frames),dur(r.fast_frames)],r.calendar===mode?'class="current"':"")))
+ const checks=data.groups.filter(r=>r.calendar===mode)
+ const steady=checks.filter(r=>r.upper_mm<=mm && r.intact===r.replicas)
+ $("joint").innerHTML=calendars[mode]+"，每轴最多修正 "+mm+" 毫米。有解且逐次偏移后原段都完整的组共有 <strong>"+steady.length+" / 24</strong>"+(steady.length?"，组号为 "+steady.map(r=>r.group).join("、"):"")+"。"
+ table("groups",["组","录制","源帧区间","缺口数","下界 / 毫米","上界 / 毫米","结果","长片增量 / 帧","快跑增量 / 帧","原段完整 / 次"],checks.map(r=>row([r.group,r.take,"["+r.start+", "+r.end+")",r.gaps,r.lower_mm.toFixed(5),r.upper_mm.toFixed(5),r.upper_mm<=mm?'<span class="gain">有解</span>':r.lower_mm>mm?'<span class="loss">已超限</span>':'<span class="label">未定</span>',r.gain_long,r.gain_sustained,r.intact+" / "+r.replicas],steady.includes(r)?'class="current"':"")))
+}
+listen("budget calendar",timing)
+
+function stability(){
+ const key=val("batch"), trial=val("testMode")
+ const sets=data.stability.filter(r=>r.tier===key)
+ const label=Object.fromEntries([...$("testMode").options].map(x=>[x.value,x.text]))
+ label.all="四种都满足"
+ const ratio=(n,all)=>n+" / "+all
+ table("stability",["单处偏移","缺口接通","仍在长片","原段完整","过保守档","过较宽档"],sets.map(r=>row([label[r.condition],...[r.connected,r.in_long,r.intact,r.pressure0,r.practical_solved5].map(x=>ratio(x,r.sites))],r.condition===trial?'class="current"':"")))
+ const detail=data.individual.filter(r=>r[0]==key&&r[5]==trial).sort((a,b)=>a[7]-b[7]||a[8]-b[8]||a[1]-b[1])
+ const yn=v=>v?"是":'<span class="loss">否</span>'
+ const first={joined:"通过",quality:"质量或断边",local_or_scene:"场景或局部受力",solution:"合力求解",pressure:"离地受力复查"}
+ $("explain").textContent="查看"+label[trial]+"的 "+detail.length+" 处，失去长片的排在前面"
+ table("gapTrial",["组","录制","缺口","接通","仍在长片","原段完整","首项结果","过保守档","过较宽档"],detail.map(r=>row([r[1]||"—",r[2],"["+r[3]+", "+r[4]+")",yn(r[6]),yn(r[7]),yn(r[8]),first[r[9]],yn(r[10]),yn(r[11])])))
+}
+listen("batch testMode",stability)
+const categories={gravity:"正常跑步腾空",hold_0:"正常站立",squat:"下蹲",ballistic:"正常平地跳跃",hold_3:"静止高出 3 毫米",hold_5:"静止高出 5 毫米",hold_9:"静止高出 9 毫米",hold_15:"静止高出 15 毫米",hold_30:"静止高出 30 毫米",hold_50:"静止高出 50 毫米",hold_150:"静止高出 150 毫米",height_30:"上下 3 厘米",height_80:"上下 8 厘米",height_170:"上下 17 厘米",stall:"跑步中一次悬停",hover:"起跳后悬停",jump_up:"跳上台",slide:"滑步",wall:"扶墙",table_hands:"双手扶桌",push:"推",pull:"拉",rear_seat:"后坐"}
+const safety=["pressure0","practical_solved5","incomplete","angular125_pressure0","angular125_practical_solved5","angular125_incomplete","doc","base","angular125"]
+opt("noise",Object.fromEntries(["clean",...primary.map(k=>k+"_3")].map(k=>[k,named(k)])),"slow_3")
+opt("safety",Object.fromEntries(safety.map(n=>[n,tiers[n]])),"pressure0")
+function stress(){
+ const test=val("noise"),stage=val("safety"),metric=val("unit"),prop=metric=="long_frames"?"long":metric
+ const set=data.stress.filter(r=>r.gate==stage)
+ const by=(s,c)=>set.find(r=>r.category===s&&r.condition===c)
+ const protect=(s,c)=>data.drift.find(r=>r.category===s&&r.condition===c)
+ const paired=stage==="pressure0"
+ const cols=["场景","样本数","未扰动","所选误差","差值"]
+ if(paired)cols.push("改相对高度","只查同步升降","同时用两项")
+ table("stress",cols,Object.keys(categories).map(k=>{
+    const x=by(k,"clean"),y=by(k,test),total=metric=="all_long"?y.cases:y.frames
+    const v=[categories[k],total,x[metric],y[metric],signed(y[metric]-x[metric])]
+    if(paired){
+     const z=protect(k,test)
+     for(const mode of ["relative","screened","joint"])v.push(z[mode+"_"+prop])
+    }
+    return row(v,x[metric]!=y[metric]?'class="current"':"")
+ }))
+ const curr=protect("run",test)
+ $("drift").innerHTML=paired?`在四条真实 Run 上，同样施加“${named(test)}”后，保守档长片 ${dur(curr.old_long)} 秒，两项都用为 <strong>${dur(curr.joint_long)} 秒</strong>。放宽相对高度有时会多放 5 毫米悬空。同步升降只检查双脚和骨盆同时原地抬高再回落，不能区分真实漂移、移动平台与外力。`:"选择保守档，可查看相对高度容差和同步升降复核各自的效果。质量层本身不负责拦截场景。"
+}
+opt("loadTier",Object.fromEntries(["incomplete","pressure0","practical_solved5"].map(k=>[k,tiers[k]])),"pressure0")
+opt("loadKind",{nonzero:"全部额外受力",over10:"质心位移超过 10 毫米",beyond3:"所需修正下界超过 3 毫米",beyond5:"所需修正下界超过 5 毫米",constant:"持续向上",lateral:"持续水平",turn:"水平转向",edges:"首尾两次",tilt:"斜向变力",pulse:"竖直脉冲",reversal:"水平反转",negative:"负向峰值"},"nonzero")
+function loadPanel(){
+ const rows=data.loads.filter(r=>r.tier===val("loadTier"))
+ const label=Object.fromEntries([...$("testMode").options].map(x=>[x.value,x.text]))
+ label.clean="无测量偏移"
+ table("loads",["测量偏移","正常完整 / 例","加力完整 / 例","加力部分 / 例","新增完整 / 例","新增帧","其中离地 > 3 毫米"],rows.filter(r=>r.category===val("loadKind")).map(r=>{
+    const ok=rows.find(v=>v.category==="zero" && v.condition===r.condition)
+    return row([label[r.condition],ok.whole+" / "+ok.cases,r.whole+" / "+r.cases,r.partial,r.extra_whole,r.extra,r.extra_above3])
+ }))
+}
+listen("loadTier loadKind",loadPanel)
+opt("alertTier",Object.fromEntries(["incomplete","pressure0","practical_solved5"].map(k=>[k,tiers[k]])),"pressure0")
+function alerts(){
+ const t=val("alertTier")
+ const rows=data.warning.filter(v=>v.tier===t && v.panel===val("alertSet"))
+ const totals=(category,k)=>rows.filter(v=>v.category===category).reduce((s,r)=>s+r[k],0)
+ const labels={single10:"单次 1 毫米",pair05:"两次 0.5 毫米",pair10:"两次 1 毫米",pair15:"两次 1.5 毫米",pair20:"两次 2 毫米"}
+ const files=data.boundary.filter(v=>v.tier===t)
+ $("alertNote").textContent="把已知起落时刻下，未加测量误差就至少需要修正超过 5 毫米的轨迹列为冲突。本组 "+totals("beyond5","cases")+" 份中有 "+totals("beyond5","whole")+" 份完整保留，其中 "+totals("beyond5","whole_long")+" 份完整进入长片。"
+ table("alerts",["提示条件","提示正常 / 已留","提示冲突 / 已留","其中完整入长片","少留源帧","损失长片 / 秒","损失持续快跑 / 秒"],Object.entries(labels).map(([k,label])=>{
+  const n=x=>files.filter(r=>r.alert===k).reduce((s,r)=>s+r[x],0)
+  const hits=(category,key)=>totals(category,k+"_"+key)+" / "+totals(category,key)
+  return row([label,hits("zero","whole"),hits("beyond5","whole"),hits("beyond5","whole_long"),n("lost"),dur(n("left_long")),dur(n("left_fast"))],k==="pair10"?'class="current"':"")
+ }))
+}
+listen("alertTier alertSet",alerts)
+function force(){
+ const rows=data.challenge.filter(r=>r.panel===val("challenge") && r.condition===val("series"))
+ table("force",["试验方案","正常完整 / 例","加力完整 / 例","加力部分 / 例","比上轮多放 / 例","多放帧","目标帧总数"],rows.filter(r=>r.signal==="load").map(r=>{
+    const ok=rows.find(v=>v.signal==="zero" && v.tier===r.tier)
+    return row([tiers[r.tier],ok.complete+" / "+ok.cases,r.complete+" / "+r.cases,r.partial,r.gained,r.added_frames,r.frames])
+ }))
+}
+listen("noise safety unit",stress)
+listen("challenge series",force)
+function policy(){
+ const setting=val("setting"),score=+val("rating"),mm=val("goalMm"),channel=val("stage"),all=val("subgroup")==="common"
+ const arms=[["baseline","duplicate"],...primary.map(k=>[channel,k+"_"+mm]),["direct","constant_3"]]
+ const select=(table,c,k)=>table.find(r=>r[0]===setting&&r[1]===c&&r[2]===k)
+ const ref=select(data.pairs,"baseline","duplicate")
+ $("policyIntro").innerHTML=`未扰动完成 <strong>${ref[5]} / ${ref[3]}</strong>，同一设置重跑完成 <strong>${ref[6]} / ${ref[3]}</strong>。${ref[7]} 次从完成变为失败，${ref[8]} 次反向变化。评分目标切换只影响误差列。`
+ table("replay",["方案","完成 / 全部","成→败","败→成","误差分母","踝高变化 / 毫米","根高变化 / 毫米","身体位置变化 / 毫米"],arms.map(([c,k])=>{
+    const r=select(data.pairs,c,k),a=all?select(data.all,c,k):r,j=(all?6:9)+score
+    return row([named(k),r[6]+" / "+r[3],r[7],r[8],a[4],signed(a[j+1],3),signed(a[j+2],3),signed(a[j],3)])
+ }))
+ table("goals",["方案","参考根高 / 毫米","参考关节角 / 毫弧度","未来相对高 / 毫米","目标速度 / 毫米每秒","指令均方根 / 毫弧度","指令最大 / 毫弧度"],arms.map(([c,k])=>{
+   const r=data.features.find(v=>v.channel===c&&v.condition===k)
+   return row([named(k),...[r.ref_root_z_rms_mm,r.ref_joint_rms_mrad,r.goal_dz_rms_mm,r.goal_vel_rms_mm_s,r.command_rms_mrad,r.command_peak_mrad].map(x=>x.toFixed(3))])
+ }))
+}
+listen("stage goalMm rating subgroup setting",policy)
+function show(key){
+ for(const b of document.querySelectorAll("[data-tab]")){
+   const active=b.dataset.tab===key
+   $(b.dataset.tab).hidden=!active
+   b.setAttribute("aria-pressed",active)
+ }
+}
+for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{location.hash=b.dataset.tab})
+const route=()=>show(["pressure","risk","policy"].includes(location.hash.slice(1))?location.hash.slice(1):"source")
+window.addEventListener("hashchange",()=>{route();scrollTo(0,0)})
+source();timing();stability();stress();loadPanel();alerts();force();policy();route()
+document.body.dataset.ready="true"
+</script>
+</body>
+</html>

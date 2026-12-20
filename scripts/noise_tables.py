@@ -485,6 +485,7 @@ def tracking(log, windows):
         [r["take"], r["start"]] for r in windows if r["gate"] == "base" and r["condition"] == "clean"
     ]
     arms, probes, tracks = tracking_inputs(log, starts)
+    maxima = {"estimate_obs_max", "estimate_goal_max", "command_peak_mrad"}
     summary = []
     signals = []
     within = []
@@ -507,7 +508,7 @@ def tracking(log, windows):
                 channel=channel,
                 condition=key,
                 **{
-                    x: round(float((v[:, i].max() if "_max" in x else v[:, i].mean())), 10)
+                    x: round(float(v[:, i].max() if x in maxima else v[:, i].mean()), 10)
                     for i, x in enumerate(PROBES)
                 },
             )
@@ -838,4 +839,98 @@ def superposed(data):
     return dict(
         stress=[dict(category=c, condition=k, gate=g, **v) for (c, k, g), v in sums.items()],
         stress_cases=details,
+    )
+
+
+def drift_review(records, source, superposed_rows):
+    """Audit remedies against the original per-frame masks and unedited truth intervals."""
+    from scripts.noise_controls import NOISE
+    from scripts.noise_drift import jobs
+
+    original = {(r["take"], r["condition"]): r for r in source}
+    scenes = {(r["index"], r["condition"]): r for r in superposed_rows}
+    key = {(r["case"], r["index"], r["condition"]): r for r in records}
+    require(len(key) == len(records) and set(key) == {j[:3] for j in jobs(None)}, "missing drift panel")
+    stats = []
+    totals = {}
+    for (case, i, k), r in key.items():
+        n = r["n"]
+        dt = r["dt"]
+        c = bits(r["cuts"], n)
+        y = bits(r["old"], n)
+        wide = bits(r["wide"], n)
+        offer = bits(r["applied"], n)
+        flag = bits(r["shift"], n)
+        require(
+            not (y & ~wide).any() and not (wide & ~y & ~offer).any(), "inconsistent additional evidence"
+        )
+        require(not (wide & ~bits(r["a"], n)).any(), "quality override")
+        require(not (bits(r["guard"], n) & wide & ~y).any(), "force override")
+        if case == "source":
+            take = list(SOURCE)[i]
+            ref = original[take, k]["methods"]["base"]
+            require(r["source"] == SOURCE[take] and r["take"] == take, "incorrect source hash")
+            require(
+                r["cuts"] == ref["edge"]
+                and r["old"] == ref["keep"]["pressure0"]
+                and r["before"] == ref["keep"]["practical_solved5"],
+                "source evidence mismatch",
+            )
+            z = np.ones(n, bool)
+            cat = "run"
+            col = k
+        elif case == "scene":
+            take = ""
+            row = scenes[i, k]
+            require(
+                [r["old"], r["cuts"]] == row["score"]["pressure0"]
+                and row["zone"] == r["zone"]
+                and r["before"] == row["score"]["practical_solved5"][0]
+                and k in NOISE,
+                "scene changed",
+            )
+            z = bits(r["zone"], n)
+            col = k
+            cat = (
+                (row["panel"] + "_" + str(abs(row["mm"])))
+                if row["panel"] in ("height", "hold")
+                else row["kind"]
+            )
+        else:
+            require(abs(dt * i - 1) < 1.0e-9 and i in (30, 60, 120), "invalid measurement clock")
+            take = ""
+            z = bits(r["zone"], n)
+            col = str(k)
+            cat = "same_observation"
+        old_long = long_mask(y, c, dt)
+        measures = dict(
+            cases=1,
+            frames=int(z.sum()),
+            support_distance=int((bits(r["distance"], n) & z).sum()),
+            warnings=int((flag & z).sum()),
+            proposal=int((bits(r["tentative"], n) & ~y & z).sum()),
+            guarded=int((offer & ~y & z).sum()),
+        )
+        for name, mask in (
+            ("old", y),
+            ("relative", wide),
+            ("screened", y & ~flag),
+            ("joint", wide & ~flag),
+        ):
+            long = long_mask(mask, c, dt)
+            measures.update(
+                {
+                    name + "_kept": int((mask & z).sum()),
+                    name + "_long": int((long & z).sum()),
+                    name + "_all_long": int(long[z].all()),
+                    name + "_entered": int((z & long & ~old_long).sum()),
+                    name + "_exited": int((z & ~long & old_long).sum()),
+                }
+            )
+        stats.append(dict(panel=case, category=cat, index=i, take=take, condition=col, **measures))
+        count = totals.setdefault((cat, col), defaultdict(int))
+        for field, v in measures.items():
+            count[field] += v
+    return dict(
+        drift_cases=stats, drift=[dict(category=c, condition=k, **m) for (c, k), m in totals.items()]
     )

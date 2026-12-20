@@ -134,12 +134,48 @@ def clips():
         yield from csv.DictReader(stream)
 
 
+def bridge_checks():
+    """Join only after testing on complete recordings. All replay poses stay unedited."""
+    from scripts.noise_bridges import PANEL
+
+    folder = DEST.parent / "run-noise"
+    if not folder.exists():
+        # The two optional tables are produced by the private paired-data study.
+        return lambda *_: {}
+    with (folder / "bridge_trials.csv").open(newline="") as stream:
+        trials = [r for r in csv.DictReader(stream) if r["tier"] == "practical_solved5"]
+    with (folder / "group_checks.csv").open(newline="") as stream:
+        bounds = list(csv.DictReader(stream))
+    data = {(int(r["group"]), r["calendar"]): r for r in bounds}
+    signals = {(r["take"], int(r["start"]), int(r["end"]), r["condition"]): r for r in trials}
+    require(len(data) == len(bounds) == 96 and len(signals) == len(trials) == 152, "replay summary")
+
+    def check(idx, name, a, b, portions):
+        estimates = []
+        for mode in ("observed", "low3", "material", "half"):
+            r = data[idx, mode]
+            require((r["take"], int(r["start"]), int(r["end"])) == (name, a, b), "wrong clip")
+            estimates.append([float(r["lower_mm"]), float(r["upper_mm"])])
+        tests = []
+        for i, j in portions:
+            out = []
+            for test in PANEL:
+                r = signals[name, i, j, test]
+                require(int(r["group"]) == idx, "incorrect replay id")
+                out.append([int(r[k]) for k in ("connected", "in_long", "intact", "pressure0")])
+            tests.append(out)
+        return dict(bounds=estimates, tests=tests)
+
+    return check
+
+
 def bridge_playback(archive):
     """Compute the two foot height estimates and load evidence before cutting clips."""
     annotations = {r["take"]: unpack(r) for r in load(DEST, "doc-raw") if r["family"] == "run"}
     names = members(archive)
     source = list(clips())
     results = {}
+    check = bridge_checks()
     with (DEST / "review_groups.csv").open(newline="") as stream:
         groups = list(csv.DictReader(stream))
     for row in load(DEST, "raw"):
@@ -232,6 +268,7 @@ def bridge_playback(archive):
                 bridges=dict(
                     index=idx,
                     gaps=nav,
+                    **check(idx, name, a, b, portions),
                     sustained=speedy,
                     long=long,
                     plane=values(t.f["plane"], 1000),

@@ -31,8 +31,8 @@ def warnings(z, dt, allowed, edge):
     """A nonnegative ground force requires Z''+g>=0 in the triangular average.
 
     For the three-point difference, changing each position by at most e
-    can correct a discrepancy of at most 4e. Mark the open disagreement
-    between two distinct centres 50 to 300 ms apart, including those centres.
+    can correct a discrepancy of at most 4e. Mark the closed interval
+    between two distinct offending centres 50 to 300 ms apart.
     """
     n = len(z)
     if not np.isfinite(z).all() or dt <= 0 or len(allowed) != n or len(edge) != n:
