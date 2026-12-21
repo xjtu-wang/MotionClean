@@ -128,8 +128,8 @@ def create(spec):
     return c.motion, index
 
 
-def score(m):
-    t, s, d = detect(m)
+def score(m, *, scene_probe=None):
+    t, s, d = detect(m, scene_probe=scene_probe)
     tracks = d.scores["tracks"]
     obs = axes(m)
     rigid(t, s, d, obs, tracks)

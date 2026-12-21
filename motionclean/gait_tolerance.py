@@ -119,7 +119,7 @@ class Field:
     ids: np.ndarray
 
 
-def measures(t, foot, *, support="adjacent"):
+def measures(t, foot, *, support="adjacent", extra_near=None):
     """Bound the position change needed to remove a local force conflict.
 
     For samples with separation s*dt, the second difference is a triangular
@@ -149,6 +149,8 @@ def measures(t, foot, *, support="adjacent"):
     ids = contiguous(cuts, valid)
     # A nearby sole is an uncertain load opportunity only in this counterfactual.
     near = valid & (z <= foot * 0.001 + 1e-9) & (z >= -0.020 - 1e-9)
+    if extra_near is not None:
+        near |= valid & extra_near
     if support == "observed":
         near &= t.contact
     elevated = valid & ~near

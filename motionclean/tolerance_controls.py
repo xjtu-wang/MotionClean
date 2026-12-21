@@ -29,8 +29,8 @@ from .tolerance_study import event, rates, stat, validate
 HZ = (30, 60, 120)
 
 
-def replay(m):
-    t, d = score(m)
+def replay(m, *, scene_probe=None):
+    t, d = score(m, scene_probe=scene_probe)
     s = SimpleNamespace(masks={"base": d.masks["original"]})
     evaluate(t, s, d, axes(m), d.scores["tracks"], pose(m))
     return t, d

@@ -1,5 +1,7 @@
 # MotionClean
 
+**v0.1.0 源码预发行版** · [五类过滤算法和使用说明](docs/releases/v0.1.0.md) · 运行 `python -m motionclean.five_report` 生成候选索引。下文保留历史实验入口。
+
 按原始帧筛选人体动作，保留可回放、可撤销的证据。项目按 [Motion-Curation-v3](Motion-Curation-v3/Motion-Curation-v3.md) 实现。[原始包](Motion-Curation-v3/) 和起始版本 `9ce3d2f` 保持原样，[初始工程清单](evidence/baseline/inventory.json) 和 [实验表](evidence/baseline/experiments.csv) 记录了当时可用的入口。
 
 A 判断记录质量。B 单独判断交互、地形和给定假设下的平地支撑。A 通过的完整母集始终保留，B 的失败不改变 A。所有导出均为**候选索引**，默认训练集不变。原始数据、合成注入、下游回放、盲审结果分开管理。
