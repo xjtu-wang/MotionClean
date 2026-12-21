@@ -2,6 +2,7 @@ name: Publish MotionClean preview
 on:
   push:
     tags: ['v0.1.0-source']
+    branches: ['codex/v010-source']
 
 permissions:
   contents: write
@@ -18,6 +19,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+          gh release view v0.1.0-source --repo "$GITHUB_REPOSITORY" && exit 0
+          gh release create v0.1.0-source --verify-tag --prerelease \
             --repo "$GITHUB_REPOSITORY" --title "MotionClean v0.1.0 · Source preview" \
             --notes-file docs/releases/v0.1.0.md
